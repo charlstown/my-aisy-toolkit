@@ -43,11 +43,13 @@ Desde dentro del repositorio que quieres configurar, pega esto en la conversaci�
 Fetch and follow the setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/setup-ai.md
 ```
 
-Tu agente descarga las instrucciones de texto plano, las sigue y te entrega un informe final. No hay nada que descargar, ningún gestor de paquetes ni instalador ejecutable: el agente copia los archivos literales del catálogo. `catalog.yaml` conserva su ubicación como manifiesto literal único en la raíz del repositorio.
+Tu agente descarga las instrucciones de texto plano, las sigue y te entrega un informe final. No hay nada que descargar, ningún gestor de paquetes ni instalador ejecutable: el agente copia los archivos literales del catálogo (**Otros**, más abajo, puede adaptarlos). `catalog.yaml` conserva su ubicación como manifiesto literal único en la raíz del repositorio.
 
-`aisy.setup-ai` toma exactamente tres decisiones: destino (Claude Code, Codex CLI o `both` explícito), perfil mostrado y una autorización opcional para el launcher global después de la instalación local. Añade `packs.utils` automáticamente; no hay una cuarta pregunta sobre utils. En una instalación de un único destino nunca toca el otro, y `both` nunca se deduce de las carpetas.
+Para Claude Code, Codex CLI o `both` explícito, `aisy.setup-ai` pide el destino, un perfil mostrado y una autorización opcional para el launcher global después de la instalación local. Añade `packs.utils` automáticamente. Si eliges un único destino, solo accede a sus directorios. Selecciona `both` explícitamente para instalar en ambos.
 
-Las nuevas skills usan `aisy.<name>` y las carpetas históricas sin prefijo no se migran, renombran ni eliminan. Consulta el [catálogo detallado](ai-toolkit/README.md) antes de instalar.
+Elige **Otros (instalación personalizada)** para indicar un producto y, cuando haga falta, su variante o versión. El agente consulta la documentación oficial y muestra las copias compatibles, adaptaciones y omisiones antes de escribir en el repositorio elegido. Pide permiso para sustituir archivos diferentes e informa por separado de la escritura, la detección y la ejecución. Esta opción instala en el ámbito del proyecto.
+
+Las nuevas skills usan `aisy.<name>` (**Otros** puede renombrarlas para cumplir las reglas documentadas del destino) y las carpetas históricas sin prefijo no se migran, renombran ni eliminan. Consulta el [catálogo detallado](ai-toolkit/README.md) antes de instalar.
 
 ---
 

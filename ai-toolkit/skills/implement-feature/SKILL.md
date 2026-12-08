@@ -13,6 +13,8 @@ Do not change Claude Code's existing question mechanism or behavior.
 
 ## Language
 
+Render each `{invoke aisy.<name>}` in a user-facing suggestion for the active session. In Claude Code, show `/aisy.<name>`. In Codex CLI, direct the user to type `$` and select `aisy.<name>` only when there is evidence the selector invokes that exact dotted name in this client. Otherwise, suggest the skill by name in natural language and include its `SKILL.md` path when known. Use the same textual suggestion when the runtime is unknown. Keep the skill name and phrase the surrounding instruction in the user's language.
+
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
 ## Instructions
@@ -62,7 +64,7 @@ echo ".worktrees/" >> .gitignore
 - `multiSelect: true`
 - Options: one option per plan found, with `label` = the plan folder name (e.g. `feat-nuevo-campo`) and `description` = `"{N} pending tasks — {relative path}"`. Always add an extra option `"All"` with `description` = `"Run all listed plans"`.
 
-If the user selects none (empty response), inform them: `"You didn't select any plan. You can run /aisy.implement-feature again whenever you want."` and stop.
+If the user selects none (empty response), inform them: `"You didn't select any plan. You can run {invoke aisy.implement-feature} again whenever you want."` and stop.
 
 If they select only one, continue directly to Step 2. If they select several (or "All"), continue to the dependency analysis.
 
@@ -377,21 +379,21 @@ After processing all the selected plans, show a consolidated summary:
 Worktrees removed: {list}
 ```
 
-If any plan remained blocked: `"Review the blocks and run /aisy.implement-feature again to continue."`
+If any plan remained blocked: `"Review the blocks and run {invoke aisy.implement-feature} again to continue."`
 
 Show the block below exactly once per run, never once per plan (D-07): print it here, right after this Step 6 global summary, when several plans were run. When only one plan was run and Step 6 is skipped, print it right after that plan's 5c final summary instead, still only once, not after every 5c in a multi-plan run.
 
-Show it only when every plan in the run finished successfully, meaning every plan completed with all its tasks done. If any plan ended with blocked, failed or still pending tasks, show nothing: the "Review the blocks and run /aisy.implement-feature again to continue." line above is what the user sees instead, not this block.
+Show it only when every plan in the run finished successfully, meaning every plan completed with all its tasks done. If any plan ended with blocked, failed or still pending tasks, show nothing: the "Review the blocks and run {invoke aisy.implement-feature} again to continue." line above is what the user sees instead, not this block.
 
 Then close with:
 
 ```
 ✅ Done. Suggested next step:
 
-🧹 /aisy.clean-feature to sync the specs, close the issue and delete the feature folder.
+🧹 {invoke aisy.clean-feature} to sync the specs, close the issue and delete the feature folder.
 ```
 
-Write the block in the user's language, following the `## Language` section at the top of this file. Keep the skill name (`/aisy.clean-feature`) and the emoji exactly as it is, only the words around it get translated.
+Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
 
 This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
 

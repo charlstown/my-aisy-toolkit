@@ -13,6 +13,8 @@ Do not change Claude Code's existing question mechanism or behavior.
 
 ## Language
 
+Render each `{invoke aisy.<name>}` in a user-facing suggestion for the active session. In Claude Code, show `/aisy.<name>`. In Codex CLI, direct the user to type `$` and select `aisy.<name>` only when there is evidence the selector invokes that exact dotted name in this client. Otherwise, suggest the skill by name in natural language and include its `SKILL.md` path when known. Use the same textual suggestion when the runtime is unknown. Keep the skill name and phrase the surrounding instruction in the user's language.
+
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
 ## Purpose
@@ -46,7 +48,7 @@ If **any file already exists**, use `AskUserQuestion`:
 
 If the user cancels, stop here.
 
-If **only what's missing** was chosen and all three files already exist, tell the user there is nothing to bootstrap and stop — point them to `/aisy.product-spec`, `/aisy.tech-spec`, or `/aisy.roadmap` directly if they want to update an existing one, or to `/aisy.clean-feature` if the specs are just out of sync with completed work.
+If **only what's missing** was chosen and all three files already exist, tell the user there is nothing to bootstrap and stop — point them to {invoke aisy.product-spec}, {invoke aisy.tech-spec}, or {invoke aisy.roadmap} directly if they want to update an existing one, or to {invoke aisy.clean-feature} if the specs are just out of sync with completed work.
 
 When **only what's missing** is chosen and at least one file is missing, run only the Steps whose corresponding file is absent, in strict order (Step 1 → product-spec, Step 2 → tech-spec, Step 3 → roadmap), skipping any Step whose file already exists. For example, if only `specs/roadmap.md` is missing, skip straight to Step 3 without re-running Steps 1 or 2.
 
@@ -79,10 +81,10 @@ Then close with:
 
 ✅ Done. Suggested next step:
 
-🎯 /aisy.specify-feature to turn what you want to build next into a feature spec.
+🎯 {invoke aisy.specify-feature} to turn what you want to build next into a feature spec.
 ```
 
-Write the block in the user's language, following the `## Language` section at the top of this file. Keep the skill name (`/aisy.specify-feature`) and the emojis exactly as they are, only the words around them get translated.
+Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
 
 This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
 

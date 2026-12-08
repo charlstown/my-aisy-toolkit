@@ -43,11 +43,13 @@ From inside the repo you want to set up, paste this into your agent's conversati
 Fetch and follow the setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/setup-ai.md
 ```
 
-Your agent fetches the plain-text instructions, follows them, and gives you a final report. There is nothing to download, no package manager, and no executable installer: the agent copies the catalog's literal files. `catalog.yaml` stays a single literal manifest at the repository root.
+Your agent fetches the plain-text instructions, follows them, and gives you a final report. There is nothing to download, no package manager, and no executable installer: the agent copies the catalog's literal files (**Other**, below, may adapt them). `catalog.yaml` stays a single literal manifest at the repository root.
 
-`aisy.setup-ai` makes exactly three decisions: target (Claude Code, Codex CLI, or explicit `both`), displayed profile, and one opt-in authorization for a global launcher after local installation. It automatically adds `packs.utils`; it never asks a fourth utils question. A single-target run never touches the other target, and `both` is never inferred from folders.
+For Claude Code, Codex CLI, or explicit `both`, `aisy.setup-ai` asks for the target, a displayed profile, and one opt-in authorization for a global launcher after local installation. It adds `packs.utils` automatically. A single-target run only accesses that target's directories. Select `both` explicitly to install for both.
 
-New skills use `aisy.<name>` and historical unprefixed folders are not migrated, renamed, or deleted. See the [detailed catalog](ai-toolkit/README.md) before installing.
+Choose **Other (custom installation)** to enter a product and, when needed, its variant or version. The agent consults official documentation and previews each compatible copy, adaptation, or omission before writing in the selected repository. It requests permission before replacing different files and reports writing, detection, and execution separately. This route installs at project scope.
+
+New skills use `aisy.<name>` (**Other** may rename them to meet the destination's documented rules) and historical unprefixed folders are not migrated, renamed, or deleted. See the [detailed catalog](ai-toolkit/README.md) before installing.
 
 ---
 

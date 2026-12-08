@@ -13,6 +13,8 @@ Do not change Claude Code's existing question mechanism or behavior.
 
 ## Language
 
+Render each `{invoke aisy.<name>}` in a user-facing suggestion for the active session. In Claude Code, show `/aisy.<name>`. In Codex CLI, direct the user to type `$` and select `aisy.<name>` only when there is evidence the selector invokes that exact dotted name in this client. Otherwise, suggest the skill by name in natural language and include its `SKILL.md` path when known. Use the same textual suggestion when the runtime is unknown. Keep the skill name and phrase the surrounding instruction in the user's language.
+
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
 ## Design principle: top-down, no premature detail
@@ -254,4 +256,4 @@ Adapt each round's questions based on the detected type:
 - Every state described (empty, loading, error, confirmation) must include the actual copy shown to the user, not a placeholder
 - Every screen must consider basic accessibility (keyboard focus order, contrast, `aria-*` labeling, reduced motion) before being marked complete
 - Keep diagrams within 80 characters of width so they're readable in any editor
-- One screen per invocation — if the user asks for several, prioritize the first and suggest invoking `/aisy.ui-spec` again for the rest
+- One screen per invocation — if the user asks for several, prioritize the first and suggest invoking {invoke aisy.ui-spec} again for the rest

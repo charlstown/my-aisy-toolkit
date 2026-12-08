@@ -13,6 +13,8 @@ Do not change Claude Code's existing question mechanism or behavior.
 
 ## Language
 
+Render each `{invoke aisy.<name>}` in a user-facing suggestion for the active session. In Claude Code, show `/aisy.<name>`. In Codex CLI, direct the user to type `$` and select `aisy.<name>` only when there is evidence the selector invokes that exact dotted name in this client. Otherwise, suggest the skill by name in natural language and include its `SKILL.md` path when known. Use the same textual suggestion when the runtime is unknown. Keep the skill name and phrase the surrounding instruction in the user's language.
+
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
 ## Purpose
@@ -146,7 +148,7 @@ When all targets are processed, show:
 | {folder} | {N} | {resolved} | {open} |
 ```
 
-If any feature still has items left open ("not sure yet"), remind the user they can run `/aisy.clarify-uix` again on that feature once they have an answer.
+If any feature still has items left open ("not sure yet"), remind the user they can run {invoke aisy.clarify-uix} again on that feature once they have an answer.
 
 ## Constraints
 

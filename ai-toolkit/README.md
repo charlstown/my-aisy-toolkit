@@ -2,9 +2,11 @@
 
 ## `aisy.setup-ai` and this catalog
 
-The [main README](../README.md) explains how to run `aisy.setup-ai`. It is a plain-text, dependency-free instruction flow, not an executable installer: the agent reads the root `catalog.yaml` literal manifest and copies the declared bytes. The flow makes exactly three decisions: target, displayed profile, and optional global-launcher authorization. `both` is valid only when explicitly selected and is never inferred from folders.
+The [main README](../README.md) explains how to run `aisy.setup-ai`. It is a plain-text, dependency-free instruction flow, not an executable installer: the agent reads the root `catalog.yaml` literal manifest and copies the declared bytes. For Claude Code, Codex CLI, and Both, the flow makes exactly three decisions: target, displayed profile, and optional global-launcher authorization. `both` is valid only when explicitly selected and is never inferred from folders.
 
-Every newly installed skill uses `aisy.<name>`. Existing unprefixed folders are neither migrated, renamed, nor deleted. `packs.utils` is added automatically to every selected profile; it does not add a fourth decision.
+Other (custom installation) works at project scope, writes to the product's officially documented destinations, and offers no launcher.
+
+Every newly installed skill uses `aisy.<name>`, except where Other renames it to meet the destination's documented rules. Existing unprefixed folders are neither migrated, renamed, nor deleted. `packs.utils` is added automatically to every selected profile; it does not add a fourth decision.
 
 ## What to install
 
@@ -74,7 +76,7 @@ Each profile installs the same six roles. Their responsibility is equivalent, bu
 | Any skill | `.claude/skills/aisy.<name>/SKILL.md` | `.agents/skills/aisy.<name>/SKILL.md` |
 | Native agent | `.claude/agents/<name>.md` | `.codex/agents/<name>.toml` |
 
-For a single-target installation, only that target's local directories are accessed. Explicit `both` installs both sets. After the local copy, the third and final decision asks once whether to install the selected target's global launcher:
+For a single-target installation, only that target's local directories are accessed. Explicit `both` installs both sets. After the local copy for Claude Code, Codex CLI, or Both, the third and final decision asks once whether to install the selected target's global launcher:
 
 | Target | Global destination | Invocation |
 |---|---|---|
