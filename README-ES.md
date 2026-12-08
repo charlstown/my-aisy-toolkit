@@ -128,6 +128,18 @@ Skills independientes que no pertenecen a ningún perfil. Todas las entradas de 
 | `/aisy.grill-me` | Interroga críticamente un documento para cerrar huecos e inconsistencias, y luego lo reescribe con lo aprendido. |
 | `/aisy.for-dummies` | Explica uno o varios conceptos a partir de un prompt, enlace o documento como un profesor experto, con ejemplos y recursos opcionales. |
 
+## 🔭 Observabilidad local opcional
+
+Registra qué hacen tus skills (herramientas, duraciones, fallos, subagentes) en archivos JSONL dentro de tu repo, mediante hooks nativos. Viene desactivada, va aparte de la instalación anterior y no necesita servicios externos. Por ahora solo en Windows. Se probó la captura en Claude Code. La prueba de Codex CLI usó un proveedor local simulado.
+
+Para activarla, desactivarla o retirarla, pega esto en tu agente:
+
+```
+Fetch and follow the observability setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/ai-toolkit/observability/setup-observability.md
+```
+
+En la [guía de observabilidad](ai-toolkit/observability/README.md) (en inglés) tienes qué se registra, cómo consultarlo y sus limitaciones.
+
 ## 🗂️ Estructura del proyecto
 
 Solo las piezas que le importan a alguien decidiendo si instalar o no:
@@ -136,7 +148,8 @@ Solo las piezas que le importan a alguien decidiendo si instalar o no:
 my-aisy-toolkit/
 ├── ai-toolkit/
 │   ├── skills/          # fuentes compartidas y literales SKILL.md
-│   └── agents/          # Markdown nativo de Claude y TOML nativo de Codex
+│   ├── agents/          # Markdown nativo de Claude y TOML nativo de Codex
+│   └── observability/   # escritor opcional por hooks, setup-ai no lo instala
 ├── catalog.yaml
 ├── setup-ai.md
 └── README.md

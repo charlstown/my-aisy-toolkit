@@ -132,6 +132,18 @@ Standalone skills that don't belong to any profile. Every `packs.utils` entry is
 | `/aisy.grill-me` | Critically interrogates a document to close gaps and inconsistencies, then rewrites it with what it learned. |
 | `/aisy.for-dummies` | Explains one or more concepts from a prompt, link, or document like an expert teacher, with examples and optional resources. |
 
+## 🔭 Optional local observability
+
+Log what your skills do (tools, durations, failures, subagents) to JSONL files inside your repo, using native hooks. It is off by default, separate from the setup above, and needs no external service. Windows only for now. We tested hook capture in Claude Code. The Codex CLI test used a simulated local provider.
+
+To enable, disable or remove it, paste this into your agent:
+
+```
+Fetch and follow the observability setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/ai-toolkit/observability/setup-observability.md
+```
+
+See the [observability guide](ai-toolkit/observability/README.md) for what is recorded, how to query it, and its limitations.
+
 ## 🗂️ Project structure
 
 Just the pieces that matter to a reader deciding whether to install:
@@ -140,7 +152,8 @@ Just the pieces that matter to a reader deciding whether to install:
 my-aisy-toolkit/
 ├── ai-toolkit/
 │   ├── skills/          # shared, literal SKILL.md sources
-│   └── agents/          # native Claude Markdown and Codex TOML
+│   ├── agents/          # native Claude Markdown and Codex TOML
+│   └── observability/   # opt-in hook writer, not installed by setup-ai
 ├── catalog.yaml
 ├── setup-ai.md
 └── README.md
