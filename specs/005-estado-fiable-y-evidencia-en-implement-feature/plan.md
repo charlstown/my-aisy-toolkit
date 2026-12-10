@@ -19,7 +19,8 @@ Este borrador usa el formato vigente. Antes de ejecutar, incorporar a su worktre
 
 - [x] @architect · T01 Definir el protocolo de persistencia: delimitar el escritor por modalidad, los cambios que pertenecen a cada tarea y los puntos observables que permiten distinguir importación, resultado pendiente de commit y resultado ya registrado. Concretar los recorridos de reanudación sin perder trabajo local ajeno.
   - Evidence: [Protocolo de persistencia](design.md), con los comandos Git comprobados en un repositorio desechable (git 2.52.0).
-- [ ] @code-developer · T02 Resolver selección y dependencias con v1: leer la copia activa y los campos `branch` y `depends_on`, contar `[ ]` y `[blocked]` al descubrir planes, respetar la migración 004 y señalar dependencias ausentes, bloqueadas o cíclicas afectando solo a los planes que dependan de ellas.
+- [x] @code-developer · T02 Resolver selección y dependencias con v1: leer la copia activa y los campos `branch` y `depends_on`, contar `[ ]` y `[blocked]` al descubrir planes, respetar la migración 004 y señalar dependencias ausentes, bloqueadas o cíclicas afectando solo a los planes que dependan de ellas.
+  - Evidence: `grep -nE '\{prefix\}|checkout -b|fallback mode'` sobre la skill: sin coincidencias (salida 1); `verify-aisy-prefix.ps1`: salida 0.
 - [ ] @code-developer · T03 Importar y reutilizar la copia del worktree: registrar la carpeta seleccionada antes de despachar la primera tarea, incluyendo archivos aún no confirmados en origen. Reusar una copia válida divergente e informar la divergencia. Si la importación quedó incompleta o no es acreditable, detenerse sin sobrescribir.
 
 ## Lote 2 · Despacho, escritura y reanudación

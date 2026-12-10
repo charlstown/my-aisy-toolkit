@@ -19,36 +19,48 @@ Detect the language of the user's initial (or most recent) message and conduct t
 
 ## Instructions
 
-You act as an **orchestrator**: you locate the plans, detect dependencies between them, ask the user how to run them, create git worktrees to isolate each plan, dispatch subagents per task, update the files on disk after each result, and manage retries and blocks.
+You act as an **orchestrator**: you locate the plans, resolve the dependencies they declare, ask the user how to run them, create git worktrees to isolate each plan, dispatch subagents per task, update the files on disk after each result, and manage retries and blocks.
 
 Each plan — even if there is only one — is always executed in an **isolated worktree**. Never touch the main working tree while there are tasks in flight.
 
 ---
 
-### Step 0 — Locate plans and verify worktree support
+### Step 0 — Verify worktree support and discover plans
 
-#### 0a. List all plans with pending tasks
-
-Use `Glob` to find all `specs/*/plan.md`. For each one, read it and count how many `- [ ]` lines it has (pending tasks). Discard plans with no pending tasks.
-
-If there is no `plan.md` with pending tasks in `specs/`, inform the user and stop.
-
-#### 0b. Verify worktree support
-
-Check that git worktree is available:
+#### 0a. Verify worktree support
 
 ```bash
-git worktree list
+git worktree list --porcelain
 ```
 
-If it fails, inform the user and ignore the worktree functionality — run the plan directly on the current branch (fallback mode: legacy behavior with `git checkout -b`).
+If it fails, tell the user that this skill requires git worktree support, show Git's output, and stop. There is no fallback: never run a plan in the main working tree.
 
-#### 0c. Make sure .worktrees/ is in .gitignore
+`<R>`, the root of the main working tree, is the path in the first `worktree` entry of that output.
 
-Check whether `.worktrees/` appears in `.gitignore`. If it isn't, add it:
+#### 0b. Discover the plans
+
+Look for `specs/*/plan.md` in every listed worktree and pick one effective copy per plan `id` by following **Reading precedence** in the plan v1 contract (toolkit README, "Feature identity and plan format v1"): the worktree of the declared `branch`, then `git show <branch>:<path>`, then the main working tree. Read each plan and its `requirements.md` from that same copy, never combine states from different copies, and note its source: `worktree`, `branch` or `main`.
+
+#### 0c. Classify each effective copy
+
+A task is only a line with a `Txx` ID that follows the v1 task grammar (the Step 5a contract of `aisy-plan-feature`). Any other checkbox, such as `- [ ] Doubt: ...`, is a note and never counts. Pending tasks are those in `[ ]` or `[blocked]`.
+
+| Effective copy | Action |
+|----------------|--------|
+| Valid v1 with at least one pending task (even if all of them are `[blocked]`) | Selectable |
+| Valid v1 with no pending tasks | Not offered; still counts when evaluating dependencies |
+| Invalid v1 | Report the violation and do not offer it; do not switch to another copy |
+| v0 (no frontmatter) with pending tasks | List it as "requires migration" and refer the user to {invoke aisy-clarify}; never execute or migrate it here. Its `Feature Branch:` only serves to locate the copy you cite |
+| `aisy_plan` greater than 1 | Skip it with a warning |
+
+If no plan is selectable, report the ones you found and why none can run, then stop.
+
+#### 0d. Make sure .worktrees/ is in .gitignore
+
+Check whether `.worktrees/` appears in `<R>/.gitignore`. If it isn't, add it:
 
 ```bash
-echo ".worktrees/" >> .gitignore
+echo ".worktrees/" >> <R>/.gitignore
 ```
 
 ---
@@ -57,80 +69,63 @@ echo ".worktrees/" >> .gitignore
 
 **Always** present the plans with `AskUserQuestion` (multiSelect: true), even if there is only one. The user must explicitly confirm which plans they want to run.
 
-**1. Present the plans found** with `AskUserQuestion`:
+**1. Present the selectable plans** with `AskUserQuestion`:
 
 - `question`: `"Which plan(s) do you want to develop?"`
 - `header`: `"Plans"`
 - `multiSelect: true`
-- Options: one option per plan found, with `label` = the plan folder name (e.g. `feat-nuevo-campo`) and `description` = `"{N} pending tasks — {relative path}"`. Always add an extra option `"All"` with `description` = `"Run all listed plans"`.
+- Options: one option per selectable plan, with `label` = the plan folder name (e.g. `20261210-contrato-plan`) and `description` = `"{N} pending tasks ({B} blocked) — {relative path} — source: {worktree|branch|main}"`. Always add an extra option `"All"` with `description` = `"Run all listed plans"`.
 
 If the user selects none (empty response), inform them: `"You didn't select any plan. You can run {invoke aisy-implement-feature} again whenever you want."` and stop.
 
-If they select only one, continue directly to Step 2. If they select several (or "All"), continue to the dependency analysis.
+**2. Resolve dependencies**, also when only one plan was selected. Dependencies between plans come only from `depends_on` in the frontmatter, a list of plan IDs; do not infer them from file paths, prose or batch names. Look up each ID among the effective copies from Step 0 and apply the first row that matches:
 
-**2. Analyze dependencies between the selected plans**
+| State of the dependency | Effect on the plan that depends on it |
+|-------------------------|----------------------------------------|
+| Part of a dependency cycle | No plan in the cycle starts, nor any plan that depends on them |
+| Absent: no valid v1 plan has that `id` | Does not start |
+| Complete: at least one task and only `[x]` or `[-]` | Can start |
+| Incomplete, selected and still waiting to run | Runs after it; re-evaluate when it finishes |
+| Has a `[blocked]` task, or was stopped or could not start in this run | Does not start |
+| Incomplete and not selected | Does not start; suggest adding it to the selection |
 
-For each pair of plans, check:
+Re-evaluate right before starting each plan, reading the dependency's current effective copy. For every plan that does not start, tell the user which dependency prevents it and why, and count it as unfinished in the final summary. The other plans continue. If none can start, stop.
 
-- **Shared files**: extract the file paths mentioned in each `plan.md` (lines with `src/`, `app/`, `components/`, `api/`, `lib/`, etc.). If two plans mention the same file, there is a potential dependency.
-- **Cross-references**: read each `requirements.md` in the same folder and look for references to the name or folder of another plan (e.g. "requires X to be implemented").
-- **Batch order**: if the name of a batch in plan A matches a dependency described in plan B, there is a direct dependency.
-
-If you detect dependencies between plans:
-
-> ⚠ Dependency warning detected: plans `{A}` and `{B}` modify files in common (`{list}`). Running them in parallel may generate merge conflicts. **Sequential** execution is recommended.
-
-**3. Ask for the execution mode** with `AskUserQuestion`:
+**3. Ask for the execution mode** with `AskUserQuestion`, only if two or more plans can run:
 
 ```
 How do you want to run the {N} selected plans?
 ```
 
-Options (show the dependency warning in the description if applicable):
+Options:
 
 | Option | Description |
 |--------|-------------|
-| **Parallel (2 workers)** | Runs up to 2 plans at a time in independent worktrees. [If there are dependencies: "⚠ Not recommended — there are shared files"] |
-| **Sequential** | Runs one plan after another. Slower but with no risk of conflicts. [If there are dependencies: "✅ Recommended"] |
+| **Parallel (2 workers)** | Runs up to 2 plans at a time in independent worktrees. A plan waits for its dependencies to complete. |
+| **Sequential** | Runs one plan after another, dependencies first. Slower. |
 
-If the user chooses parallel while dependencies have been detected, add a final notice: `"Running in parallel despite the dependencies. If there are merge conflicts they will be reported at the end."` but continue.
+Sharing files is not a dependency. If two plans without a dependency between them mention the same file paths, add to the parallel option: `"⚠ Risk of merge conflicts: both plans mention {list}"`. It does not change which plans run or their order.
 
 ---
 
-### Step 2 — Create worktree(s)
+### Step 2 — Create or reuse the worktree
 
-For each plan to run, derive the branch name and the worktree path:
+Do this for each plan right before it starts, once its dependencies allow it.
 
-- Take the folder name of the `plan.md` (e.g. `fix-campo-descripcion`)
-- Branch prefix: first segment (`fix`, `feat`, `chore`)
-- Slug: the rest → branch = `{prefix}/{slug}`
-- Worktree path: `.worktrees/{slug}` (relative to the project root)
+The branch is always the `branch` value in the plan's frontmatter, used verbatim; never derive it from the folder name. `<folder>` is the plan's folder name under `specs/`.
 
-Get the project root:
+Run `git -C <R> worktree list --porcelain` again and apply the first row that matches:
 
-```bash
-git rev-parse --show-toplevel
-```
+| Observed for `<branch>` | Action |
+|-------------------------|--------|
+| A worktree other than `<R>` shows `branch refs/heads/<branch>` | Reuse the path in its `worktree` line |
+| `<R>` shows `branch refs/heads/<branch>` | Stop this plan and ask the user to switch `<R>` to another branch |
+| `git -C <R> show-ref --verify --quiet refs/heads/<branch>` exits 0 | `git -C <R> worktree add "<R>/.worktrees/<folder>" "<branch>"` |
+| The same command exits 1 | `git -C <R> worktree add -b "<branch>" "<R>/.worktrees/<folder>" HEAD`, and tell the user which commit the new branch starts from |
 
-Create the worktree (use `--track` so the new branch starts from the current branch):
+If `git worktree add` fails (for example, because the path already exists), stop this plan, show Git's output and leave the path untouched. Never fall back to switching branches in `<R>`.
 
-```powershell
-# PowerShell (Windows)
-$root = git rev-parse --show-toplevel
-git worktree add "$root/.worktrees/{slug}" -b "{prefix}/{slug}"
-```
-
-```bash
-# Bash (Unix)
-root=$(git rev-parse --show-toplevel)
-git worktree add "$root/.worktrees/{slug}" -b "{prefix}/{slug}"
-```
-
-If the branch already exists: `git worktree add "$root/.worktrees/{slug}" "{prefix}/{slug}"`.
-
-If it fails for any reason, inform the user and use the fallback mode (`git checkout -b`).
-
-Record the **absolute path** of the worktree for each plan — all the subagents for that plan will receive this path as their working directory.
+Record the **absolute path** of the worktree (`{worktree_path}`) and the branch (`{branch}`) of each plan — all the subagents for that plan will receive this path as their working directory.
 
 ---
 
@@ -138,22 +133,22 @@ Record the **absolute path** of the worktree for each plan — all the subagents
 
 #### SEQUENTIAL mode (one plan at a time)
 
-For each plan in order, run the **Task loop** (Step 4) until it is completed or blocked. Only when a plan is finished (or definitively blocked) do you start the next one.
+For each plan, dependencies first: re-evaluate its dependencies (Step 1), set up its worktree (Step 2) and run the **Task loop** (Step 4) until it is completed or blocked. Only when a plan is finished (or definitively blocked) do you start the next one.
 
 #### PARALLEL mode (up to 2 simultaneous workers)
 
-Split the plans into batches of 2. For each batch:
+Split the plans that can start now into batches of 2. Set up the worktree of each plan (Step 2) before launching its worker. For each batch:
 
 1. **Launch 2 agents in the background** with `run_in_background: true` — one per plan:
    - `subagent_type`: `implementation-agent`
-   - `description`: `"Plan {slug}: run all tasks"`
+   - `description`: `"Plan {folder}: run all tasks"`
    - `prompt`: the **Worker Prompt** (see below)
 
 2. Wait for both agents to complete (you will be notified automatically).
 
 3. After receiving the results, process each worker's summary and update the state in the respective `plan.md`.
 
-4. Move on to the next batch of 2 if there are more plans.
+4. Re-evaluate the dependencies of the remaining plans (Step 1) and move on to the next batch if any can start.
 
 **Worker Prompt** (for each plan in parallel mode):
 
@@ -168,7 +163,7 @@ Branch: {branch}
 ## Instructions
 
 1. Read the plan.md with the Read tool.
-2. Extract all `- [ ]` lines (pending tasks).
+2. Extract the pending tasks: the lines with a `Txx` ID in `[ ]` or `[blocked]`. Checkboxes without `Txx` are not tasks.
 3. For each task, in order:
    a. If the tag is `@human` (write/migration/deletion on PROD, the merge that triggers the deploy, go/no-go, or a read only possible from a dashboard): do NOT dispatch a subagent nor write to PROD. In parallel mode the worker cannot pause for interaction, so stop the worker and return in the summary that there is a `@human` task pending user action (FINAL_STATUS: BLOCKED, reason: pending human action).
    a-bis. For the rest: dispatch a subagent (Agent tool) with the type indicated by @tag or `general-purpose`.
@@ -176,7 +171,7 @@ Branch: {branch}
    c. The prompt to the subagent includes: task, batch, plan excerpt, and working directory.
    d. If the subagent responds COMPLETED → edit plan.md: `- [ ]` → `- [x]`.
    e. If it is BLOCKED → retry once. If it fails again → `- [blocked]` + reason. Stop.
-   f. After completing the last `- [ ]` of a batch → git add -A && git commit (working from {worktree_path}).
+   f. After completing the last pending task of a batch → git add -A && git commit (working from {worktree_path}).
 
 4. When all tasks are done:
    - Push the branch from the worktree:
@@ -199,7 +194,7 @@ Branch: {branch}
 
 > This step applies to the current plan in its worktree. The **working directory** for all git commands and subagents is the **worktree path**, not the main repo.
 
-Read the `plan.md` file with `Read`. Extract the `- [ ]` lines. Tell the user how many tasks there are in total and how many are already completed.
+Read the `plan.md` file with `Read`. Extract the pending tasks: the lines with a `Txx` ID in `[ ]` or `[blocked]` (checkboxes without `Txx` are not tasks). Tell the user how many tasks there are in total and how many are already completed.
 
 Repeat the sub-steps for each pending task in order:
 
@@ -261,7 +256,7 @@ Invoke with `Agent`:
 
 Edit the `plan.md` with `Edit`: `- [ ] {text}` → `- [x] {text}`.
 
-**Commit when closing each batch:** if there are no `- [ ]` left in the same batch, run from the worktree:
+**Commit when closing each batch:** if there are no pending tasks left in the same batch, run from the worktree:
 
 ```bash
 cd {worktree_path} && git add -A && git commit -m "{type}: {batch-slug}"
@@ -351,7 +346,7 @@ git worktree remove {worktree_path} --force
 #### 5c. Final summary (per plan)
 
 ```
-## Result: {plan slug}
+## Result: {folder}
 
 - Tasks completed in this session: N
 - Tasks already completed previously: N
@@ -373,8 +368,8 @@ After processing all the selected plans, show a consolidated summary:
 
 | Plan | Completed | Blocked | PR |
 |------|-----------|---------|----|
-| {slug-A} | N/M | N | {url or —} |
-| {slug-B} | N/M | N | {url or —} |
+| {folder-A} | N/M | N | {url or —} |
+| {folder-B} | N/M | N | {url or —} |
 
 Worktrees removed: {list}
 ```
@@ -406,7 +401,7 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 - **Do not edit code directly**: you are the orchestrator. Delegate to subagents.
 - **One task = one subagent**: do not group tasks.
 - **Persist the state to disk after each task**: edit the `plan.md` immediately.
-- **If git worktree fails**: use the fallback mode with `git checkout -b` (without worktree) and inform the user.
+- **If git worktree is unavailable or fails**: inform the user and stop as described in Steps 0a and 2. Never run a plan without its worktree.
 - **If the subagent_type does not exist**: use `general-purpose` and mention it in the summary.
 - **`@human` tasks = never a subagent**: write/migration/deletion operations on PROD, the merge that triggers the deploy, and go/no-go decisions are executed **only by the user** (see `CLAUDE.md` § "Production data safety"). The orchestrator presents the steps, pauses, and waits for confirmation; it never delegates them nor executes them itself.
-- **Parallel with dependencies**: if the user chooses parallel with a dependency warning, proceed but monitor the merge results — if there are conflicts, report them clearly at the end.
+- **Parallel with shared paths**: if the user chooses parallel despite a conflict risk warning, proceed; if there are merge conflicts, report them clearly at the end.
