@@ -42,7 +42,7 @@ If **any file already exists**, use `AskUserQuestion`:
 
 - Question: "product-spec.md, tech-spec.md and/or roadmap.md already exist. What do you want to do?"
 - Options:
-  - `Regenerate all from scratch` — description: "Re-run product-spec, tech-spec, and roadmap in order, updating all three files"
+  - `Regenerate all` — description: "Re-run product-spec, tech-spec, and roadmap in order, updating all three files. An existing roadmap is updated in `roadmap`'s update mode, keeping its history, not recreated from scratch"
   - `Only run what's missing` — description: "Skip any of product-spec, tech-spec, or roadmap that already exists and only generate the missing one(s)"
   - `Cancel` — description: "Don't touch the existing specs"
 
@@ -62,7 +62,12 @@ Run the `tech-spec` skill now, in full. Its Phase 0 will read the `specs/product
 
 ### Step 3 — Run `roadmap`
 
-Unless Step 0 determined `specs/roadmap.md` already exists and should be kept as-is, run the `roadmap` skill now, in full — its own interview (its 3 questions), its own file write. Do not present any `AskUserQuestion` of your own (`constitution`'s) before or after invoking `roadmap` — the entire interview belongs to `roadmap`. Its Phase 0 will read the `specs/product-spec.md` and `specs/tech-spec.md` written (or already present) from Steps 1-2 on its own — do not pass them manually, and do not summarize their content into the roadmap prompt yourself. Wait for it to completely finish and confirm `specs/roadmap.md` was written before moving on.
+Unless Step 0 determined `specs/roadmap.md` already exists and should be kept as-is (`Only run what's missing`), run the `roadmap` skill now, in full:
+
+- If `specs/roadmap.md` does not exist, run it in creation mode — its own interview (its 3 questions), its own file write.
+- If `specs/roadmap.md` already exists (the user chose `Regenerate all`), explicitly request `roadmap`'s update mode (`## Update mode` in its skill). Never recreate the file from scratch and do not run the creation-mode interview; the lifecycle question and the file edit belong to `roadmap`'s update mode, which keeps the history and IDs.
+
+Do not present any `AskUserQuestion` of your own (`constitution`'s) before or after invoking `roadmap` — the entire interview belongs to `roadmap`. Its Phase 0 will read the `specs/product-spec.md` and `specs/tech-spec.md` written (or already present) from Steps 1-2 on its own — do not pass them manually, and do not summarize their content into the roadmap prompt yourself. Wait for it to completely finish and confirm `specs/roadmap.md` was written before moving on.
 
 `roadmap`'s own Phase 4 ends with its own closing block and its own suggested next step. Do not show that block here — suppress it. `constitution`'s Step 4 below prints the single closing block for the entire run, and showing both would duplicate it.
 
@@ -96,4 +101,5 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 - **Strictly sequential.** Never run `product-spec`, `tech-spec`, and `roadmap` in parallel — `tech-spec` depends on reading the finished `product-spec.md`, and `roadmap` depends on reading both finished `product-spec.md` and `tech-spec.md`.
 - **No interview of its own.** All questions come from within `product-spec`, `tech-spec`, and `roadmap`; this skill only decides whether to run them and in what order.
 - **Do not skip Step 0's check.** Silently overwriting an existing product-spec.md, tech-spec.md, or roadmap.md without asking risks discarding decisions already recorded in them.
+- **Never recreate an existing roadmap.** If `specs/roadmap.md` exists, `roadmap` runs only in update mode (on `Regenerate all`) or not at all (on `Only run what's missing`).
 - **Stop on Step 3 failure.** If `roadmap` fails to write `specs/roadmap.md`, stop with an error, do not show the Step 4 summary, and do not retry `roadmap` automatically.

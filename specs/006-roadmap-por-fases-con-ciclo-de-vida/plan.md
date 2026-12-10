@@ -27,7 +27,7 @@ Tras el último cambio a las skills, ejecutar una vez `powershell -NoProfile -Ex
 ## Lote 1 · Estructura y actualización de fases
 
 - [x] @code-developer · T01 Definir el roadmap de fases: actualizar `ai-toolkit/skills/roadmap/SKILL.md` con metadata, estados, tablas y condiciones de fase. Definir PoCs, historial condensado, apertura, cierre y replanificación con IDs estables y un máximo de una fase activa.
-- [ ] @code-developer · T02 Conservar el roadmap desde constitution: cambiar `ai-toolkit/skills/constitution/SKILL.md` para usar la actualización de T01 ante `Regenerate all` si ya existe un roadmap, manteniendo el camino de creación inicial.
+- [x] @code-developer · T02 Conservar el roadmap desde constitution: cambiar `ai-toolkit/skills/constitution/SKILL.md` para usar la actualización de T01 ante `Regenerate all` si ya existe un roadmap, manteniendo el camino de creación inicial.
 
 ## Lote 2 · Especificación y limpieza
 
