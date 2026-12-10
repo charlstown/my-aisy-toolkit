@@ -26,7 +26,8 @@ Este borrador usa el formato vigente. Antes de ejecutar, incorporar a su worktre
 
 ## Lote 2 · Despacho, escritura y reanudación
 
-- [ ] @code-developer · T04 Acotar despacho y escrituras: dar al agente solo el frontmatter, la cabecera y el bloque de su tarea con la ruta de requisitos y el directorio de trabajo. Asignar la escritura al orquestador secuencial o al worker del plan en paralelo. El orquestador paralelo recopila resúmenes.
+- [x] @code-developer · T04 Acotar despacho y escrituras: dar al agente solo el frontmatter, la cabecera y el bloque de su tarea con la ruta de requisitos y el directorio de trabajo. Asignar la escritura al orquestador secuencial o al worker del plan en paralelo. El orquestador paralelo recopila resúmenes.
+  - Evidence: Protocolo compartido, un escritor por plan y contexto mínimo por tarea. Fallback secuencial explícito. git diff --check y 15 aserciones estáticas correctas.
 - [ ] @code-developer · T05 Registrar evidencia y confirmar por tarea: evaluar `STATUS:` y `EVIDENCE:`, incluida confirmación humana para `@human`. Usar el reintento disponible para completar informes insuficientes. Escribir solo el bloque afectado, registrar `[blocked]` y su motivo al agotarlo, y confirmar el plan y los cambios de la tarea con el mensaje requerido.
 - [ ] @code-developer · T06 Resolver un commit pendiente antes de continuar: distinguir historial ya confirmado, resultado coherente aún sin commit y resultado ambiguo. Reintentar el mismo commit sin repetir la tarea si corresponde o pedir revisión. Luego reanudar por el primer `[ ]` o `[blocked]` de la copia del worktree.
 - [ ] @code-developer · T07 Finalizar conservando la trazabilidad: aplicar en ambos modos la convención vigente de la PR y referenciar el issue sin cierre automático para reservarlo a `clean-feature`. Retirar el worktree solo cuando corresponda y Git lo permita sin `--force`. Preservar el directorio ante bloqueos, commits pendientes o rechazo de Git.

@@ -91,7 +91,7 @@ If the user selects none (empty response), inform them: `"You didn't select any 
 
 Re-evaluate right before starting each plan, reading the dependency's current effective copy. For every plan that does not start, tell the user which dependency prevents it and why, and count it as unfinished in the final summary. The other plans continue. If none can start, stop.
 
-**3. Ask for the execution mode** with `AskUserQuestion`, only if two or more plans can run:
+**3. Ask for the execution mode** with `AskUserQuestion` only if two or more plans can run and parallel dispatch is available in this session (Step 3). If the runtime cannot support it, explain the limitation and use sequential mode.
 
 ```
 How do you want to run the {N} selected plans?
@@ -188,78 +188,49 @@ Write nothing. Show the difference or identify the missing or invalid file. Pres
 
 ### Step 3 — Execution mode
 
+Each plan has one writer. That writer imports its folder, updates its `plan.md` and records those updates in Git. Task agents edit the files assigned to their task and return a report to the writer. They have no authority over the plan's state or Git history.
+
 #### SEQUENTIAL mode (one plan at a time)
 
-For each plan, dependencies first: re-evaluate its dependencies (Step 1), set up its worktree (Step 2), import its folder (Step 2b) and run the **Task loop** (Step 4) until it is completed or blocked. Only when a plan is finished (or definitively blocked) do you start the next one.
+The orchestrator is the writer. Re-evaluate the plan's dependencies (Step 1), set up its worktree (Step 2), and run the import (Step 2b), task loop (Step 4) and finalization (Step 5) in that worktree. Only when a plan finishes or stops do you start the next one.
 
 #### PARALLEL mode (up to 2 simultaneous workers)
 
-Split the plans that can start now into batches of 2. Set up the worktree of each plan (Step 2) before launching its worker; the worker imports the folder (Step 2b). For each batch:
+Only use parallel mode when the active runtime exposes background plan workers and lets those workers dispatch task agents. Check the actual capabilities of the session. If either capability is unavailable or cannot be verified, explain the limitation and use sequential mode on the same isolated worktrees.
 
-1. **Launch 2 agents in the background** with `run_in_background: true` — one per plan:
-   - `subagent_type`: `implementation-agent`
-   - `description`: `"Plan {folder}: run all tasks"`
-   - `prompt`: the **Worker Prompt** (see below)
+For up to two eligible plans at a time:
 
-2. Wait for both agents to complete (you will be notified automatically).
+1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Choose an available worker capable of dispatching task agents. Use `implementation-agent` if that profile is available, otherwise the available general-purpose worker.
+2. The worker is the sole writer for its plan. It applies Steps 2b, 4 and 5 in its assigned worktree. Each worker dispatches one task agent at a time.
+3. Wait for the workers to finish. The coordinator reads the reports and, when needed, the plan's persisted state. It never uses the reports to rewrite `plan.md`, stage or commit a worker's changes, or publish a worker's branch.
+4. Re-evaluate dependencies before launching another worker. If a worker reports that task-agent dispatch is unavailable, wait until the worker has ended before transferring ownership. Finish waiting for other active workers, explain the fallback and use sequential mode. Read the persisted plan in the existing worktree before resuming.
 
-3. After receiving the results, process each worker's summary and update the state in the respective `plan.md`.
-
-4. Re-evaluate the dependencies of the remaining plans (Step 1) and move on to the next batch if any can start.
-
-**Worker Prompt** (for each plan in parallel mode):
+**Worker prompt** (one per plan in parallel mode):
 
 ```
-You are a development task orchestrator. Your goal is to run ALL the pending tasks of the given plan, in the assigned git worktree.
+You are the sole writer for one plan. Run its pending tasks in order in the assigned worktree. Only you may update this plan's state and record it in Git. Each task agent edits its assigned files and returns a report.
 
-## Plan to run
 Plan path: {worktree_path}/specs/{folder}/plan.md
 Plan ID: {id}
 Worktree path: {worktree_path}
 Branch: {branch}
 Main working tree (read-only source): {main_root}
-Branch created in this run: {yes: new import | no: verify the existing copy}
+Branch created in this run: {yes_or_no}
 Discovery source and branch commit, if applicable: {plan_source_and_commit}
 
-## Import (before any task)
+Apply the shared protocol below in order. When a step requires a decision from the person, stop and report NEEDS_REVIEW, or PENDING_HUMAN for an @human task. Leave the task for the person. If the session cannot dispatch task agents, stop with NEEDS_REVIEW and the reason "task-agent dispatch is unavailable".
 
-Follow this protocol. You cannot ask the user: where it requires a decision, stop and return FINAL_STATUS: NEEDS_REVIEW.
+{verbatim Steps 2b, 4 and 5 from this skill}
 
-{full text of Step 2b, copied verbatim}
-
-## Instructions
-
-1. Read the plan.md with the Read tool.
-2. Extract the pending tasks: the lines with a `Txx` ID in `[ ]` or `[blocked]`. Checkboxes without `Txx` are not tasks.
-3. For each task, in order:
-   a. If the tag is `@human` (write/migration/deletion on PROD, the merge that triggers the deploy, go/no-go, or a read only possible from a dashboard): do NOT dispatch a subagent nor write to PROD. In parallel mode the worker cannot pause for interaction, so stop the worker and return in the summary that there is a `@human` task pending user action (FINAL_STATUS: BLOCKED, reason: pending human action).
-   a-bis. For the rest: dispatch a subagent (Agent tool) with the type indicated by @tag or `general-purpose`.
-   b. The subagent must work in the directory: {worktree_path}
-   c. The prompt to the subagent includes: task, batch, plan excerpt, and working directory.
-   d. If the subagent responds COMPLETED → edit plan.md: `- [ ]` → `- [x]`.
-   e. If it is BLOCKED → retry once. If it fails again → `- [blocked]` + reason. Stop.
-   f. After completing the last pending task of a batch → git add -A && git commit (working from {worktree_path}).
-
-4. When all tasks are done:
-   - Push the branch from the worktree:
-     cd {worktree_path} && git push -u origin {branch}
-   - Create the PR against dev with gh pr create.
-   - Remove the worktree:
-     git worktree remove {worktree_path} --force
-   - Read the plan's requirements.md (if it exists) and close the linked issue.
-
-5. Return a final summary with:
-   - Completed tasks: N
-   - Blocked tasks: N (with reasons)
-   - PR URL (or the reason it wasn't created)
-   - FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW
+Return the task IDs and their persisted states, the commit references for recorded results, the PR URL or the reason it was not created, and the worktree path and disposition.
+FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW | PENDING_HUMAN
 ```
 
 ---
 
-### Step 4 — Task loop (sequential mode / single plan)
+### Step 4 — Shared task loop
 
-> This step applies to the current plan in its worktree. The **working directory** for all git commands and subagents is the **worktree path**, not the main repo.
+> The writer for this plan runs this loop in the assigned worktree. Run Git commands and dispatch task agents from its absolute path.
 
 Read the worktree copy, `{worktree_path}/specs/<folder>/plan.md`, with `Read`. Extract the pending tasks: the lines with a `Txx` ID in `[ ]` or `[blocked]` (checkboxes without `Txx` are not tasks). Tell the user how many tasks there are in total and how many are already completed.
 
@@ -267,26 +238,27 @@ Repeat the sub-steps for each pending task in order:
 
 #### 4a. Build the context for the subagent
 
-Prepare a prompt that includes:
+Before dispatching, verify that `git -C <W> symbolic-ref --short HEAD` matches `branch` and `git -C <W> status --porcelain=v1 --untracked-files=all` is empty. If either check fails, stop and report the branch or changes. Read the first pending task in file order from the active plan and use its agent tag for routing.
 
-1. **The specific task** — exact text (without `- [ ]` or the `@` tag)
-2. **The batch it belongs to** — title of the `##` under which the task sits
-3. **Plan context** — first 40 lines of the plan.md
-4. **Working directory** — absolute path of the **worktree** (not the main repo)
-5. **Completion instruction** — clearly indicate whether it is `COMPLETED` or `BLOCKED: <reason>`
+Extract the v1 frontmatter, the preamble between the closing frontmatter delimiter and the first lot, the current lot heading, and the exact task line with its contiguous sublines. Include any existing `Reason` so a retry can address it. Exclude all other lot bodies and task blocks. Resolve the `requirements` field to an absolute path within this worktree.
 
 ```
+Plan frontmatter:
+{complete v1 frontmatter}
+
+Plan preamble:
+{text before the first lot, after the frontmatter}
+
+Current lot:
+{lot heading}
+
 Task to perform:
-"{exact task text}"
-
-Belongs to batch: "{batch title}"
-
-Plan context (excerpt):
----
-{first 40 lines of the plan.md}
----
+{exact Txx line and its contiguous sublines}
 
 Working directory: {worktree_path}
+Requirements: {absolute_requirements_path}
+
+Implement only this task in the assigned worktree. You may write its files and verification artifacts. Leave the active plan and Git state to the writer. Do not edit the active plan, change branches, stage, commit, push or manage worktrees. If the task requires a disposable test repository, keep test operations isolated from the plan's worktree and other real worktrees.
 
 When you finish, indicate in your final response:
 - COMPLETED — if you performed the task successfully
@@ -297,10 +269,11 @@ When you finish, indicate in your final response:
 
 **Before dispatching anything**, look at the task's tag. If it is `· @human` (write/migration/deletion on PROD or its hosting/database dashboard, the merge that triggers the deploy, go/no-go decisions, or reads only possible from a web dashboard):
 
-- **Do not dispatch any subagent** (not even `general-purpose`) — see `CLAUDE.md` § "Production data safety". It is an operation that only the human executes.
-- **Present the exact steps to the user** (the plan itself details them) and **pause**, waiting for their confirmation.
-- If the user confirms they did it → mark `- [ ]` → `- [x]` and continue. If they postpone it or can't → mark `- [blocked]` with `  - Reason: pending human action` and stop the loop (what follows usually depends on it).
-- **Never** write/migrate/delete on PROD yourself to "unblock" the task.
+- Leave the task to the person.
+- In parallel mode, stop without processing or changing the task and return `FINAL_STATUS: PENDING_HUMAN` with its exact steps. The coordinator reports the pending action without updating the worktree.
+- In sequential mode:
+  - **Present the exact steps to the user** (the plan itself details them) and **pause**, waiting for their confirmation.
+  - If the user confirms they did it → mark `- [ ]` → `- [x]` and continue. If they postpone it or can't → mark `- [blocked]` with `  - Reason: pending human action` and stop the loop (what follows usually depends on it).
 
 Only if the task is **not** `@human`, continue with 4b.
 
@@ -467,8 +440,8 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 - **Worktree path**: always use the absolute path to the worktree as the working directory in the prompts to subagents.
 - **Do not edit code directly**: you are the orchestrator. Delegate to subagents.
 - **One task = one subagent**: do not group tasks.
-- **Persist the state to disk after each task**: edit the `plan.md` immediately.
+- **One writer per plan**: the sequential orchestrator or the assigned parallel worker persists the state in `plan.md` after each task. The coordinator only summarizes recorded outcomes.
 - **If git worktree is unavailable or fails**: inform the user and stop as described in Steps 0a and 2. Never run a plan without its worktree.
 - **If the subagent_type does not exist**: use `general-purpose` and mention it in the summary.
-- **`@human` tasks = never a subagent**: write/migration/deletion operations on PROD, the merge that triggers the deploy, and go/no-go decisions are executed **only by the user** (see `CLAUDE.md` § "Production data safety"). The orchestrator presents the steps, pauses, and waits for confirmation; it never delegates them nor executes them itself.
+- **`@human` tasks**: only the user performs these actions. Follow Step 4a-bis for the active mode.
 - **Parallel with shared paths**: if the user chooses parallel despite a conflict risk warning, proceed; if there are merge conflicts, report them clearly at the end.
