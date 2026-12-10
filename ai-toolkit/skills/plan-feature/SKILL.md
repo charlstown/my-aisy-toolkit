@@ -43,7 +43,7 @@ Then derive the plan metadata from it (the requirements prevail over any earlier
 Check whether `specs/{folder}/plan.md` already exists:
 
 - **v1 (frontmatter `aisy_plan: 1`) with any task in a state other than `[ ]`**: keep it, do not overwrite it, and refer the user to {invoke aisy-clarify} to edit it. Stop and show no success block.
-- **v0 (no frontmatter)**: read it on a best-effort, read-only basis. If any checkbox is already marked, do not overwrite it and refer the user to {invoke aisy-clarify}; explicit v0 to v1 migration is not done here.
+- **v0 (no frontmatter)**: read it on a best-effort, read-only basis. If any checkbox is already marked, do not overwrite it and refer the user to {invoke aisy-clarify}, which offers the authorized v0 to v1 migration; it is not done here.
 - **`aisy_plan` greater than 1**: skip it with a warning and do not modify it.
 - **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements.
 
