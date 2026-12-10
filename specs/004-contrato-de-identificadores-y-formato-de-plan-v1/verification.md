@@ -117,3 +117,9 @@ Comandos, desde el worktree. Resultado: PASS.
   - Semántica de los campos JSONL.
 - La segunda revisión dio PASS. Reparseó los JSONL y las regex y ejecutó los dos checks de distribución. Las notas no bloqueantes posteriores se aplicaron como ajustes de redacción y no se volvieron a revisar.
 - Los números de línea citados en las secciones anteriores se refieren a la revisión de T08 y pueden haberse desplazado.
+
+### Verificación posterior a `f3da28b`
+
+- `python -I -` con PyYAML 6.0.3 leyó el frontmatter del ejemplo publicado y volvió a leerlo con nueve títulos escritos según la regla de comillas simples. Conservó el tipo de cadena y el valor exacto para `true`, `2026-12-10`, `null`, `0x2a`, `Fix login # later`, y títulos con apóstrofos, comillas dobles, barras invertidas o espacios repetidos. Los primeros cinco casos cambiaron de valor o tipo al omitir las comillas.
+- `verify-aisy-prefix.ps1` y `git diff --check` terminaron con salida 0.
+- La comprobación ejercitó el parser YAML y el ejemplo publicado. La ejecución de las skills con Claude Code y Codex queda sin verificar para este ajuste.
