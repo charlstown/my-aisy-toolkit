@@ -1,6 +1,6 @@
 ---
-name: aisy.digest
-description: "A partir de un prompt vago del usuario (una duda, un temor o una reflexión), lanza un interrogatorio corto (máximo 3 preguntas) para acotar qué y cómo investigar, hace una investigación breve en internet sobre tendencias, artículos o documentos relacionados con el tema, y cierra siempre con al menos 1 recomendación y 1 alternativa (opción B), justificando el porqué de la decisión recomendada. Trigger cuando el usuario diga 'digest', 'digiere esto', 'tengo una duda sobre...', 'no sé si debería...', o invoque /aisy.digest."
+name: aisy-digest
+description: "A partir de un prompt vago del usuario (una duda, un temor o una reflexión), lanza un interrogatorio corto (máximo 3 preguntas) para acotar qué y cómo investigar, hace una investigación breve en internet sobre tendencias, artículos o documentos relacionados con el tema, y cierra siempre con al menos 1 recomendación y 1 alternativa (opción B), justificando el porqué de la decisión recomendada. Trigger cuando el usuario diga 'digest', 'digiere esto', 'tengo una duda sobre...', 'no sé si debería...', o invoque /aisy-digest."
 ---
 
 ## Codex question fallback
@@ -25,7 +25,7 @@ Este skill no implementa código ni escribe specs. Es un compañero de reflexió
 
 El input puede llegar de tres formas:
 
-1. **Argumento del comando** (texto después de `/aisy.digest`) → úsalo directamente.
+1. **Argumento del comando** (texto después de `/aisy-digest`) → úsalo directamente.
 2. **Mención en el mensaje del usuario** → úsalo tal cual.
 3. **Sin descripción** → usa `AskUserQuestion`:
    - Pregunta: "¿Cuál es la duda, el temor o la reflexión que quieres digerir?"

@@ -27,7 +27,7 @@ Ask the user which product to install for, in free text. Use any variant or vers
 Consult the product's current official documentation for that variant, and keep the links for the preview and the report. Find:
 
 - the project-level locations and the artifact kinds they accept;
-- the required format, metadata and naming rules, including whether names may use `aisy.` and whether frontmatter `name` must match the directory;
+- the required format, metadata and naming rules, including whether names may use `aisy-` and whether frontmatter `name` must match the directory;
 - how an agent definition restricts the tools it may use;
 - the documented discovery and invocation methods.
 
@@ -88,7 +88,7 @@ Preserve the artifact's purpose and permission constraints. Leave the distribute
 
 Record the references to other skills in direct copies and adaptations alike, and classify each one:
 
-- **Required** to complete the skill: verify the expected name and a compatible artifact at an existing destination in the repository, or identify the candidate that will provide it. A reference written without the prefix, such as "Run the `product-spec` skill" in `aisy.constitution`, is satisfied by the corresponding installed artifact (`aisy.product-spec` or its mapped name). An existing file kept after the user denied overwriting counts only if its identity and compatibility can be verified. If a required reference cannot be satisfied, omit the dependent skill.
+- **Required** to complete the skill: verify the expected name and a compatible artifact at an existing destination in the repository, or identify the candidate that will provide it. A reference written without the prefix, such as "Run the `product-spec` skill" in `aisy-constitution`, is satisfied by the corresponding installed artifact (`aisy-product-spec` or its mapped name). An existing file kept after the user denied overwriting counts only if its identity and compatibility can be verified. If a required reference cannot be satisfied, omit the dependent skill.
 - **Optional** next action: if it has no available destination, keep the suggestion and list the reference as unavailable, with its reason, under the recommending artifact. This alone never disqualifies or changes a direct copy.
 
 A name mapping never changes a direct copy: a candidate that needs a reference changed is an adaptation.

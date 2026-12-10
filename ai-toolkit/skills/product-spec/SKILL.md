@@ -1,6 +1,6 @@
 ---
-name: aisy.product-spec
-description: Creates or updates the ProductSpec for a project or module. Reads existing context, interviews the user about vision/users/scope, and generates specs/product-spec.md following the PSPEC template (Metadata · Vision · Problem Statement · Target User · Design Principles · Architecture · Interfaces · Configuration · Operations · Deliverables · Project Structure · Out of Scope · Future · Discovery). Trigger when the user says "product spec", "create productspec", "genera productspec", or invokes /aisy.product-spec.
+name: aisy-product-spec
+description: Creates or updates the ProductSpec for a project or module. Reads existing context, interviews the user about vision/users/scope, and generates specs/product-spec.md following the PSPEC template (Metadata · Vision · Problem Statement · Target User · Design Principles · Architecture · Interfaces · Configuration · Operations · Deliverables · Project Structure · Out of Scope · Future · Discovery). Trigger when the user says "product spec", "create productspec", "genera productspec", or invokes /aisy-product-spec.
 ---
 
 # Codex question fallback
@@ -15,7 +15,7 @@ Do not change Claude Code's existing question mechanism or behavior.
 
 ## Language
 
-Render each `{invoke aisy.<name>}` in a user-facing suggestion for the active session. In Claude Code, show `/aisy.<name>`. In Codex CLI, direct the user to type `$` and select `aisy.<name>` only when there is evidence the selector invokes that exact dotted name in this client. Otherwise, suggest the skill by name in natural language and include its `SKILL.md` path when known. Use the same textual suggestion when the runtime is unknown. Keep the skill name and phrase the surrounding instruction in the user's language.
+Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active session: `/aisy-<name>` in Claude Code, `$aisy-<name>` in Codex CLI, and, when the runtime is unknown, the skill name and its `SKILL.md` path. Keep the skill name and phrase the surrounding instruction in the user's language.
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
@@ -166,14 +166,14 @@ Open product decisions as a checkbox list. Use `AskUserQuestion` with possible p
 
 Show this block only when the run finished successfully, meaning `specs/product-spec.md` was actually written. If the run ended any other way (the user aborted the interview or rejected the write), show nothing: no block, no next step line.
 
-Skip this block entirely when this skill was invoked as a step of `/aisy.constitution` rather than directly by the user. In that case `/aisy.constitution` prints the closing block for the whole run.
+Skip this block entirely when this skill was invoked as a step of `/aisy-constitution` rather than directly by the user. In that case `/aisy-constitution` prints the closing block for the whole run.
 
 Then close with:
 
 ```
 ✅ Done. Suggested next step:
 
-🏗️ {invoke aisy.tech-spec} to write the technical side: stack, architecture and decisions.
+🏗️ {invoke aisy-tech-spec} to write the technical side: stack, architecture and decisions.
 ```
 
 Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
