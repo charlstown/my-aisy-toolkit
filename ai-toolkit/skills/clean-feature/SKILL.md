@@ -1,6 +1,6 @@
 ---
 name: aisy-clean-feature
-description: Cleans up feature/fix folders whose plan.md is complete. For each folder, it audits and aligns the root specs (product-spec, tech-spec, css-spec, ui-spec, infra-spec, security-spec, roadmap) with the changes introduced, updates the ones that are out of date, closes the associated GitHub issue (with a comment and a link to the branch) and deletes the folder. It finishes with a chore commit and a push to dev. Trigger when the user says "clean-feature", "cleanup", "limpia las carpetas", "limpia los specs", "alinea los specs", "clean up the folders", "clean up the specs", "align the specs" or invokes /aisy-clean-feature.
+description: Cleans up feature/fix folders whose plan.md is complete. For each folder, it audits and aligns the root specs (product-spec, tech-spec, css-spec, ui-spec, infra-spec, security-spec) with the changes introduced, updates the ones that are out of date, closes the associated GitHub issue (with a comment and a link to the branch), marks the linked roadmap row as Done and deletes the folder. It finishes with a chore commit and a push to dev. Trigger when the user says "clean-feature", "cleanup", "limpia las carpetas", "limpia los specs", "alinea los specs", "clean up the folders", "clean up the specs", "align the specs" or invokes /aisy-clean-feature.
 ---
 
 ## Codex question fallback
@@ -61,22 +61,60 @@ Options: one per folder (format `specs/{name}/ — {N} tasks completed`) + "All"
 
 ---
 
-### Step 2 — Extract context from each selected folder
+### Step 2 — Gather the delivery evidence for each selected folder
 
 For each selected folder:
 
-1. Read `specs/{folder}/requirements.md` (if it exists).
-2. Read `specs/{folder}/plan.md`.
-3. Run:
+1. Read `specs/{folder}/requirements.md` (if it exists). If it has a `## Spec impact` section, save it as `spec_impact_{folder}`: bullets naming root spec sections (``specs/<file>.md#<Section heading>``, optionally marked `(new)`), or `None: <reason>` / `Unknown: <reason>`. It is optional context that guides the audit: older folders do not have it, and it never replaces or narrows the review of the delivery diff.
+2. Read `specs/{folder}/plan.md`, and `design.md` and `verification.md` if they exist. List every architectural decision in `design.md` (stack, module boundaries, patterns, contracts, data formats, dependencies and their rationale) as `design_decisions_{folder}`.
+3. **Resolve the delivery diff**: the complete set of changes that delivered this feature, implementation files included. A log or diff limited to `specs/{folder}/` is not the delivery diff. Try these sources in order:
+
+   **a. The delivery PR.** It does not need the original branch to exist. Look for candidates by a PR URL recorded in the folder, by head branch (the plan's `branch` or the `Feature Branch:` header of `requirements.md`) and by the commits that touched the folder:
    ```bash
-   git log --oneline --all -- "specs/{folder}/"
+   gh pr list --state all --head "{branch}" --json number,url,title,state,headRefName
+   git log --all --format=%H -- "specs/{folder}/"
+   gh pr list --state all --search "{commit_sha}" --json number,url,title,state,headRefName
    ```
-4. Extract a **summary of changes**: which files were touched, what new behavior was introduced, what was fixed. Synthesize it into 3-5 bullets. Save it as `context_{folder}` for the following steps.
-5. **Extract the issue number**: search in `requirements.md` and in `plan.md` itself for a reference to the GitHub issue (patterns: `#\d+`, `issues/\d+`, `closes #\d+`, `fixes #\d+`, or an `issue:` field in the frontmatter). If you find it, save it as `issue_num_{folder}`. If there is no reference, mark it as `null`.
+   A candidate corresponds to this feature only if its diff contains the work described by the plan. Discard PRs closed without merging and PRs that only write or clean up spec documents when the plan required other changes. Never pick a PR because a number in the prose of the folder matches it. If several PRs delivered parts of the feature, audit all of them; if you cannot tell which ones correspond, ask the user. Then read it:
+   ```bash
+   gh pr view {pr} --json number,url,state,baseRefName,baseRefOid,headRefOid,mergeCommit,files
+   gh pr diff {pr} --name-only
+   gh pr diff {pr}
+   ```
+   If `gh pr diff` fails (for example, the diff is too large), read the same changes locally with `git diff {baseRefOid}...{headRefOid}`, running `git fetch origin pull/{pr}/head` first if the head commit is missing.
+
+   **b. Verifiable base and head commits**, when there is no PR or `gh` / GitHub is unavailable. Take them from SHAs recorded in the folder, from the merge commit that integrated the feature (base = `{merge}^1`, head = `{merge}`), from `git merge-base {integration branch} {feature branch}` plus the tip of that branch if it still exists, or from the user. Verify them before use:
+   ```bash
+   git rev-parse --verify "{base}^{commit}"
+   git rev-parse --verify "{head}^{commit}"
+   git merge-base --is-ancestor {base} {head}
+   git diff --name-status {base} {head}
+   ```
+   All commands must succeed, the diff must be non-empty and it must contain the work described by the plan. Do not guess the range from commit dates, commit messages or the first and last commits that touched `specs/{folder}/`.
+
+   **c. Neither is available.** Ask the user once for the PR or the base and head commits. If they cannot provide evidence that passes the checks above, set `audit_status_{folder}` to `pending`, note what is missing, and skip the rest of this step and Steps 3-7 for this folder: keep the folder, edit no spec on its behalf, leave its roadmap row untouched and do not close its issue. Continue with the other folders.
+
+   Save as `delivery_ref_{folder}` a reproducible reference (PR number, URL, state, `baseRefOid`, `headRefOid` and merge commit; or the base and head SHAs), and as `delivery_diff_cmd_{folder}` the command that prints the diff.
+4. Read the delivery diff, starting with every changed file outside `specs/`, and extract a **summary of changes**: which files were touched, what new behavior was introduced, what was fixed. Where the diff and the folder documents disagree, the diff is what was delivered. Synthesize it into 3-5 bullets. Save it as `context_{folder}` for the following steps. If the diff cannot be read in full, set `audit_status_{folder}` to `pending` and treat the folder as in 3c.
+5. **Resolve the linked roadmap row** and save it as `roadmap_row_{folder}`. This only reads `specs/roadmap.md`; Step 6.7 is the only step that marks the row. The roadmap contract lives in the `roadmap` skill (`## Roadmap model`, `## Item identity` and `### Consumer model`).
+   - If `requirements.md` has a `Roadmap Item:` header, look for the row with exactly that ID.
+   - If it does not (older folders), look for the row whose `Issue` cell has exactly the canonical URL of `Source Issue:`.
+   - Exactly one matching row is the linked row. Otherwise set `null` and record why: no `specs/roadmap.md`, row not found (including an ID listed only in `Closed phases`), or ambiguous (several rows match, or the ID and the `Source Issue:` URL point to different rows; report their IDs).
+   - In a roadmap in the older format (columns `# | Feature | Depends on | Status | Notes`), link only by the ID in `Roadmap Item:`.
+   - Never match a row by title, slug or numbers mentioned in the text.
+6. **Resolve the associated issue** from these two sources only, in this order, and save its full URL as `issue_url_{folder}` and its number as `issue_num_{folder}`:
+   - The URL in the `Source Issue:` header of `requirements.md`.
+   - If that header is missing, the GitHub issue URL in the `Issue` cell of `roadmap_row_{folder}`.
+
+   If neither provides it, both are `null`. Any other issue number or link in `requirements.md`, `plan.md`, commits or PRs is context and never identifies the issue. The `issue` field of the plan frontmatter is a copy of `Source Issue:`: if they disagree, or the `Issue` cell of the linked row differs from `Source Issue:`, the requirements prevail; report the discrepancy.
 
 ---
 
 ### Step 3 — Audit the alignment of the root specs
+
+Audit each folder that has a delivery diff. Decide which rows below apply from that diff, using `plan.md`, `requirements.md` and `spec_impact_{folder}` as context. Always audit a root spec named in `spec_impact_{folder}` (even if it is not in the table), and `specs/tech-spec.md` when `design_decisions_{folder}` is not empty. A spec missing from `Spec impact` is still audited if the diff affects it.
+
+`specs/roadmap.md` is not part of this audit or of the Step 4 updates, even if `spec_impact_{folder}` names it: its only change is the `Status` cell edit of Step 6.7.
 
 Read the following root specs with `Read`:
 
@@ -88,9 +126,8 @@ Read the following root specs with `Read`:
 | `specs/ui-spec.md` | The plan added or changed screens, interactions or flows |
 | `specs/infra-spec.md` | The plan touched vercel.json, env vars, build scripts or integrations |
 | `specs/security-spec.md` | The plan modified auth, validations, proxies or permissions |
-| `specs/roadmap.md` | Any completed plan (mark delivered items) |
 
-For `spec` ∈ `product-spec`, `tech-spec` only, track `spec_status_{spec}_{folder}` with these assignment rules: if the row above does not apply to this plan, or the spec file does not exist on disk (see the "Optional specs" note), set it to `not_applicable`; if the subagent responds "ALIGNED — no changes needed", set it to `aligned`; if the subagent finds one or more misalignments, set it to `pending` (resolved in Step 4). This tracking is scoped to `product-spec.md`/`tech-spec.md` only (FR-002); the other 5 specs (`css-spec`, `ui-spec`, `infra-spec`, `security-spec`, `roadmap`) keep today's behavior with no status variable.
+For `spec` ∈ `product-spec`, `tech-spec` only, track `spec_status_{spec}_{folder}` with these assignment rules: if the row above does not apply to this plan, or the spec file does not exist on disk (see the "Optional specs" note), set it to `not_applicable`; if the subagent responds "ALIGNED — no changes needed", set it to `aligned`; if the subagent finds one or more misalignments, set it to `pending` (resolved in Step 4). This tracking is scoped to `product-spec.md`/`tech-spec.md` only (FR-002); the other 4 specs (`css-spec`, `ui-spec`, `infra-spec`, `security-spec`) keep today's behavior with no status variable.
 
 For each relevant spec, launch a `general-purpose` subagent with the following prompt:
 
@@ -108,6 +145,20 @@ Full content:
 Folder: specs/{folder}/
 Summary of changes:
 {context_{folder}}
+
+Delivery diff ({delivery_ref_{folder}}), the primary evidence of what changed. Read it with:
+{delivery_diff_cmd_{folder}}
+Files changed outside specs/:
+{list of files}
+
+{if spec_impact_{folder} exists:}
+Spec impact declared in the requirements (a starting point, check it against the diff):
+{spec_impact_{folder}}
+
+{if reviewing tech-spec.md and design_decisions_{folder} is not empty:}
+Architectural decisions from design.md, which will be deleted after this review:
+{design_decisions_{folder}}
+Report as a misalignment every decision that applies to the delivered code and is not recorded in this spec, with the text to add (include its rationale; do not link to design.md). For each decision you consider not applicable (superseded or not implemented), say why.
 
 Content of plan.md:
 ---
@@ -134,7 +185,7 @@ Do not propose cosmetic changes or improvements unrelated to the analyzed plan.
 Be conservative: only flag as misaligned what contradicts or ignores what the plan implemented.
 ```
 
-Collect the results. If the subagent responds "ALIGNED", mark it and move on to the next one.
+Collect the results. If the subagent responds "ALIGNED", mark it and move on to the next one. A review that errors, could not read the diff or returns no verdict is incomplete (see Step 4.5).
 
 ---
 
@@ -153,13 +204,25 @@ Update the spec {spec_path} to align it with the changes introduced by the compl
 - Use `Edit` to make each change surgically — never rewrite entire sections unless strictly necessary.
 - Update the `Updated` field in the spec's metadata block (format `YYYY-MM-DD`, today's date: {today}).
 - Do not add or remove sections that are not in the list of changes.
-- If the change is adding an item to a list (e.g. in the roadmap: marking an item as completed), do it with a minimal Edit.
+- If the change is adding an item to a list, do it with a minimal Edit.
 - At the end, confirm which lines you edited.
 ```
 
 For the two specs (`product-spec`, `tech-spec`) whose `spec_status_{spec}_{folder}` was `pending`, resolve it now: if the subagent confirms all listed changes were applied, with the edited lines enumerated and no reported errors, set it to `updated`; if the subagent reports it could not apply a change, hits an error, or its final response does not confirm the edits, set it to `failed`. This resolution feeds Step 6.5's gate (FR-004, FR-005) and does not apply to the other optional specs.
 
-If the spec has changes in `roadmap.md` (items to mark as delivered), apply the same criterion: minimal `Edit`, mark the item with `[x]` or add the delivery date if it fits the roadmap's format.
+---
+
+### Step 4.5 — Record the audit result
+
+For each folder with a delivery diff, first check the design decisions: re-read `specs/tech-spec.md` and confirm that every applicable entry of `design_decisions_{folder}` is recorded there. `design.md` must not be deleted before this check passes.
+
+Then set `audit_status_{folder}`:
+
+- `approved`: every relevant review in Step 3 completed against the delivery diff, and every applicable design decision is confirmed in `specs/tech-spec.md` (or there is none).
+- `failed`: a review in Step 3 is incomplete, or an applicable design decision could not be confirmed in `specs/tech-spec.md` (including when that file does not exist; suggest {invoke aisy-tech-spec}).
+- `pending`: no verifiable delivery diff (set in Step 2).
+
+Only `approved` folders continue to Steps 5-7. Keep every other folder and do not close its issue.
 
 ---
 
@@ -170,55 +233,61 @@ Before deleting the folders, show the user the summary of what was done:
 ```
 ## Summary before deleting
 
+### Delivery audit
+- specs/{folder-A}/ — approved — {PR #N (URL), base {sha}, head {sha} | base {sha}, head {sha}}
+- specs/{folder-C}/ — {pending | failed}, folder kept — {missing evidence or unconfirmed decision}
+
 ### Updated specs
 - specs/product-spec.md — {N changes}
 - specs/tech-spec.md — ALIGNED
 - ...
 
-### Folders to delete
+### Folders eligible for cleanup
 - specs/{folder-A}/  ({N tasks completed)
 - specs/{folder-B}/  ({N tasks completed})
 ```
 
+List under "Folders eligible for cleanup" only folders whose audit is `approved`. If there is none, show the summary and stop without asking.
+
 Use `AskUserQuestion` to ask for confirmation:
 
 ```
-Shall I proceed to delete the folders and make the commit?
+Shall I record the deliveries, close the associated issues where applicable, remove the eligible folders and make the commit?
 ```
 
 Options:
-- **Yes, delete and commit** — Delete the folders and push to dev
+- **Yes, proceed** — Close the applicable issues and record the deliveries before deleting the folders and committing
 - **Don't delete yet** — Close without deleting (the specs are already updated)
 
 If the user chooses not to delete, report that the specs are updated and stop.
 
 ---
 
-### Step 6 — Delete folders
+### Step 6 — Check which deliveries need a roadmap update
 
-For each confirmed folder, run in **PowerShell**:
+Only work on confirmed folders with an `approved` audit. Re-read `specs/roadmap.md` before closing issues. Record a roadmap outcome for each folder:
 
-```powershell
-Remove-Item -Recurse -Force "specs/{folder}"
-```
-
-Confirm with `Glob "specs/*/plan.md"` that the folders no longer exist.
+- `update_required`: the uniquely linked row has a writable `Status` cell and is eligible for recording a delivery.
+- `not_required`: there is no linked row, or the linked row is already `Done` or `Dropped`. Record the reason and preserve the row as written.
+- `deferred`: the association is ambiguous, a previously linked row can no longer be verified, or a linked row cannot be updated. Record the reason, preserve the folder and row, and skip its issue closure and deletion. Continue with the other folders.
 
 ---
 
 ### Step 6.5 — Close issues on GitHub
 
-For each deleted folder where `issue_num_{folder}` is not `null`:
+For each confirmed folder that was not deferred, record `issue_outcome_{folder}` for Step 6.7: `none` (no associated issue), `closed_now`, `already_closed` or `not_closed` (with the reason: alignment pending, state unreadable or close failed).
 
-0. **Alignment gate**: check `spec_status_product-spec_{folder}` and `spec_status_tech-spec_{folder}` for this folder. The issue may close only if **both** are in `{not_applicable, aligned, updated}`. If **either** is `failed`, skip steps 1-3 entirely for this folder, and instead append an entry to the `pending_alignment_folders` list (initialized empty once, before the per-folder loop) with the folder path, `issue_num_{folder}`, and the name(s) of the failed spec(s) (`product-spec.md` and/or `tech-spec.md`). This gate is evaluated independently per folder — a `failed` status in one folder does not affect the gate outcome for any other folder. This gate does not affect Step 6's folder deletion, which already ran and was already confirmed in Step 5; it only controls whether the issue is closed in the steps below. If no status was assigned for a spec, treat it as `not_applicable`.
+For each of those folders where `issue_url_{folder}` is not `null`:
+
+0. **Alignment gate**: check `spec_status_product-spec_{folder}` and `spec_status_tech-spec_{folder}` for this folder. The issue may close only if **both** are in `{not_applicable, aligned, updated}`. If **either** is `failed`, skip steps 1-3 entirely for this folder, and instead append an entry to the `pending_alignment_folders` list (initialized empty once, before the per-folder loop) with the folder path, `issue_num_{folder}`, and the name(s) of the failed spec(s) (`product-spec.md` and/or `tech-spec.md`). Evaluate this gate independently for each folder. Its `not_closed` outcome defers a required roadmap update in Step 6.7, so that folder stays available for retry. If no status was assigned for a spec, treat it as `not_applicable`.
 
 If the gate above passed for this folder, continue:
 
 1. Check whether the issue is open:
    ```bash
-   gh issue view {issue_num} --json state --jq '.state'
+   gh issue view {issue_url} --json state --jq '.state'
    ```
-   If it returns `CLOSED`, skip it.
+   If it returns `CLOSED`, set `already_closed` and skip steps 2 and 3. This avoids repeating a link or close comment during a retry. If the command fails, set `not_closed`, report the error and skip it.
 
 2. If it is open, verify whether the development branch is linked to the issue. Check whether there is any PR that references it:
    ```bash
@@ -226,31 +295,85 @@ If the gate above passed for this folder, continue:
    ```
    If there is no closed or merged PR referencing it, add the link manually with:
    ```bash
-   gh issue develop {issue_num} --branch "dev" --repo {owner}/{repo}
+   gh issue develop {issue_url} --branch "dev" --repo {owner}/{repo}
    ```
    (This links the `dev` branch to the issue on GitHub. If the command fails because the `gh` version does not support it, skip it and note it in the final summary.)
 
 3. Close the issue with a comment that includes the summary of what was implemented:
    ```bash
-   gh issue close {issue_num} --comment "$(cat <<'EOF'
+   gh issue close {issue_url} --comment "$(cat <<'EOF'
    ✅ Implemented and closed.
 
    {context_{folder} — the 3-5 bullets of the summary of changes}
 
-   Specs folder deleted: `specs/{folder}/`
-   Related commits:
-   {output of git log --oneline --all -- "specs/{folder}/", maximum 5 lines}
+   Specs reviewed: `specs/{folder}/`
+   Delivery:
+   {delivery_ref_{folder}}
    EOF
    )"
    ```
+   Set `closed_now` only if the command succeeds and the check of step 1 now returns `CLOSED`; otherwise set `not_closed`.
 
-If any issue fails to close, report the error but continue with the rest.
+If the alignment gate blocked a folder, set `not_closed`. If any issue fails to close, report the error but continue with the rest.
+
+---
+
+### Step 6.7 — Record the delivery in the roadmap
+
+Run this after Step 6.5, before removing any folder with an `update_required` outcome. Each failure in this step sets the outcome to `deferred` with its cause. Keep the folder and its delivery evidence for a retry, and continue with other folders.
+
+**1. Check that the row can be marked**, according to `issue_outcome_{folder}`:
+
+- `closed_now`: yes.
+- `not_closed`: defer the roadmap update and folder removal. Leave the row untouched.
+- `already_closed` or `none`: verify that the delivery is in the integration branch (the `{integration branch}` of Step 2, the one deliveries are merged into). First resolve a verified `{integration_tip}`:
+  - For a remote integration branch, use the remote named by repository policy, the branch's verified upstream, or the sole configured remote if it is the integration repository. Fetch the exact branch with `git fetch {remote} refs/heads/{integration branch}` and resolve `git rev-parse --verify "FETCH_HEAD^{commit}"` immediately. A failed fetch or an unresolved remote leaves integration unverified. Do not substitute a local branch or a stale remote-tracking ref.
+  - If the repo has no remotes and local integration is supported, or repository policy explicitly identifies a local integration branch, resolve its exact local ref with `git rev-parse --verify "refs/heads/{integration branch}^{commit}"`. Use that commit only if the ref exists and the repository's rules permit local integration.
+
+  Then check `delivery_ref_{folder}` using that tip:
+
+  - With a PR, `gh pr view {pr} --json state,mergedAt,baseRefName,mergeCommit` must show `MERGED`. Verify that it merged directly into the intended integration branch on the integration repository, or that `git merge-base --is-ancestor {merge_commit} {integration_tip}` succeeds. Every delivery PR must pass.
+  - With base and head commits, require `git merge-base --is-ancestor {head} {integration_tip}` to succeed.
+
+  If the check fails or cannot be run, leave the row untouched and report that integration is not verified.
+
+**2. Edit and verify only the `Status` cell.** Re-read `specs/roadmap.md` and check that the same row still resolves uniquely and remains writable. If it is already `Done` or `Dropped`, record `not_required` and preserve its status and date. Otherwise replace the eligible cell with `✅ Done YYYY-MM-DD` (today's date), using one minimal `Edit` per row and leaving every other cell, row, phase header and the `Updated` field unchanged. The same applies to a roadmap in the older format. Re-read the file and verify the saved `Done` cell before setting the outcome to `recorded`. If the link cannot be reverified or the change cannot be saved and confirmed, defer deletion with the reason.
+
+---
+
+### Step 6.8 — Remove folders whose delivery is recorded
+
+Only remove confirmed folders with an `approved` audit and an outcome of `recorded` or `not_required`. For a linked row, re-read it before removing its folder and verify that it still resolves uniquely as `Done` or `Dropped`. Keep the folder and report what to retry if this check fails or its required roadmap update is deferred.
+
+Before removing an eligible folder, verify that its resolved path is the selected feature directory under the repository's `specs/`. Keep a temporary copy of its audit inputs (`plan.md`, `requirements.md`, `design.md` and `verification.md` when present) until removal is confirmed. If the copy cannot be made, keep the folder and report the failure. Run in **PowerShell**:
+
+```powershell
+Remove-Item -Recurse -Force -LiteralPath "specs/{folder}" -ErrorAction Stop
+```
+
+Confirm that the directory itself no longer exists, then discard the temporary copy. If removal fails or is partial, record the failure, preserve the `Done` row, and restore only the missing audit inputs without overwriting existing files so the folder can be retried. If restoration fails, keep the temporary copy and report its path. On a retry, do not repeat a successful issue close or rewrite a `Done` row.
+
+---
+
+### Step 6.9 — Offer to close the phase
+
+Ask once, after recording deliveries and attempting to remove eligible folders. Ask only if a row marked in this run belongs to the phase whose `**Status**` is `🟢 Active` and that phase has no row left in `Planned` or `Specified`. This includes Phase 0 even though its heading uses `🧪`. A removal failure does not undo a verified `Done` write or suppress the question. If the phase closes, a retry treats an ID found only in `Closed phases` as having no linked row under Step 2. Carry on with removal after the usual audit and confirmation, preserving the history and skipping closure of an issue that is already closed. A retry without a newly marked row does not ask about closing the phase again. Do not ask for a roadmap in the older format. Use `AskUserQuestion`:
+
+```
+{Phase name} has no pending deliveries. Do you want to close it?
+```
+
+Options:
+- **Close the phase** — Condense it into Closed phases
+- **Keep it open** — Leave the phase active
+
+If the user chooses to close it, run {invoke aisy-roadmap} in update mode with the user-selected `Close the active phase` action and the selected phase number. The roadmap skill skips action selection and presents its proposed file change for confirmation before writing. Then return here and continue with Step 7 without showing its next-step suggestion.
 
 ---
 
 ### Step 7 — Commit and push to dev
 
-Build the commit message listing the deleted folders and the modified specs:
+Build the commit message listing the deleted folders and the modified specs (including `specs/roadmap.md` if Step 6.7 edited it, even if a subsequent removal failed). If there are no cleanup changes, skip the commit and push.
 
 ```powershell
 git add -A
@@ -304,6 +427,12 @@ If the push fails due to divergence, inform the user with the exact error and st
 Folders deleted: {N}
 {list}
 
+Folders kept for retry: {N}
+{one line per folder with the deferred roadmap or removal reason, and recovery copy path if needed}
+
+Delivery audit:
+{one line per selected folder: "specs/{folder}/ — {approved | pending | failed} — {delivery_ref_{folder}, or what is missing}"}
+
 Specs updated: {N} / {total audited}
 {list with number of changes per spec}
 
@@ -312,6 +441,10 @@ Issues closed: {N}
 
 Specs pending alignment: {N}
 {one line per entry: "specs/{folder}/ — issue #{issue_num} kept open — pending: {comma-separated failed spec names}"}
+
+Roadmap:
+{one line per selected folder: "specs/{folder}/ — {row ID} → ✅ Done YYYY-MM-DD" or "specs/{folder}/ — not marked — {audit not approved | no roadmap | no linked row | ambiguous row (IDs) | issue not closed | integration not verified | roadmap write not confirmed | row already Done or Dropped}"}
+Phase: {closed: name | kept open by choice | no closing question}
 
 Commit: {short hash} — {message}
 Push: ✅ dev updated
@@ -340,11 +473,12 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 
 ### Notes
 
-- **Only delete what is fully resolved**: a plan with any `[ ]` or `[blocked]` task, or with no identified tasks, is never cleaned up (Step 0).
+- **Only delete what is fully resolved**: a plan with any `[ ]` or `[blocked]` task, or with no identified tasks, is never cleaned up (Step 0). A folder whose delivery audit is not `approved` is never deleted (Step 4.5).
 - **Do not modify specs for changes that do not come from the plan**: the audit is surgical, not a general refactor.
 - **Today's date**: get the current date with `Get-Date -Format "yyyy-MM-dd"` before starting.
 - **Optional specs**: if any of the specs listed in Step 3 does not exist on disk, skip it silently.
 - **One subagent per spec**: do not try to audit multiple specs in the same subagent.
-- **Issue not found**: if there is no `issue_num` for a folder, silently skip the closing step for that folder.
+- **Issue not found**: if there is no `issue_url` for a folder, silently skip the closing step for that folder. Its roadmap row can still be marked through the integration check of Step 6.7.
+- **Roadmap edits**: this skill only changes the `Status` cell of the linked row (Step 6.7). Closing a phase belongs to the `roadmap` skill.
 - **`gh issue develop` optional**: if the `gh` version does not support the `develop` subcommand, skip it and note it in the final summary as "linked to branch: No (command not available)".
-- **Alignment gate scope**: the Step 6.5 gate only blocks issue closing on an explicit `failed` status for `product-spec.md`/`tech-spec.md` — it never blocks on `not_applicable` or `aligned`. It is scoped strictly to those two specs (FR-002) and never blocks folder deletion (Step 6), only issue closing (Step 6.5).
+- **Alignment gate scope**: the Step 6.5 gate only blocks issue closing on an explicit `failed` status for `product-spec.md`/`tech-spec.md`. When issue closure is needed to record a linked row as delivered, this also defers that folder's deletion in Step 6.8.
