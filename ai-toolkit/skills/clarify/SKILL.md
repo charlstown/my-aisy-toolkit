@@ -44,13 +44,15 @@ Classify every target named `plan.md` by its frontmatter:
 
 - **`aisy_plan` greater than 1**: skip it with a warning, do not modify it, and leave it out of **TARGETS**.
 - **v0 (no frontmatter)**: read it on a best-effort, read-only basis. With at least one `[ ]` task, offer the migration in Step 1m. Without pending tasks, or if the person declines, leave it unchanged.
-- **v1 (`aisy_plan: 1`)**: processed as any other file. Protected editing of v1 plans is outside this section.
+- **v1 (`aisy_plan: 1`)**: edited under the protected rules in Step 1p.
+
+**Select the working copy** (shared by Step 1m and Step 1p). Enumerate `git worktree list --porcelain` and use the plan under the worktree of its branch; a copy read with `git show` is for consultation only, and writing requires the branch's working copy. Locate the matching `requirements.md` in the same copy. Announce the effective path before reading for edit. If the folder, the requirements and Git leave several plausible branches, ask which one is correct before writing.
 
 ### Step 1 — Process each target sequentially
 
 > Always sequential, never parallel — this step interrogates a human, so each file's rounds must finish (and the file must be saved) before the next one starts.
 
-For each file in **TARGETS**: if it is a v0 plan with pending tasks, run Step 1m first. Otherwise, or after Step 1m finishes, continue with 1a only for a v1 plan or a non-plan file; a v0 plan stays unchanged unless Step 1m converted it.
+For each file in **TARGETS**: if it is a v0 plan with pending tasks, run Step 1m first. Otherwise, or after Step 1m finishes, continue with 1a only for a v1 plan (also applying 1p) or a non-plan file; a v0 plan stays unchanged unless Step 1m converted it.
 
 #### 1a. Read the file and find the open points
 
@@ -102,7 +104,7 @@ For each answered point:
 2. If it doesn't map to an existing line, add the decision to the most fitting section.
 3. Do not invent extra detail beyond what the user answered.
 
-Every point left unresolved, whether answered "not sure yet" or not asked because of the chosen depth, must remain in the document. Keep an existing gap bullet or marker unchanged. Record a point that wasn't written down yet as a `- [ ]` bullet under the gap heading if there is one, or otherwise as a `[NEEDS CLARIFICATION: ...]` marker next to the affected text.
+Every point left unresolved, whether answered "not sure yet" or not asked because of the chosen depth, must remain in the document. Keep an existing gap bullet or marker unchanged. Record a point that wasn't written down yet (in a v1 plan, as Step 1p defines) as a `- [ ]` bullet under the gap heading if there is one, or otherwise as a `[NEEDS CLARIFICATION: ...]` marker next to the affected text.
 
 #### 1f. Update the gap section and save
 
@@ -115,13 +117,23 @@ Write the file with `Edit`/`Write`.
 
 Use the plan v1 contract defined in `aisy-plan-feature` (frontmatter, batches, task lines, sub-lines and limits). Do not restate its patterns here. Until the final replacement the v0 file stays untouched; on any stop below, keep it as is and say so.
 
-1. **Select the working copy.** Enumerate `git worktree list --porcelain` and use the plan under the worktree of its branch; a copy read with `git show` is for consultation only, and writing requires the branch's working copy. Locate the matching `requirements.md` in the same copy. Announce the path and what will be converted. If the folder, the requirements and Git leave several plausible branches, ask which one is correct before writing. If the branch, its working copy or the creation date cannot be established, clarify that first.
+1. **Select the working copy** as defined in Step 0, and announce what will be converted. If the branch, its working copy or the creation date cannot be established, clarify that first.
 2. **Ask for explicit authorization** (`AskUserQuestion`; in Codex, per the fallback above) before modifying anything. Propose the v1 `id` as `YYYYMMDD-slug` from the creation date stated in the requirements, applying the `aisy-specify-feature` collision and length rules, and derive `issue`, `roadmap`, `branch` and `depends_on` as in `aisy-plan-feature` Step 1. Keep the historical branch name and numbered path. Without authorization, stop.
 3. **Assign task IDs.** Reserve the `Txx` already present, give each task without one the first free ID from `T01` in reading order, and preserve order, agent, description, state and evidence. If a checkbox may be a task or an open doubt, ask before counting it as progress; doubts stay as checkboxes without `Txx`.
 4. **Recover evidence.** For each `[x]`, find verifiable evidence (for example a link to an entry in `verification.md` or recorded results), and for each `[blocked]` or `[-]` its `Reason`. When something is missing, ask for it. Never downgrade the state, and do not call the migration finished while any is missing.
 5. **Validate and replace.** Validate the whole proposal with the `aisy-plan-feature` Step 5a v1 checks. Check that the source copy is still the selected one and unchanged since it was read, then replace the file only then. With no authorization, concurrent changes or unresolved ambiguities, stop and keep the v0.
 
 When the migration completes, report the new `id` and the path, then continue with 1a on the converted plan only if the person asked to clarify it.
+
+#### 1p. Protected editing of a v1 plan
+
+Applies to every v1 `plan.md`, on top of 1a-1f. Use the contract in `aisy-plan-feature` Step 5a; do not restate its patterns here. If the working copy cannot be established (Step 0), stop without writing and say so.
+
+- **Editable:** the preamble, the content of `[ ]` and `[blocked]` tasks, and new tasks. Keep the plan `id`, every existing `Txx` and its order, and every `[x]` task untouched (line and sub-lines, including `Evidence`).
+- **State changes:** clarifying a `[blocked]` task keeps it `[blocked]` and its `Reason`. Only on an explicit request from the person may a task change: an eligible task (`[ ]` or `[blocked]`) becomes `[-]` with a `Reason`, never deleted, or a `[blocked]` returns to `[ ]` (remove its `Reason`). Never infer either from an answer, and never touch a `[x]`.
+- **Open doubts:** record them as checkboxes without `Txx`, outside any batch (under the gap heading if one exists, otherwise in a doubts section such as `## Dudas` after the batches), written as `- [ ] Doubt: {text}`. They are not progress and must not look like a task line.
+- **New tasks:** each gets the highest existing `Txx` plus 1 within a batch (`[ ]`, no `Evidence` or `Reason`). If `T99` is already assigned, tell the person about the limit before adding anything and propose a separate plan for the new work, declaring the ID of this plan in its `depends_on` if it depends on it; keep all existing IDs unchanged.
+- **Revalidate** the whole edited plan with the `aisy-plan-feature` Step 5a v1 checks before saving. If any check fails, fix the edit; do not save an invalid plan, and report the violation if it cannot be fixed.
 
 ### Step 2 — Final summary
 
