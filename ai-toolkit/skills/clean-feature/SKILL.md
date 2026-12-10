@@ -61,22 +61,48 @@ Options: one per folder (format `specs/{name}/ — {N} tasks completed`) + "All"
 
 ---
 
-### Step 2 — Extract context from each selected folder
+### Step 2 — Gather the delivery evidence for each selected folder
 
 For each selected folder:
 
-1. Read `specs/{folder}/requirements.md` (if it exists).
-2. Read `specs/{folder}/plan.md`.
-3. Run:
+1. Read `specs/{folder}/requirements.md` (if it exists). If it has a `## Spec impact` section, save it as `spec_impact_{folder}`: bullets naming root spec sections (``specs/<file>.md#<Section heading>``, optionally marked `(new)`), or `None: <reason>` / `Unknown: <reason>`. It is optional context that guides the audit: older folders do not have it, and it never replaces or narrows the review of the delivery diff.
+2. Read `specs/{folder}/plan.md`, and `design.md` and `verification.md` if they exist. List every architectural decision in `design.md` (stack, module boundaries, patterns, contracts, data formats, dependencies and their rationale) as `design_decisions_{folder}`.
+3. **Resolve the delivery diff**: the complete set of changes that delivered this feature, implementation files included. A log or diff limited to `specs/{folder}/` is not the delivery diff. Try these sources in order:
+
+   **a. The delivery PR.** It does not need the original branch to exist. Look for candidates by a PR URL recorded in the folder, by head branch (the plan's `branch` or the `Feature Branch:` header of `requirements.md`) and by the commits that touched the folder:
    ```bash
-   git log --oneline --all -- "specs/{folder}/"
+   gh pr list --state all --head "{branch}" --json number,url,title,state,headRefName
+   git log --all --format=%H -- "specs/{folder}/"
+   gh pr list --state all --search "{commit_sha}" --json number,url,title,state,headRefName
    ```
-4. Extract a **summary of changes**: which files were touched, what new behavior was introduced, what was fixed. Synthesize it into 3-5 bullets. Save it as `context_{folder}` for the following steps.
+   A candidate corresponds to this feature only if its diff contains the work described by the plan. Discard PRs closed without merging and PRs that only write or clean up spec documents when the plan required other changes. Never pick a PR because a number in the prose of the folder matches it. If several PRs delivered parts of the feature, audit all of them; if you cannot tell which ones correspond, ask the user. Then read it:
+   ```bash
+   gh pr view {pr} --json number,url,state,baseRefName,baseRefOid,headRefOid,mergeCommit,files
+   gh pr diff {pr} --name-only
+   gh pr diff {pr}
+   ```
+   If `gh pr diff` fails (for example, the diff is too large), read the same changes locally with `git diff {baseRefOid}...{headRefOid}`, running `git fetch origin pull/{pr}/head` first if the head commit is missing.
+
+   **b. Verifiable base and head commits**, when there is no PR or `gh` / GitHub is unavailable. Take them from SHAs recorded in the folder, from the merge commit that integrated the feature (base = `{merge}^1`, head = `{merge}`), from `git merge-base {integration branch} {feature branch}` plus the tip of that branch if it still exists, or from the user. Verify them before use:
+   ```bash
+   git rev-parse --verify "{base}^{commit}"
+   git rev-parse --verify "{head}^{commit}"
+   git merge-base --is-ancestor {base} {head}
+   git diff --name-status {base} {head}
+   ```
+   All commands must succeed, the diff must be non-empty and it must contain the work described by the plan. Do not guess the range from commit dates, commit messages or the first and last commits that touched `specs/{folder}/`.
+
+   **c. Neither is available.** Ask the user once for the PR or the base and head commits. If they cannot provide evidence that passes the checks above, set `audit_status_{folder}` to `pending`, note what is missing, and skip the rest of this step and Steps 3-7 for this folder: keep the folder, edit no spec on its behalf, leave its roadmap row untouched and do not close its issue. Continue with the other folders.
+
+   Save as `delivery_ref_{folder}` a reproducible reference (PR number, URL, state, `baseRefOid`, `headRefOid` and merge commit; or the base and head SHAs), and as `delivery_diff_cmd_{folder}` the command that prints the diff.
+4. Read the delivery diff, starting with every changed file outside `specs/`, and extract a **summary of changes**: which files were touched, what new behavior was introduced, what was fixed. Where the diff and the folder documents disagree, the diff is what was delivered. Synthesize it into 3-5 bullets. Save it as `context_{folder}` for the following steps. If the diff cannot be read in full, set `audit_status_{folder}` to `pending` and treat the folder as in 3c.
 5. **Extract the issue number**: search in `requirements.md` and in `plan.md` itself for a reference to the GitHub issue (patterns: `#\d+`, `issues/\d+`, `closes #\d+`, `fixes #\d+`, or an `issue:` field in the frontmatter). If you find it, save it as `issue_num_{folder}`. If there is no reference, mark it as `null`.
 
 ---
 
 ### Step 3 — Audit the alignment of the root specs
+
+Audit each folder that has a delivery diff. Decide which rows below apply from that diff, using `plan.md`, `requirements.md` and `spec_impact_{folder}` as context. Always audit a root spec named in `spec_impact_{folder}` (even if it is not in the table), and `specs/tech-spec.md` when `design_decisions_{folder}` is not empty. A spec missing from `Spec impact` is still audited if the diff affects it.
 
 Read the following root specs with `Read`:
 
@@ -109,6 +135,20 @@ Folder: specs/{folder}/
 Summary of changes:
 {context_{folder}}
 
+Delivery diff ({delivery_ref_{folder}}), the primary evidence of what changed. Read it with:
+{delivery_diff_cmd_{folder}}
+Files changed outside specs/:
+{list of files}
+
+{if spec_impact_{folder} exists:}
+Spec impact declared in the requirements (a starting point, check it against the diff):
+{spec_impact_{folder}}
+
+{if reviewing tech-spec.md and design_decisions_{folder} is not empty:}
+Architectural decisions from design.md, which will be deleted after this review:
+{design_decisions_{folder}}
+Report as a misalignment every decision that applies to the delivered code and is not recorded in this spec, with the text to add (include its rationale; do not link to design.md). For each decision you consider not applicable (superseded or not implemented), say why.
+
 Content of plan.md:
 ---
 {content of plan.md}
@@ -134,7 +174,7 @@ Do not propose cosmetic changes or improvements unrelated to the analyzed plan.
 Be conservative: only flag as misaligned what contradicts or ignores what the plan implemented.
 ```
 
-Collect the results. If the subagent responds "ALIGNED", mark it and move on to the next one.
+Collect the results. If the subagent responds "ALIGNED", mark it and move on to the next one. A review that errors, could not read the diff or returns no verdict is incomplete (see Step 4.5).
 
 ---
 
@@ -163,12 +203,30 @@ If the spec has changes in `roadmap.md` (items to mark as delivered), apply the 
 
 ---
 
+### Step 4.5 — Record the audit result
+
+For each folder with a delivery diff, first check the design decisions: re-read `specs/tech-spec.md` and confirm that every applicable entry of `design_decisions_{folder}` is recorded there. `design.md` must not be deleted before this check passes.
+
+Then set `audit_status_{folder}`:
+
+- `approved`: every relevant review in Step 3 completed against the delivery diff, and every applicable design decision is confirmed in `specs/tech-spec.md` (or there is none).
+- `failed`: a review in Step 3 is incomplete, or an applicable design decision could not be confirmed in `specs/tech-spec.md` (including when that file does not exist; suggest {invoke aisy-tech-spec}).
+- `pending`: no verifiable delivery diff (set in Step 2).
+
+Only `approved` folders continue to Steps 5-7. Keep every other folder and do not close its issue.
+
+---
+
 ### Step 5 — Confirm before deleting
 
 Before deleting the folders, show the user the summary of what was done:
 
 ```
 ## Summary before deleting
+
+### Delivery audit
+- specs/{folder-A}/ — approved — {PR #N (URL), base {sha}, head {sha} | base {sha}, head {sha}}
+- specs/{folder-C}/ — {pending | failed}, folder kept — {missing evidence or unconfirmed decision}
 
 ### Updated specs
 - specs/product-spec.md — {N changes}
@@ -179,6 +237,8 @@ Before deleting the folders, show the user the summary of what was done:
 - specs/{folder-A}/  ({N tasks completed)
 - specs/{folder-B}/  ({N tasks completed})
 ```
+
+List under "Folders to delete" only folders whose audit is `approved`. If there is none, show the summary and stop without asking.
 
 Use `AskUserQuestion` to ask for confirmation:
 
@@ -196,7 +256,7 @@ If the user chooses not to delete, report that the specs are updated and stop.
 
 ### Step 6 — Delete folders
 
-For each confirmed folder, run in **PowerShell**:
+For each confirmed folder (only those with `audit_status_{folder}` = `approved`), run in **PowerShell**:
 
 ```powershell
 Remove-Item -Recurse -Force "specs/{folder}"
@@ -304,6 +364,9 @@ If the push fails due to divergence, inform the user with the exact error and st
 Folders deleted: {N}
 {list}
 
+Delivery audit:
+{one line per selected folder: "specs/{folder}/ — {approved | pending | failed} — {delivery_ref_{folder}, or what is missing}"}
+
 Specs updated: {N} / {total audited}
 {list with number of changes per spec}
 
@@ -340,7 +403,7 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 
 ### Notes
 
-- **Only delete what is fully resolved**: a plan with any `[ ]` or `[blocked]` task, or with no identified tasks, is never cleaned up (Step 0).
+- **Only delete what is fully resolved**: a plan with any `[ ]` or `[blocked]` task, or with no identified tasks, is never cleaned up (Step 0). A folder whose delivery audit is not `approved` is never deleted (Step 4.5).
 - **Do not modify specs for changes that do not come from the plan**: the audit is surgical, not a general refactor.
 - **Today's date**: get the current date with `Get-Date -Format "yyyy-MM-dd"` before starting.
 - **Optional specs**: if any of the specs listed in Step 3 does not exist on disk, skip it silently.
