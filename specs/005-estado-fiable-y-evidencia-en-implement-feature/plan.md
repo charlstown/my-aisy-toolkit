@@ -21,7 +21,8 @@ Este borrador usa el formato vigente. Antes de ejecutar, incorporar a su worktre
   - Evidence: [Protocolo de persistencia](design.md), con los comandos Git comprobados en un repositorio desechable (git 2.52.0).
 - [x] @code-developer · T02 Resolver selección y dependencias con v1: leer la copia activa y los campos `branch` y `depends_on`, contar `[ ]` y `[blocked]` al descubrir planes, respetar la migración 004 y señalar dependencias ausentes, bloqueadas o cíclicas afectando solo a los planes que dependan de ellas.
   - Evidence: `grep -nE '\{prefix\}|checkout -b|fallback mode'` sobre la skill: sin coincidencias (salida 1); `verify-aisy-prefix.ps1`: salida 0.
-- [ ] @code-developer · T03 Importar y reutilizar la copia del worktree: registrar la carpeta seleccionada antes de despachar la primera tarea, incluyendo archivos aún no confirmados en origen. Reusar una copia válida divergente e informar la divergencia. Si la importación quedó incompleta o no es acreditable, detenerse sin sobrescribir.
+- [x] @code-developer · T03 Importar y reutilizar la copia del worktree: registrar la carpeta seleccionada antes de despachar la primera tarea, incluyendo archivos aún no confirmados en origen. Reusar una copia válida divergente e informar la divergencia. Si la importación quedó incompleta o no es acreditable, detenerse sin sobrescribir.
+  - Evidence: Step 2b valida rama, identidad y blobs y conserva las copias ambiguas. git diff --check y 12 comprobaciones estáticas correctas.
 
 ## Lote 2 · Despacho, escritura y reanudación
 

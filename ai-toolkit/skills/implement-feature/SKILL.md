@@ -125,7 +125,64 @@ Run `git -C <R> worktree list --porcelain` again and apply the first row that ma
 
 If `git worktree add` fails (for example, because the path already exists), stop this plan, show Git's output and leave the path untouched. Never fall back to switching branches in `<R>`.
 
-Record the **absolute path** of the worktree (`{worktree_path}`) and the branch (`{branch}`) of each plan — all the subagents for that plan will receive this path as their working directory.
+Record the **absolute path** of the worktree (`{worktree_path}`) and the branch (`{branch}`) of each plan — all the subagents for that plan will receive this path as their working directory. Also record whether this run created the branch (the `-b` row).
+
+---
+
+### Step 2b — Import the plan folder
+
+Do this for each plan after Step 2 and before dispatching its first task. The orchestrator does it in sequential mode. The plan's worker does it in parallel mode. Pass the selected plan's source and, when read from a branch, the commit used for discovery.
+
+`<R>` is the main working tree, `<W>` is `{worktree_path}`, `<P>` is `specs/<folder>` and `{id}` is the `id` in the frontmatter. `git -C <W> symbolic-ref --short HEAD` must print `{branch}`; otherwise (it exits 1 on a detached HEAD or during a rebase) stop this plan.
+
+The source `<R>/<P>` is frozen. Never write, stage or delete anything there. Record its existence, `git -C <R> status --porcelain=v1 -z --untracked-files=all -- <P>`, and the paths and hashes of `O` before any import. Compare them again when the plan ends and report any difference. Before copying, check that the source still matches the snapshot. If it changed, stop and rediscover the plan.
+
+#### Source set and equality
+
+The source set `O` is the union from `git -C <R> ls-files -z -co --exclude-standard -- <P>` minus the paths from `git -C <R> ls-files -z -d -- <P>`. Read the NUL-delimited paths literally and deduplicate them. This includes committed, modified and untracked files while excluding ignored untracked files and files deleted in the working tree. A missing source folder cannot be imported.
+
+`<W>/<P>` **equals the source** when the same two commands run with `-C <W>` give exactly the files of `O` and the Git blob hashes match. In either checkout, hash each working file using `git -C <tree> hash-object --path=<f> -- <f>` so Git applies that checkout's filters. For a comparison with the committed copy, use the paths and blob hashes in `git -C <W> ls-tree -r -z HEAD -- <P>`. Read Git command failures as errors. They do not prove that a path is absent.
+
+#### State of the copy
+
+A copy is **complete** when its `plan.md` is valid v1, declares the selected `id` and `branch`, and its declared requirements file is present in the same copy. For a committed copy, check both files in the tree of the commit. There is a **protocol commit** when `git -C <W> log --format=%s -- <P>` includes the import subject `chore: {id} import <folder>` or a task result subject `{type}: {id} Txx {title}` for this plan. A mention of the ID elsewhere in a commit message is insufficient. Apply the first row that matches:
+
+| State | Observed | Action |
+|-------|----------|--------|
+| Registered | The working copy and `HEAD` are complete, and either a protocol commit exists, the committed copy equals the source, or `HEAD` is the previously selected branch commit | **Reuse** |
+| Import pending | The main-tree source is complete, and either this run created the branch and its plan folder is still unchanged from `HEAD`, or no folder exists at `<P>` in the worktree or in `HEAD` | **Import** |
+| Copied, not registered | The main-tree source and worktree copy are complete and equal, the folder has changes to register, there is no protocol commit, and any plan already at `HEAD` has the same ID and branch | **Commit the import** |
+| Not verifiable | Any other case, including a partial copy, a missing requirements file, an unresolved path, or conflicting plan identity | **Stop** |
+
+#### Import
+
+1. Preflight every path inside the relevant plan folder. Use literal paths and ensure they resolve within their respective checkouts. Stop if a destination would overwrite an ignored or untracked file, or if the worktree no longer matches the state classified above.
+2. Copy every file of `O` from `<R>` to the same relative path in `<W>`. When importing over the clean inherited folder of a new branch, run `git -C <W> rm -- <f>` only for paths tracked in that inherited folder that the source removed.
+3. Check that the source still matches the snapshot and that `<W>/<P>` is complete and equals it. If a copy or Git operation failed, or equality cannot be verified, stop before committing and show the error. Preserve the current contents and never use `--force`.
+4. Commit the import.
+
+#### Commit the import
+
+```bash
+git -C <W> add -A -- <P>
+git -C <W> diff --cached --quiet -- <P>
+```
+
+Only if the second command exits 1:
+
+```bash
+git -C <W> commit -m "chore: {id} import <folder>" -- <P>
+```
+
+If the diff exits 0, proceed only if `HEAD` already contains the complete selected plan folder. An exit other than 0 or 1 stops the plan. After a successful commit, verify that `HEAD` has the complete copy and that its paths and blob hashes match the source snapshot. If staging, commit or verification fails, keep everything as it is, show Git's output and stop this plan.
+
+#### Reuse
+
+Copy nothing. From here on, read and update the copy in `<W>`. If the main-tree copy is absent or diverges, tell the user. When both folders exist, show `git diff --no-index --stat "<R>/<P>" "<W>/<P>"` as a diagnostic only. This command can include ignored files and may exit 1 when the paths differ. Then continue to the Task loop.
+
+#### Stop: not verifiable
+
+Write nothing. Show the difference or identify the missing or invalid file. Preserve both copies for reconciliation and stop before dispatching a task. A parallel worker returns `FINAL_STATUS: NEEDS_REVIEW` with the paths and the concrete reason. In sequential mode, ask the person to reconcile the copies and resume once the selected plan can be verified.
 
 ---
 
@@ -133,11 +190,11 @@ Record the **absolute path** of the worktree (`{worktree_path}`) and the branch 
 
 #### SEQUENTIAL mode (one plan at a time)
 
-For each plan, dependencies first: re-evaluate its dependencies (Step 1), set up its worktree (Step 2) and run the **Task loop** (Step 4) until it is completed or blocked. Only when a plan is finished (or definitively blocked) do you start the next one.
+For each plan, dependencies first: re-evaluate its dependencies (Step 1), set up its worktree (Step 2), import its folder (Step 2b) and run the **Task loop** (Step 4) until it is completed or blocked. Only when a plan is finished (or definitively blocked) do you start the next one.
 
 #### PARALLEL mode (up to 2 simultaneous workers)
 
-Split the plans that can start now into batches of 2. Set up the worktree of each plan (Step 2) before launching its worker. For each batch:
+Split the plans that can start now into batches of 2. Set up the worktree of each plan (Step 2) before launching its worker; the worker imports the folder (Step 2b). For each batch:
 
 1. **Launch 2 agents in the background** with `run_in_background: true` — one per plan:
    - `subagent_type`: `implementation-agent`
@@ -156,9 +213,19 @@ Split the plans that can start now into batches of 2. Set up the worktree of eac
 You are a development task orchestrator. Your goal is to run ALL the pending tasks of the given plan, in the assigned git worktree.
 
 ## Plan to run
-Plan path: {plan_path}
+Plan path: {worktree_path}/specs/{folder}/plan.md
+Plan ID: {id}
 Worktree path: {worktree_path}
 Branch: {branch}
+Main working tree (read-only source): {main_root}
+Branch created in this run: {yes: new import | no: verify the existing copy}
+Discovery source and branch commit, if applicable: {plan_source_and_commit}
+
+## Import (before any task)
+
+Follow this protocol. You cannot ask the user: where it requires a decision, stop and return FINAL_STATUS: NEEDS_REVIEW.
+
+{full text of Step 2b, copied verbatim}
 
 ## Instructions
 
@@ -185,7 +252,7 @@ Branch: {branch}
    - Completed tasks: N
    - Blocked tasks: N (with reasons)
    - PR URL (or the reason it wasn't created)
-   - FINAL_STATUS: COMPLETED | BLOCKED
+   - FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW
 ```
 
 ---
@@ -194,7 +261,7 @@ Branch: {branch}
 
 > This step applies to the current plan in its worktree. The **working directory** for all git commands and subagents is the **worktree path**, not the main repo.
 
-Read the `plan.md` file with `Read`. Extract the pending tasks: the lines with a `Txx` ID in `[ ]` or `[blocked]` (checkboxes without `Txx` are not tasks). Tell the user how many tasks there are in total and how many are already completed.
+Read the worktree copy, `{worktree_path}/specs/<folder>/plan.md`, with `Read`. Extract the pending tasks: the lines with a `Txx` ID in `[ ]` or `[blocked]` (checkboxes without `Txx` are not tasks). Tell the user how many tasks there are in total and how many are already completed.
 
 Repeat the sub-steps for each pending task in order:
 
