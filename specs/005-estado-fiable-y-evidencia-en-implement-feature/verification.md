@@ -32,6 +32,19 @@ La corrección comprueba el índice real y traslada el árbol validado a un índ
 
 La lectura de Step 2b confirmó que las instrucciones cubren la separación de índices, las comprobaciones de padre y árbol, la conservación de los cambios y la retirada del índice temporal. `git diff --check` devolvió 0 tras el retest.
 
+## Verificación 005/T09 · Dependencias, despacho y entrega
+
+Revisión de la skill con los cambios de T08 integrados en `ecd6763`. **COMPLETED** en el alcance disponible.
+
+| Recorrido | Evidencia y resultado |
+|---|---|
+| Dependencias | Los fixtures v1 incluyeron una referencia ausente, una dependencia en `[blocked]`, un ciclo de dos planes, un dependiente adicional del ciclo y un plan independiente. El oráculo dejó en espera a los afectados y habilitó el independiente. Para un requisito con todas sus casillas completadas solo en disco, `git show HEAD:<ruta>/plan.md` aún mostró T01 pendiente y `git diff --quiet HEAD -- <ruta>` devolvió 1. El resultado sin commit queda fuera de las dependencias completas. |
+| Rama y contexto | `git worktree add`, `symbolic-ref` y `worktree list --porcelain` confirmaron `feature/qa-deliverable` como rama del plan guardado en `specs/20261210-independent/`. El oráculo extrajo el encabezado v1, el preámbulo, el lote y T02 con su `Reason`. Excluyó los bloques T01 y T03. La ruta absoluta de requisitos quedó dentro del worktree asignado. |
+| Publicación Git | Un repositorio bare en la misma carpeta temporal fue el único remoto del fixture. `git push --set-upstream fixture-only refs/heads/feature/qa-deliverable:refs/heads/feature/qa-deliverable` devolvió 0. `rev-list --count "@{u}..HEAD"` devolvió 0 y `ls-remote --exit-code` mostró exactamente el SHA de `HEAD`. La rama `main` del bare no se movió. |
+| Contrato de PR | La lectura de Step 5b confirmó destino y ramas explícitas, cuerpo con `Refs #42` para el issue sintético, inspección de `closingIssuesReferences` y ausencia de comandos de cierre. El parser local de `gh 2.92.0` reconoció los campos JSON usados al listar una PR. La prueba no abrió ni modificó PRs o issues. |
+
+La tabla de Step 1 ordena la espera por una dependencia seleccionada e incompleta antes del caso `[blocked]`. Si se seleccionó la dependencia bloqueada para reanudarla, ambas filas pueden aplicar inicialmente. La espera y la relectura mantienen al dependiente sin iniciar hasta que se acredite la finalización. Queda para T10 hacer explícita la precedencia del bloqueo en la tabla. `git diff --check` devolvió 0.
+
 ## Límites
 
-Se ejecutaron comandos Git reales en repositorios y worktrees desechables. La selección, el contrato de informes y la confirmación humana se aplicaron mediante un oráculo explícito sobre fixtures. La skill es un documento de instrucciones y estos resultados no prueban el comportamiento integral de una sesión interactiva de Claude Code o Codex. La verificación de dependencia, contexto y PR pertenece a T09.
+Se ejecutaron comandos Git reales en repositorios y worktrees desechables. La selección, el contexto, el contrato de informes y la confirmación humana se aplicaron mediante un oráculo explícito sobre fixtures. La publicación se comprobó contra un remoto Git local exclusivamente. Sigue sin verificarse en una sesión integral de Claude Code o Codex el despacho anidado, ni la apertura de una PR en un repositorio remoto autorizado y el estado posterior de su issue de prueba.
