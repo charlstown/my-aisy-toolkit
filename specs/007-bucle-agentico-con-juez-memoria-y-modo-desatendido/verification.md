@@ -94,4 +94,3 @@ Tres sesiones reales (Claude `@human`, Codex `@human`, Claude con un lote de dos
 - Planes con más de un lote, recuperación de una sesión interrumpida y reintento de tarea.
 - Límite temporal y terminación del árbol de procesos con un runtime real.
 - Sistemas distintos de Windows.
-- `design.md` aún indica que el protocolo "Commit desatendido" no se ha probado y que T08 no creó commits ni verificó el límite de una tarea; esas frases quedan desactualizadas con este resultado.

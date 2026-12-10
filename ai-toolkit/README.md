@@ -86,7 +86,7 @@ The installer never creates a missing global root. Its launchers reuse the retai
 
 ## Feature identity and plan format v1
 
-Spec-driven skills share one identity for each feature and one Markdown state format. The editable state lives only in `specs/<folder>/plan.md`. The toolkit publishes this contract and includes no executable reader.
+Spec-driven skills share one identity for each feature and one Markdown state format. Task state is authoritative in `specs/<folder>/plan.md`; batch review rounds and approvals are recorded in `progress.md` next to it. The toolkit publishes this contract and includes no executable reader.
 
 ### Identifiers
 
@@ -140,6 +140,7 @@ El diseño y la evidencia ampliada pueden mantenerse junto al plan.
 - **Frontmatter:** `aisy_plan`, `id`, `title`, `requirements` (path relative to the repository root), `issue` (number or `null`), `roadmap` (ID or `null`), `branch` (the declared branch name; it may not exist until implementation), `depends_on`. It stores no counters. A plan may keep a historical `branch` or `requirements` after migration.
 - **Title:** generation and migration write `title` as a single-quoted YAML string, doubling apostrophes within the value. On readback it must decode to the exact heading text in `requirements.md`.
 - **Batches:** `^## \S+ (\d+) · (.{1,80})$`, numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch, so a `Txx` below it sits outside a batch.
+- **Batch review:** the exact preamble line `Batch review: required`, added by `aisy-implement-feature` when it first executes the plan, makes a verified batch approval mandatory for every batch with tasks: without it the plan cannot be published, does not count as a completed dependency, and is not cleaned up by `aisy-clean-feature`. Whoever edits the preamble must keep this line.
 - **Tasks:** `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`. The `@agent` section is omitted when the repository defines no agents. Every task sits inside a batch.
 - **Sub-lines:** `^  - (Check|Evidence|Reason): (.{1,300})$`, at most one contiguous sub-line per label.
 - **States:** `[ ]` pending (admits `Check`), `[x]` done (requires `Evidence`), `[blocked]` blocked (requires `Reason`), `[-]` dropped (requires `Reason`). A reader normalizes `[X]` as `[x]`; written output always uses `[x]`.
@@ -150,10 +151,11 @@ El diseño y la evidencia ampliada pueden mantenerse junto al plan.
 
 ### Optional artifacts and evidence
 
-Both files live next to `plan.md` and are optional:
+These files live next to `plan.md` and are optional:
 
 - `design.md`: design context and detail that does not fit the plan preamble. Link it from the plan.
 - `verification.md`: commands run, relevant versions, results, and limitations that a review needs to persist (see the `tester` agent). Do not record checks that were not run.
+- `progress.md`: task memory and batch review records. Only the plan writer in `aisy-implement-feature` writes it; Steps 4d and 4e of that skill define its format. A plan marked `Batch review: required` needs it to prove its approvals.
 
 A task's `Evidence` takes one of three forms:
 

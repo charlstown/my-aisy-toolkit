@@ -21,6 +21,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -48,6 +49,27 @@ if reply["result_file"] is not None:
     Path(argv[argv.index("-o") + 1]).write_text(reply["result_file"], encoding="utf-8")
 sys.stdout.buffer.write(reply["stdout"].encode("utf-8"))
 sys.exit(reply["exit"])
+"""
+
+# Sesión que no termina: lanza un nieto que escribe sin parar en <control>/heartbeat.
+# El nieto se detiene solo al cabo de un minuto por si la prueba falla.
+HANGING_RUNTIME = """\
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+WRITER = '''
+import sys, time
+end = time.monotonic() + 60
+while time.monotonic() < end:
+    with open(sys.argv[1], "a") as heartbeat:
+        heartbeat.write(".")
+    time.sleep(0.05)
+'''
+heartbeat = str(Path(sys.argv[1]) / "heartbeat")
+subprocess.Popen([sys.executable, "-c", WRITER, heartbeat], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(60)
 """
 
 DONE_PLAN = """\
@@ -503,6 +525,45 @@ class InvalidFinalResultTests(RunnerTestCase):
                 self.assertEqual(code, 5, stderr)
                 self.assertEqual(len(self.launches()), 2)
                 self.assertIn("2/5", stderr)
+
+
+class ProcessTreeTests(RunnerTestCase):
+    """Al cortar una sesión no queda ningún descendiente escribiendo."""
+
+    def setUp(self):
+        super().setUp()
+        self.fake_script.write_text(HANGING_RUNTIME, encoding="utf-8")
+        self.heartbeat = self.control / "heartbeat"
+
+    def assert_writer_stopped(self):
+        self.assertTrue(self.heartbeat.exists(), "la sesión falsa no llegó a escribir")
+        size = self.heartbeat.stat().st_size
+        time.sleep(1)
+        self.assertEqual(self.heartbeat.stat().st_size, size)
+
+    def test_interrupt_kills_the_session_tree_and_exits_130(self):
+        real_communicate = subprocess.Popen.communicate
+
+        def communicate(process, input=None, timeout=None):
+            # Solo la sesión recibe prompt; git y la limpieza usan el real.
+            if input is None:
+                return real_communicate(process, input, timeout)
+            deadline = time.monotonic() + 30
+            while not self.heartbeat.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            raise KeyboardInterrupt
+
+        with mock.patch.object(subprocess.Popen, "communicate", communicate):
+            code, _, stderr = self.run_main(self.arguments())
+        self.assertEqual(code, 130, stderr)
+        self.assertIn("1/3", stderr)
+        self.assert_writer_stopped()
+
+    def test_timeout_kills_the_session_tree_and_exits_5(self):
+        code, _, stderr = self.run_main(self.arguments() + ["--session-timeout", "5"])
+        self.assertEqual(code, 5, stderr)
+        self.assertIn("agotó su tiempo", stderr)
+        self.assert_writer_stopped()
 
 
 class UnverifiedDoneTests(RunnerTestCase):

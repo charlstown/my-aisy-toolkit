@@ -1,5 +1,25 @@
 #!/usr/bin/env python3
-"""Run one bounded, unattended implement-feature session at a time."""
+"""Ejecuta aisy-implement-feature sin intervención, una sesión acotada cada vez.
+
+Uso:
+  python tools/unattended/aisy_unattended.py --plan <ruta a plan.md>
+      --runtime claude|codex --max-sessions <N> [--session-timeout <segundos>]
+
+El plan debe estar en specs/<carpeta>/plan.md de un worktree Git vinculado.
+
+Códigos de salida:
+  0    done aceptado
+  1    error interno inesperado
+  2    invocación inválida, sin sesiones ni cambios
+  3    la sesión devolvió blocked
+  4    se agotó el máximo de sesiones tras un continue
+  5    fallo de sesión (incluido el timeout) o resultado inválido
+  130  interrumpido con Ctrl+C; se termina la sesión en curso
+
+Requisitos: Claude Code en PATH y autenticado, con las reglas allow
+Bash(git add *) y Bash(git commit *) en su configuración; el runner no la
+crea ni la edita. Codex no está soportado en modo desatendido.
+"""
 
 import argparse
 import json
@@ -35,7 +55,7 @@ def git(root, *args):
 
 
 def parse_args(argv=None):
-    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--plan", required=True, action=Once)
     parser.add_argument("--runtime", required=True, choices=("claude", "codex"), action=Once)
     parser.add_argument("--max-sessions", required=True, type=positive, action=Once)
@@ -141,18 +161,30 @@ def verified_done(root, plan):
     return True
 
 
+def kill_tree(process):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    process.communicate()
+
+
 def run_process(command, cwd, prompt, timeout):
     options = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", **options)
     try:
         stdout, _ = process.communicate(prompt, timeout=timeout)
     except subprocess.TimeoutExpired:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        else:
-            os.killpg(process.pid, signal.SIGKILL)
-        process.communicate()
+        kill_tree(process)
         raise ValueError("la sesión agotó su tiempo")
+    except BaseException:
+        # La sesión está en otro grupo de procesos: Ctrl+C no le llega y
+        # seguiría escribiendo en el worktree.
+        kill_tree(process)
+        raise
     if process.returncode != 0:
         raise ValueError(f"la sesión terminó con código {process.returncode}")
     return stdout
@@ -216,6 +248,9 @@ def main(argv=None):
                 return 5
         print(f"Límite alcanzado; sesiones {count}/{args.max_sessions}." + (f" {reason}" if reason else ""))
         return 4
+    except KeyboardInterrupt:
+        print(f"Interrumpido; sesiones {count}/{args.max_sessions}. Se conserva el worktree.", file=sys.stderr)
+        return 130
     except Exception as exc:
         print(f"Error interno; sesiones {count}/{args.max_sessions}: {exc}", file=sys.stderr)
         return 1

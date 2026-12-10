@@ -162,5 +162,6 @@ python tools/unattended/aisy_unattended.py --plan <ruta a plan.md> --runtime cla
   - `4`: se agotó el máximo tras un `continue`.
   - `5`: fallo de sesión o resultado inválido, por un código distinto de 0, un timeout, una envoltura o un esquema inválidos o un `done` sin verificar.
   - `1`: error interno inesperado.
+  - `130`: interrumpido con Ctrl+C. Se termina el árbol de procesos de la sesión en curso y se conserva el worktree.
 - Al terminar imprime una línea con el motivo, las sesiones usadas frente al máximo y `reason` si existe. Al agotar el máximo es el del último `continue`. Los caracteres que la codificación de la salida no admite se sustituyen, sin alterar el código de salida.
 - Las pruebas usan `unittest`: `python -m unittest discover -s tools/unattended -p "test_*.py"`. En Windows también sirve `py -3`. Sustituyen el lanzamiento del runtime por un mock o por `[sys.executable, <falso>.py]`, sin añadir una opción pública.

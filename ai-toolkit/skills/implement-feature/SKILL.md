@@ -437,6 +437,8 @@ Resumen: Se verificó el registro en un repositorio de prueba.
 Evidencia: [verification.md](verification.md)
 ```
 
+Other steps, skills and tools match the literal tokens of this file and of the Step 4e records, so never translate them, whatever the language rule in `## Language` says: `# Progreso`, `Plan:`, `## Tareas`, `## Lotes`, `### Txx`, `Resumen:`, `Evidencia:`, `### Lote N`, `Tareas:`, `Base:`, `Ciclo:`, `Estado:`, `#### Ronda N`, `Punta:`, `Requisitos:`, `Resultado:`, `Motivo:`, `Corrección: sin cambios.`, the values `x`, `blocked`, `pending`, `approved`, `in_progress`, `PASS`, `CHANGES_REQUESTED` and `invalid`, and the plan line `Batch review: required`. Free text such as summaries, reasons and findings follows the language rule.
+
 Use `Estado: x` for a verified completion, with a brief summary of the verified change and an evidence link to its verification artifact or to `plan.md` naming the task ID. Use `Estado: blocked` for a blocked result, with its concrete `Reason` as `Resumen` and a link to the plan block where it is recorded. Keep each field on one line and write it from the verified result. Check that the progress header identifies the plan, task headings are unique, the target entry matches the updated block, and all content outside that entry is unchanged from the baseline. For a new file, verify the expected heading, identity, sections and only the new entry. On inconsistency stop for review and preserve the files and index.
 
 **Commit and verify**
