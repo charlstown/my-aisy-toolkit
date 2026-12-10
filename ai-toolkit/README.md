@@ -137,7 +137,7 @@ El diseño y la evidencia ampliada pueden mantenerse junto al plan.
 - [ ] Doubt: Revisar el texto del ejemplo de documentación.
 ```
 
-- **Frontmatter:** `aisy_plan`, `id`, `title`, `requirements` (path relative to the repository root), `issue` (number or `null`), `roadmap` (ID or `null`), `branch` (existing Git branch name), `depends_on`. It stores no counters. A plan may keep a historical `branch` or `requirements` after migration.
+- **Frontmatter:** `aisy_plan`, `id`, `title`, `requirements` (path relative to the repository root), `issue` (number or `null`), `roadmap` (ID or `null`), `branch` (the declared branch name; it may not exist until implementation), `depends_on`. It stores no counters. A plan may keep a historical `branch` or `requirements` after migration.
 - **Batches:** `^## \S+ (\d+) · (.{1,80})$`, numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch, so a `Txx` below it sits outside a batch.
 - **Tasks:** `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`. The `@agent` section is omitted when the repository defines no agents. Every task sits inside a batch.
 - **Sub-lines:** `^  - (Check|Evidence|Reason): (.{1,300})$`, at most one contiguous sub-line per label.
@@ -154,7 +154,13 @@ Both files live next to `plan.md` and are optional:
 - `design.md`: design context and detail that does not fit the plan preamble. Link it from the plan.
 - `verification.md`: commands run, relevant versions, results, and limitations that a review needs to persist (see the `tester` agent). Do not record checks that were not run.
 
-A task's `Evidence` may link to a specific entry, as in `[Resultado de comprobación](verification.md#gramática)` above, or to `design.md`. A `[x]` task without verifiable evidence is not valid v1.
+A task's `Evidence` takes one of three forms:
+
+- A command and its result: `Evidence: npm test: 42 passed, 0 failed.`
+- A link to an artifact in the plan's folder, optionally to a specific entry: `Evidence: [Resultado de comprobación](verification.md#gramática)`, as in the example above.
+- An explicit confirmation by the person, only in an `@human` task: `Evidence: Confirmed by the product owner on 2026-12-10.`
+
+A `[x]` task with none of these is not valid v1.
 
 ### Reading precedence
 
@@ -164,7 +170,7 @@ A task's `Evidence` may link to a specific entry, as in `[Resultado de comprobac
 4. Read the plan and its `requirements.md` from the same copy. Never add up states from different copies.
 5. If the preferred copy exists but is invalid, report the problem before considering any action on the plan.
 
-A v0 plan (no frontmatter) is read on a best-effort, read-only basis; `aisy-clarify` offers an authorized migration to v1 only for a plan with pending tasks. A plan with `aisy_plan` greater than 1 is skipped with a warning. Edits (including migration) require the working copy of the plan's branch; a copy read with `git show` is for consultation only.
+A v0 plan (no frontmatter) is read on a best-effort, read-only basis; `aisy-clarify` offers an authorized migration to v1 only for a plan with pending tasks. A plan with `aisy_plan` greater than 1 is skipped with a warning. Edits (including migration) use the working copy of the plan's branch: the worktree that has it checked out; the current checkout, announced by path, when the declared branch does not exist yet; and, when the branch exists without a worktree, only after the person checks it out, creates a worktree or explicitly confirms editing the current checkout. A copy read with `git show` is for consultation only.
 
 ### JSONL projection
 
@@ -174,10 +180,13 @@ An external reader may project one effective copy as JSON Lines on stdout: one `
 
 `task` record: `kind`, `plan`, `task`, `batch`, `agent`, `state`, `title`, `reason`.
 
+- Only valid v1 plans are projected; v0 plans and versions greater than 1 are not.
 - Only tasks with a `Txx` count; doubts are excluded.
+- `repo` is `owner/name` taken from the `origin` remote when recognizable, otherwise `null`. `grammar` is the value of `aisy_plan`; `plan` is the `id`.
+- `task` is the `Txx`; `batch` is the integer N of the batch heading; `title` is the task name before the `:`; `agent` is the agent name without `@`.
 - `total` is the number of tasks; `done`, `dropped`, `blocked`, and `pending` count `[x]`, `[-]`, `[blocked]`, and `[ ]`.
 - `complete` is `true` when `total >= 1` and `blocked = pending = 0`.
-- `state` is the normalized checkbox content. `agent` and `reason` are `null` when absent.
+- `state` is the normalized checkbox content (`" "`, `x`, `blocked`, `-`). `agent` and `reason` are `null` when absent.
 
 For the example plan above (`T01` done, `T02` dropped, `T03` blocked, `T04` pending):
 

@@ -37,14 +37,15 @@ Then derive the plan metadata from it (the requirements prevail over any earlier
 - `issue`: the number taken from the URL in `Source Issue:`, or `null` if the field is missing. Numbers cited in prose are context, not identity.
 - `roadmap`: the literal ID in `Roadmap Item:` (`^[FP]\d+\.\d+$`), or `null`.
 - `branch`: the value of `Feature Branch:`.
-- `id`: for a new feature, the name of the `specs/{id}/` folder (`YYYYMMDD-slug`). An existing plan keeps its `id`.
+- `id`: an existing v1 plan keeps its `id`. Otherwise, if the `specs/{id}/` folder name is a valid v1 ID, use it. If it is not (for example an older numbered folder such as `005-estado-fiable-...`), propose `YYYYMMDD-slug` with the date from `Created:` in the requirements and the slug derived with the collision and length rules of `aisy-specify-feature` (at most 40 characters), keeping the historical folder path and branch.
+- `title`: the text of the `# ` heading of `requirements.md`.
 - `depends_on`: a list of plan IDs, each verified by ID against existing plans before being recorded; `[]` if none.
 
 Check whether `specs/{folder}/plan.md` already exists:
 
 - **v1 (frontmatter `aisy_plan: 1`) with any task in a state other than `[ ]`**: keep it, do not overwrite it, and refer the user to {invoke aisy-clarify} to edit it. Stop and show no success block.
-- **v0 (no frontmatter)**: read it on a best-effort, read-only basis. If any checkbox is already marked, do not overwrite it and refer the user to {invoke aisy-clarify}, which offers the authorized v0 to v1 migration; it is not done here.
-- **`aisy_plan` greater than 1**: skip it with a warning and do not modify it.
+- **v0 (no frontmatter)**: read it on a best-effort, read-only basis. If any checkbox is already marked, do not overwrite it and refer the user to {invoke aisy-clarify}, which offers the authorized v0 to v1 migration; it is not done here. Stop and show no success block.
+- **`aisy_plan` greater than 1**: skip it with a warning and do not modify it. Stop and show no success block.
 - **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements.
 
 ### Step 2 — Evaluate critical gaps
@@ -152,7 +153,7 @@ Each task is a `- [ ]` checkbox (essential: `implement-feature` and `agentic-loo
   - [ ] T01 · Short task name: detailed description.
   ```
 
-A task may have at most one contiguous sub-line per label, indented two spaces: `  - Check: ...`, `  - Evidence: ...`, `  - Reason: ...` (up to 300 characters each). A new `[ ]` task admits `Check` (how to confirm it). `[x]` requires `Evidence`; `[blocked]` and `[-]` require `Reason`. Open doubts go in a `## Dudas`-style section as checkboxes without `Txx`; they do not count toward progress. The plan has at most 99 tasks and a preamble of at most 8,000 characters; put detail beyond that in `design.md` in the same folder and link it from the plan. `verification.md` (commands, versions, results and limitations) is an optional recognized artifact; `Evidence` may link to it or to `design.md`.
+A task may have at most one contiguous sub-line per label, indented two spaces: `  - Check: ...`, `  - Evidence: ...`, `  - Reason: ...` (up to 300 characters each). A new `[ ]` task admits `Check` (how to confirm it). `[x]` requires `Evidence`; `[blocked]` and `[-]` require `Reason`. Open doubts go in a `## Dudas`-style section as checkboxes without `Txx`; they do not count toward progress. The plan has at most 99 tasks and a preamble of at most 8,000 characters; put detail beyond that in `design.md` in the same folder and link it from the plan. `verification.md` (commands, versions, results and limitations) is an optional recognized artifact. `Evidence` is one of: a command and its result, a link to an artifact in the plan's folder (such as `verification.md` or `design.md`), or an explicit confirmation by the person in an `@human` task.
 
 Example prompt to the planner:
 
@@ -210,7 +211,7 @@ Write the plan.md to specs/{folder}/plan.md.
 
 Read the generated `plan.md` before reporting success. First validate the v1 contract:
 
-- Frontmatter has all fields with the Step 1 values (`aisy_plan: 1`, `id`, `title`, `requirements`, `issue`, `roadmap`, `branch`, `depends_on`) and no counters.
+- Frontmatter has all fields with the Step 1 values (`aisy_plan: 1`, `id`, `title`, `requirements`, `issue`, `roadmap`, `branch`, `depends_on`) and no counters. `id` matches `^\d{8}-[a-z0-9]+(-[a-z0-9]+)*$` and has at most 40 characters; `roadmap` is `null` or matches `^[FP]\d+\.\d+$`; `issue` is `null` or an integer; `depends_on` is a list of plan IDs.
 - Batch headings match `^## \S+ (\d+) · (.{1,80})$` and are numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch.
 - Task lines match `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`, sub-lines match `^  - (Check|Evidence|Reason): (.{1,300})$` with at most one per label, and state rules hold (`[x]` has `Evidence`; `[blocked]` and `[-]` have `Reason`).
 - Every `Txx` is unique, no `Txx` sits outside a batch, there are at most 99 tasks, and the preamble has at most 8,000 characters. Move excess preamble to `design.md` (linked from the plan) and re-check.

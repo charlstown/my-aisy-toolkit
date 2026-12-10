@@ -46,7 +46,13 @@ Classify every target named `plan.md` by its frontmatter:
 - **v0 (no frontmatter)**: read it on a best-effort, read-only basis. With at least one `[ ]` task, offer the migration in Step 1m. Without pending tasks, or if the person declines, leave it unchanged.
 - **v1 (`aisy_plan: 1`)**: edited under the protected rules in Step 1p.
 
-**Select the working copy** (shared by Step 1m and Step 1p). Enumerate `git worktree list --porcelain` and use the plan under the worktree of its branch; a copy read with `git show` is for consultation only, and writing requires the branch's working copy. Locate the matching `requirements.md` in the same copy. Announce the effective path before reading for edit. If the folder, the requirements and Git leave several plausible branches, ask which one is correct before writing.
+**Select the working copy** (shared by Step 1m and Step 1p). Enumerate `git worktree list --porcelain` and resolve the declared branch (`branch` in v1, `Feature Branch:` otherwise); a copy read with `git show` is for consultation only. Three cases:
+
+- **(a) A worktree has the declared branch checked out** → edit the plan there.
+- **(b) The declared branch does not exist yet** (a freshly generated plan; it is created at implementation) → the working copy is the current checkout; announce its path.
+- **(c) The branch exists but has no worktree** → do not write into another tree's copy. Ask the person to check it out or create a worktree, or to explicitly confirm editing the current checkout; without either, stop without writing.
+
+Locate the matching `requirements.md` in the same copy. Announce the effective path before reading for edit. If the folder, the requirements and Git leave several plausible branches, ask which one is correct before writing.
 
 ### Step 1 — Process each target sequentially
 
@@ -56,7 +62,7 @@ For each file in **TARGETS**: if it is a v0 plan with pending tasks, run Step 1m
 
 #### 1a. Read the file and find the open points
 
-Read the whole file. Collect the gaps it already lists (every unresolved `- [ ]` bullet, not `- [x]`, under any `##` heading containing "gap", case-insensitively, e.g. `## DEFINITION GAP`; every `[NEEDS CLARIFICATION: ...]` marker) and analyze the content for more. Merge duplicates, classify each point, and order them by criticality as **OPEN_POINTS**:
+Read the whole file. Collect the gaps it already lists (every unresolved `- [ ]` bullet, not `- [x]`, under any `##` heading containing "gap", case-insensitively, e.g. `## DEFINITION GAP`; every `[NEEDS CLARIFICATION: ...]` marker; in a v1 plan, also every unresolved checkbox without `Txx`, such as `- [ ] Doubt: ...` under `## Dudas`) and analyze the content for more. Merge duplicates, classify each point, and order them by criticality as **OPEN_POINTS**:
 
 | Criticality | Category | What it covers |
 |---|---|---|
@@ -110,6 +116,7 @@ Every point left unresolved, whether answered "not sure yet" or not asked becaus
 
 - **If every item in the gap section was resolved** → delete the entire gap heading and its bullets from the file.
 - **If some items remain open** → keep the heading with only the still-open bullets.
+- **v1 doubts without `Txx`** → remove each resolved doubt and keep the open ones; if its doubts section is left empty, delete that heading too. Never touch tasks with `Txx` this way.
 
 Write the file with `Edit`/`Write`.
 
@@ -118,7 +125,7 @@ Write the file with `Edit`/`Write`.
 Use the plan v1 contract defined in `aisy-plan-feature` (frontmatter, batches, task lines, sub-lines and limits). Do not restate its patterns here. Until the final replacement the v0 file stays untouched; on any stop below, keep it as is and say so.
 
 1. **Select the working copy** as defined in Step 0, and announce what will be converted. If the branch, its working copy or the creation date cannot be established, clarify that first.
-2. **Ask for explicit authorization** (`AskUserQuestion`; in Codex, per the fallback above) before modifying anything. Propose the v1 `id` as `YYYYMMDD-slug` from the creation date stated in the requirements, applying the `aisy-specify-feature` collision and length rules, and derive `issue`, `roadmap`, `branch` and `depends_on` as in `aisy-plan-feature` Step 1. Keep the historical branch name and numbered path. Without authorization, stop.
+2. **Ask for explicit authorization** (`AskUserQuestion`; in Codex, per the fallback above) before modifying anything. Propose the v1 `id` with the rule for a folder that is not a valid ID in `aisy-plan-feature` Step 1, and derive `issue`, `roadmap`, `branch`, `title` and `depends_on` as in that step. Keep the historical branch name and numbered path. Without authorization, stop.
 3. **Assign task IDs.** Reserve the `Txx` already present, give each task without one the first free ID from `T01` in reading order, and preserve order, agent, description, state and evidence. If a checkbox may be a task or an open doubt, ask before counting it as progress; doubts stay as checkboxes without `Txx`. When preserved text exceeds the v1 limits (a name over 80 characters or containing `:`, a description over 500, a sub-line over 300), keep the full original text in `design.md` under a heading per task (for example `## T03`), shorten the line to a faithful summary that links to it, and show these rewrites in the authorization proposal.
 4. **Recover evidence.** For each `[x]`, find verifiable evidence (for example a link to an entry in `verification.md` or recorded results), and for each `[blocked]` or `[-]` its `Reason`. When something is missing, ask for it. Never downgrade the state, and do not call the migration finished while any is missing.
 5. **Validate and replace.** Validate the whole proposal with the `aisy-plan-feature` Step 5a v1 checks. Check that the source copy is still the selected one and unchanged since it was read, then replace the file only then. With no authorization, concurrent changes or unresolved ambiguities, stop and keep the v0.
@@ -129,7 +136,7 @@ When the migration completes, report the new `id` and the path, then continue wi
 
 Applies to every v1 `plan.md`, on top of 1a-1f. Use the contract in `aisy-plan-feature` Step 5a; do not restate its patterns here. If the working copy cannot be established (Step 0), stop without writing and say so.
 
-- **Editable:** the preamble, the content of `[ ]` and `[blocked]` tasks, and new tasks. Keep the plan `id`, every existing `Txx` and its order, and every `[x]` task untouched (line and sub-lines, including `Evidence`).
+- **Editable:** the preamble, the content of `[ ]` and `[blocked]` tasks, and new tasks. Keep the plan `id`, every existing `Txx` and its order, and every `[x]` task untouched (line and sub-lines, including `Evidence`); the only permitted change in a completed block is normalizing `[X]` to `[x]`.
 - **State changes:** clarifying a `[blocked]` task keeps it `[blocked]` and its `Reason`. Only on an explicit request from the person may a task change: an eligible task (`[ ]` or `[blocked]`) becomes `[-]` with a `Reason`, never deleted, or a `[blocked]` returns to `[ ]` (remove its `Reason`). Never infer either from an answer, and never touch a `[x]`.
 - **Open doubts:** record them as checkboxes without `Txx`, outside any batch (under the gap heading if one exists, otherwise in a doubts section such as `## Dudas` after the batches), written as `- [ ] Doubt: {text}`. They are not progress and must not look like a task line.
 - **New tasks:** each gets the highest existing `Txx` plus 1 within a batch (`[ ]`, no `Evidence` or `Reason`). If `T99` is already assigned, tell the person about the limit before adding anything and propose a separate plan for the new work, declaring the ID of this plan in its `depends_on` if it depends on it; keep all existing IDs unchanged.
@@ -178,6 +185,6 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 ## Constraints
 
 - **Never invent answers.** Every resolved point must trace back to an explicit user answer in this session.
-- **Only the target files.** Other files may be read for context, but never edited.
+- **Only the target files.** Other files may be read for context, but never edited. Exception: during an authorized Step 1m migration, `clarify` may create or extend `design.md` in the plan's folder, only with the rewrites shown in the authorized proposal, and replace the plan.
 - **Sequential only.** Do not dispatch parallel subagents for this skill; the interrogation requires the user's live input file by file.
-- **Minimal diffs.** Only touch the gap section and the lines where a decision is folded in or an open point is recorded — do not rewrite unrelated parts of the document.
+- **Minimal diffs.** Only touch the gap section and the lines where a decision is folded in or an open point is recorded — do not rewrite unrelated parts of the document. Step 1m is exempt: it replaces the plan as authorized.
