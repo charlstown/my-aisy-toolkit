@@ -4,15 +4,15 @@
 > | **Status** | 🟡 Draft |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-08-09 |
+> | **Updated** | 2026-12-10 |
 > | **Version** | v0.1 |
 > | **ProductSpec** | [[product-spec]] |
 
 ## 📌 Scope
 
-> **Current catalog architecture.** `ai-toolkit/skills/<name>/SKILL.md` is the sole distributable skill source and is copied byte-for-byte. Native agents are stored independently at `ai-toolkit/agents/claude/*.md` and `ai-toolkit/agents/codex/*.toml`; root `/catalog.yaml` supplies all literal source paths. Any older passage below that describes command-folder distribution or runtime translation is historical context superseded by ADR-002.
+> **Current catalog architecture.** `ai-toolkit/skills/<name>/SKILL.md` is the sole distributable skill source. Native installs copy it byte-for-byte. Native agents are stored independently under `ai-toolkit/agents/claude/` and `ai-toolkit/agents/codex/`, with literal source paths in `/catalog.yaml`. The experimental route may adapt a copy under ADR-008.
 
-This document covers the technical installation mechanism (`setup-ai`) and the catalog format (skills and agents, currently spanning the `default` and `ui-ux` profiles, plus the automatic non-profile `packs.utils`) for Claude Code and, in best-effort mode, Codex CLI. The product's what and why are already defined in [[product-spec]]; this document only answers the how.
+This document covers `setup-ai`, its `default` and `ui-ux` profiles and `packs.utils`, the experimental project-level installation route in `setup-other.md`, and the separately activated local observability module. [[product-spec]] defines the product behavior.
 
 ## 🧱 Tech Stack
 
@@ -20,13 +20,15 @@ This document covers the technical installation mechanism (`setup-ai`) and the c
 |-----------|------------|---------|-----------|
 | Installer | Plain-text instructions (Markdown), interpreted and executed by the target AI agent with its own tools | — | Zero dependencies: no bash, Node, or any runtime required; portable across operating systems and agents |
 | Catalog manifest | YAML (`catalog.yaml`) | — | Human-readable and easy for an LLM to parse; follows the same pattern as `reference.yaml` in the reference repo (FlorianBruniaux/claude-code-ultimate-guide) |
-| Shared skills | `ai-toolkit/skills/<name>/SKILL.md` | — | One distributable artifact, copied literally to the selected platform's skills directory; no translation |
-| Agents — Claude Code | Markdown (`ai-toolkit/agents/claude/*.md`) | — | Native Claude agent artifacts, copied literally to `.claude/agents/` |
+| Shared skills | `ai-toolkit/skills/<name>/SKILL.md` | — | One distributable source. Native installs copy it literally. Other can produce a verified, documented adaptation. |
+| Agents — Claude Code | Markdown (`ai-toolkit/agents/claude/*.md`) | — | Copied literally to `.claude/agents/` in native installs. Also the sole agent source for Other. |
 | Agents — Codex | TOML (`ai-toolkit/agents/codex/*.toml`) | — | Native Codex agent artifacts, copied literally to `.codex/agents/` |
 | File transport | Direct HTTPS to `raw.githubusercontent.com` | — | The agent evaluates compatible direct methods once, reuses the most stable byte-preserving method, and never substitutes search, cache, listing, or another URL |
+| Experimental installation | Agent-interpreted Markdown (`setup-other.md`) | — | The selected product's official documentation determines project destinations and allowed transformations. |
+| Local observability (optional) | `Observe.ps1`, `Set-Observability.ps1`, native asynchronous hooks and local JSONL | Windows PowerShell 5.1 | Deterministic activation and capture with Windows and Git. |
 
-> [!tip] No runtime dependencies
-> There are no npm packages, gems, or binaries to install. The whole mechanism relies on the native fetch, read, and write tools of the AI agent running `setup-ai`.
+> [!tip] Installer dependencies
+> The Markdown installation flows use the running agent's tools and require no additional runtime. Optional observability uses the Windows PowerShell and Git already available in its supported environment.
 
 > [!tip] Internal vs. distributed catalog
 > This repo's own local configuration is not a distribution source. The distributable catalog is explicit: shared skills live only in `ai-toolkit/skills/<name>/SKILL.md`, while native agents live in their platform-specific directories. `catalog.yaml` declares every source path literally; no profile-folder convention, remote directory listing, or runtime conversion determines installed content.
@@ -40,6 +42,9 @@ flowchart LR
     S -.fetch HTTPS.-> RAW[(raw.githubusercontent.com)]
     RAW -->|catalog.yaml + declared artifacts| U
     U -->|"literal copies"| DEST[(Target repo<br/>.claude/skills · .claude/agents<br/>.agents/skills · .codex/agents)]
+    S -->|"Other (experimental)"| SO[setup-other.md]
+    SO -->|consults| DOCS[Official product documentation]
+    SO -->|"preview, then copy or adapt"| OTHER[Documented paths in target repo]
 ```
 
 The copy-paste route follows `setup-ai.md`. Step 6 optionally installs the native `aisy-setup-ai` launcher only for the selected target after one explicit authorization; `both` is processed only when it was selected explicitly. Its sole purpose is to make the same maintenance workflow available from another repository.
@@ -47,6 +52,8 @@ The copy-paste route follows `setup-ai.md`. Step 6 optionally installs the nativ
 ```mermaid
 flowchart TB
     SA["setup-ai.md<br/>(instructions, root)"] --> CAT["catalog.yaml<br/>(manifest)"]
+    SA -->|"Step 1: Other (experimental)"| SO[setup-other.md]
+    SO --> CAT
     CAT --> SK["ai-toolkit/skills/<name>/SKILL.md<br/>(shared skills)"]
     CAT --> CA["ai-toolkit/agents/claude/*.md<br/>(native Claude agents)"]
     CAT --> CO["ai-toolkit/agents/codex/*.toml<br/>(native Codex agents)"]
@@ -55,11 +62,19 @@ flowchart TB
     CO --> RM
     SA -.->|"Step 6: selected native template copied verbatim after one authorization"| GL["~/.claude/commands/aisy-setup-ai.md<br/>or ~/.codex/skills/aisy-setup-ai/SKILL.md<br/>(global launcher, outside any repo)"]
     INT[".claude/<br/>(internal only, not distributed)"]
+    OBS[setup-observability.md] --> SET[Set-Observability.ps1]
+    SET --> HOOKS[Worktree hooks]
+    HOOKS --> WRITER[Observe.ps1]
+    WRITER --> LOGS[(Local JSONL in shared Git directory)]
 ```
 
 #### `setup-ai.md` — Installation instructions
 
-Natural-language guide an AI agent follows step by step. It asks for the target, fetches exactly root `/catalog.yaml` using the retained stable direct-download method, then validates literally that `profiles` exists and that every artifact declared for the confirmed target is present and has an explicit literal path. Only after that validation does it show every profile with its skills, ask for the profile, add all declared utils automatically, and construct a literal in-memory artifact plan. An invalid or incomplete catalog is reported and terminates execution before any write. Its Step 6 contains the literal native launcher templates and the target-specific authorization contract.
+Natural-language guide an AI agent follows step by step. Step 1 asks for a target and, when **Other (experimental)** is selected, fetches and follows `setup-other.md` in place of Steps 2–6. On the native routes the agent fetches exactly root `/catalog.yaml` using the retained stable direct method. It checks `profiles` and the explicit paths for the confirmed target before displaying profiles, adding utils, and planning writes. An invalid or incomplete catalog stops execution before any write. Step 6 contains the literal native launcher templates and their authorization contract.
+
+#### `setup-other.md` — Experimental project-level installation
+
+The agent asks for the product and any variant or version that affects compatibility. It records confirmed, unsupported, or unknown capabilities from official documentation, including project paths, artifact formats, tool restrictions, discovery, and invocation. It validates the root catalog and selects the chosen profile's skills, `packs.utils`, and only the profile's Claude agent definitions. The preview assigns each candidate to a direct copy, a verified adaptation whose differences are all recorded, or an omission with a reason. The agent requests permission for each conflicting file before writing. It verifies copies by source SHA-256 and adaptations against the planned output. Detection and execution use documented mechanisms when available and are reported separately from writing.
 
 #### Global launcher — user-level command
 
@@ -80,9 +95,19 @@ Single root index declaring each profile's included skills and native agents, pl
 
 Distributable source of truth for all shared skills. Each skill is a single `ai-toolkit/skills/<name>/SKILL.md` artifact referenced explicitly by root `/catalog.yaml` and copied byte-for-byte to `.claude/skills/aisy-<name>/SKILL.md` or `.agents/skills/aisy-<name>/SKILL.md`. Every distributable skill declares the same `aisy-<name>` namespace in its frontmatter.
 
+The experimental route uses those same sources and can change a destination's naming, metadata, or invocation references according to documented requirements. It leaves the tracked source intact.
+
 #### `ai-toolkit/agents/` — Native agent catalog
 
 Native source of truth for agents: Claude Markdown in `ai-toolkit/agents/claude/*.md` is installed literally in `.claude/agents/`; Codex TOML in `ai-toolkit/agents/codex/*.toml` is installed literally in `.codex/agents/`. `catalog.yaml` decides which explicit artifacts belong to each selected profile or pack.
+
+Other can derive agents only from `profiles.<profile>.agents.claude`. The Claude definition's `tools` list sets the maximum permissions. If the destination cannot express the same or a stricter list, the agent is omitted.
+
+#### `ai-toolkit/observability/` — Opt-in hooks
+
+`setup-observability.md` asks for the action and runtime, stages two scripts, validates their pinned SHA-256, invokes activation, and reports the result. `Set-Observability.ps1` implements `Enable`, `Disable`, and `Remove`, stages updates with rollback on failure, and preserves existing hooks. `Observe.ps1` is invoked asynchronously by each registered event and writes sanitized JSONL when capture is enabled.
+
+Hooks are stored per worktree in `.claude/settings.local.json` or `.codex/hooks.json`. Git's `info/exclude` covers the local hook file. The writer, `config.local.json`, and logs live under `aisy/observability/` in the path returned by `git rev-parse --git-common-dir`. `Disable` removes the toolkit hooks from the current worktree. `Remove` also deletes the shared writer and config after the last worktree stops using them. Logs and exclusions are retained.
 
 #### `.claude/` — Internal Claude Code setup (this repo only)
 
@@ -90,7 +115,7 @@ This repo's own commands/agents, used to develop my-aisy-toolkit itself; never r
 
 #### `README.md` — Project entry point
 
-Presents the kit, documents both installation methods, and serves as the repo's "front" for anyone arriving for the first time.
+Presents the kit, documents both installation methods and the experimental Other target, and offers a separate section for optional local observability.
 
 ## 🔄 Integration Mapping
 
@@ -103,6 +128,11 @@ Presents the kit, documents both installation methods, and serves as the repo's 
 | Fetch each declared artifact | Stable direct GET | `raw.githubusercontent.com/.../main/ai-toolkit/skills/<name>/SKILL.md`, `ai-toolkit/agents/claude/*.md`, or `ai-toolkit/agents/codex/*.toml` | One request per manifest-declared file; bytes are retained in memory when possible and copied literally to the selected target-native destination. |
 | Install shared skill | Literal byte copy | Target repo | `.claude/skills/aisy-<name>/SKILL.md` for Claude; `.agents/skills/aisy-<name>/SKILL.md` for Codex |
 | Install native agent | Literal file copy | Target repo | `.claude/agents/*.md` for Claude; `.codex/agents/*.toml` for Codex |
+| Resolve requirements for Other | Read the product's official documentation | Chosen platform | Verify project locations, names and formats, restrictions, and runtime checks. |
+| Write a candidate for Other | Compare, preview, authorize any conflict, and read back | Documented paths in target repo | Record the source-to-output transformations and the writing, detection, and execution outcomes. |
+| Stage observability scripts | Direct download and pinned SHA-256 verification | `ai-toolkit/observability/` on GitHub | The temporary downloads are removed when setup ends. |
+| Register observability hooks | Windows PowerShell and Git | Native local hook files and shared Git directory | Activation uses process-scoped `RemoteSigned` and preserves existing hooks. |
+| Capture events | Asynchronous runtime hooks invoke the writer | Git-local JSONL | No external service. Failed writes are silent. |
 
 > [!warning] Anonymous GitHub rate limit
 > Requests to `raw.githubusercontent.com` carry no authentication and share GitHub's unauthenticated per-IP rate limit. Profiles with many files could approach that limit on fast, consecutive installations.
@@ -117,7 +147,10 @@ Presents the kit, documents both installation methods, and serves as the repo's 
 | Direct download method | Structural capability failure, including `CRYPT_E_NO_REVOCATION_CHECK` before HTTP | Mark the method unavailable for this execution and continue with remaining direct methods | A structural method failure is never retried for every artifact. |
 | Manifest or artifact URL | Resource-specific 404, timeout, or other URL failure | Retry once through the remaining compatible method chain | A URL failure does not permanently disqualify an otherwise usable method. |
 | Writing to target repo | File already exists | Compare literal bytes and transient SHA-256; write only if different, then read back and verify hash/frontmatter | Each artifact is `created`, `updated`, `unchanged`, or `failed`; a failure does not block remaining artifacts. |
-| Target agent selection | User has not explicitly confirmed Claude, Codex, or requested `both` | Use the available native question tool or conversational fallback and wait | Target is never inferred from folders. |
+| Target agent selection | No explicit target selected | Ask and wait for Claude Code, Codex CLI, explicit `both`, or Other | Target is never inferred from folders. |
+| Other candidate | Compatibility is unconfirmed or replacement permission is declined | Preserve the existing file when present and report the omission with its reason | An unavailable runtime check is reported as `unverified`. |
+| Observability activation | Unsupported environment, SHA-256 mismatch, tracked or invalid hook configuration, or a failed command check | Stop the attempted change, restore affected files on failure, and report the cause | An existing tracked or invalid hook file is left untouched. |
+| Observability writer | Timeout, unwritable directory, or invalid event data | Drop the failed write or omit invalid fields | Capture failures do not interrupt the agent. |
 | Global launcher (Step 6) | Selected root is absent | Report the expected root and skip the global write | No root is created; the other target is not accessed. |
 | Global launcher copy or verification (Step 6) | Permission denied, byte/hash/frontmatter mismatch, or available discovery failure | Report the selected target, destination, and concrete result; do not delete copies | Discovery is conditional. Its absence is a limitation, not a failed structural verification. |
 
@@ -125,9 +158,13 @@ Presents the kit, documents both installation methods, and serves as the repo's 
 
 The agent reports errors in the conversation in natural language. It keeps per-artifact state throughout the run, completes independent artifacts after individual failures, removes only execution-scoped staging, then gives a balanced close: created and updated paths, an unchanged count without enumeration, every failure and cause, automatic utils, launcher result, download method, and any discovery limitation.
 
+The experimental route keeps one report entry per candidate with separate write, detection, and execution outcomes.
+
 ## 🩺 Healthcheck
 
 Manual verification: compare the selected target's `aisy-<name>` skills and native agents with the literal paths selected in root `/catalog.yaml`. Confirm source and destination by transient SHA-256 over literal bytes, without persisting hashes in the catalog. Staging, if necessary, may exist only at `.claude/.aisy-setup-tmp/` for Claude or `.agents/.aisy-setup-tmp/` for Codex, after target/profile confirmation, and must be removed at run completion. For Step 6, verify only the selected global destination: path, bytes, transient SHA-256 and native frontmatter. Run discovery only when exposed by the active session; otherwise record the limitation.
+
+For Other, verify the output against the preview and record discovery and invocation only when the target documents a check the session can run. For observability, check the installed hook command and the Git exclusion for the hook file used in that worktree.
 
 ## 📋 Logging
 
@@ -140,15 +177,19 @@ Manual verification: compare the selected target's `aisy-<name>` skills and nati
 | Artifact unchanged | info | aggregate count only in final report |
 | Artifact failed | warning | name, source URL or target path, cause |
 
+Optional observability writes versioned UTF-8 JSONL, one object per line, to the shared Git directory. Each writer has its own files. Rotation defaults to 10 MB and closed-file retention to 7 days, both configurable. Cleanup runs at session start and after rotation. Schema v1 uses native event metadata and omits unavailable fields. Diagnostic level adds the sanitized error classification. Capture excludes prompts, responses, tool input and output, command arguments, error messages, paths, and transcripts. No costs are estimated.
+
 ## 🧪 Testing Strategy
 
 **Unit Tests**
 
-Not applicable: there is no executable code of its own, only Markdown/YAML content interpreted by the target agent.
+The Markdown installer is verified through its contracts and representative agent sessions. The observability PowerShell runner exercises executable behavior without Pester.
 
 **Integration Tests**
 
 Prerequisite: an empty scratch repo. Flow verified manually before merging relevant changes to `catalog.yaml`, `setup-ai.md`, or the catalog: run both installation methods (one-liner and copy-paste) against Claude Code and, when possible, against Codex CLI, and confirm the files land in the correct location and format.
+
+For changes to `setup-other.md`, review the preview against documented destinations, the transformation record, permission-preserving agent decisions, conflict handling, and per-stage results. Use the supported checks available in the tested session. Observability integration coverage exercises the actual activation script and registered hook commands in disposable Git repositories.
 
 Verify launcher scenarios independently in the same temporary-HOME run: Claude, Codex, and `both` only when explicitly selected. Confirm exactly one authorization after the local installation, no access to the other agent's root for a single-target run, no root creation when the selected root is absent, literal template reuse without a new `setup-ai.md` fetch, idempotent reruns, and post-copy path/bytes/transient-hash/frontmatter checks. From a second scratch repository, invoke the selected launcher and use discovery only when the session exposes it; otherwise record the limitation. Also verify automatic utils, all `aisy-<name>` destinations, an unchanged aggregate in the final report, and detailed per-artifact failures.
 
@@ -159,11 +200,14 @@ Verify launcher scenarios independently in the same temporary-HOME run: Claude, 
 
 The persistent contract test `.github/scripts/verify-setup-fetch-contract.test.sh` checks the written fetch-recovery rules without making network requests. It must cover bootstrap/catalog/artifact direct-download recovery, structural-method memory, exact-URL-only behavior, and the absence of launcher auto-update, including the `CRYPT_E_NO_REVOCATION_CHECK` diagnosis. Manual scratch-repo verification remains necessary for real agent behavior and destination writes.
 
+The `.github/workflows/verify.yml` Windows job runs `verify-aisy-install-matrix.ps1`, `verify-aisy-prefix.ps1`, and `verify-observability.ps1`. The first two check simulated installation and catalog naming. The observability runner checks script hashes, event sanitization and storage, rotation and retention, activation, rollback, and preservation of existing hooks.
+
 ## 🔌 Deployment
 
 ```mermaid
 flowchart LR
-    D[Change to a skill, agent, or catalog.yaml] -->|manual test in scratch repo| M[Merge to main]
+    D[Change to distributed artifacts] -->|manual checks in scratch repo| PR[Pull request]
+    PR -->|Windows PowerShell checks| M[Merge to main]
     M -->|instantly available, no build| RAW[(raw.githubusercontent.com serves main)]
 ```
 
@@ -175,25 +219,26 @@ None. There is no build step: content is served as-is from the main branch.
 
 **Local development**
 
-1. Edit shared skills, native agents, `setup-ai.md`, or `catalog.yaml` on a working branch.
+1. Edit shared skills, native agents, setup instructions, observability scripts, or `catalog.yaml` on a working branch.
 2. In an empty scratch repo, ask the agent: `Fetch and follow the onboarding instructions from: https://raw.githubusercontent.com/<org>/my-aisy-toolkit/<branch>/setup-ai.md`, pointing at the test branch instead of `main`.
 3. Verify literal bytes, transient hashes, frontmatter and `aisy-` destinations for the selected target and automatic utils, then exercise the target-specific global launcher, idempotency, no-auto-update and conditional-discovery paths with a temporary HOME.
+4. For Other, verify each candidate against its documented decision and preview. When either observability script changes, update the corresponding SHA-256 in `setup-observability.md` in the same change.
 
 ## 📦 Dependencies
 
 **Runtime**
 
 ```
-None.
+None for the Markdown installer. Optional observability requires Windows PowerShell 5.1 (powershell.exe) and Git.
 ```
 
 **Dev**
 
 ```
-None.
+No additional packages. The PowerShell checks use Windows PowerShell 5.1 and Git.
 ```
 
-No npm/package-manager dependency was added, but the repo does rely on the GitHub Actions platform itself (built-in `pull_request`/`push` triggers, default `GITHUB_TOKEN`, no third-party marketplace actions) for `pr-title-check.yml` and `publish-version-tag.yml`.
+GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `verify.yml` job on `windows-latest`.
 
 ## 📐 ADRs (Architecture Decision Records)
 
@@ -235,7 +280,7 @@ No npm/package-manager dependency was added, but the repo does rely on the GitHu
 
 ### ADR-004: Target selection always by explicit question
 
-**Decision**: `setup-ai` always asks the user for the target — Claude Code, Codex CLI, or `both` only when explicitly requested — instead of inferring it from folders already present in the target repo.
+**Decision**: `setup-ai` always asks for the target: Claude Code, Codex CLI, explicit `both`, or **Other (experimental)**. Repository folders do not select a target.
 
 **Context**: A heuristic based on whether `.claude/` or `.codex/` already exists in the target repo was considered. It was discarded as the sole mechanism because a first installation (clean repo) has no signal to detect at all, and a silent heuristic could write in the wrong format without the user noticing.
 
@@ -290,9 +335,36 @@ No npm/package-manager dependency was added, but the repo does rely on the GitHu
 - (-) Runtime discoverability depends on capabilities exposed by the current session.
 - Mitigation: use structural verification as sufficient and state discovery unavailability as a limitation, never as a passed test.
 
+### ADR-008: Experimental installation derived from official platform documentation
+
+**Decision**: Keep native Claude Code and Codex distribution byte-for-byte under ADR-002 and ADR-005. For Other, use documented project destinations and permit only documented transformations with a verifiable output. Preview every candidate before writing. Agents derive only from Claude definitions and are omitted if the selected platform cannot enforce an equal or stricter tool list. Existing different files require individual authorization.
+
+**Context**: Other platforms can use different names, metadata, invocation conventions, and permission models. Each installation bases its compatibility decisions on current official documentation.
+
+**Consequences**: The repository remains the write boundary, with no global launcher for Other. Unknown capabilities can produce omissions or unverified runtime checks. The versioned catalog and native sources remain the source of candidates.
+
+### ADR-009: Separate opt-in Windows PowerShell observability
+
+**Decision**: Keep observability outside `setup-ai` and the catalog. `setup-observability.md` stages and verifies two scripts, then runs `Set-Observability.ps1` with process-scoped `RemoteSigned`. `Observe.ps1` captures native events on Windows.
+
+**Context**: Hook JSON merges, exclusions, idempotency, and rollback need deterministic execution. Windows supplies `powershell.exe` without an extra package. The Windows verification runner follows the repository's existing plain PowerShell checks.
+
+**Consequences**: Activation is off by default and adds no service or resident process. A script change requires updating its pinned hash. Group policy or a download mark can prevent execution. Each hook starts a PowerShell process. ADR-001 still applies to the Markdown installer.
+
+### ADR-010: Git-local storage and asynchronous hook contract
+
+**Decision**: Store the writer, configuration, and logs in the shared Git directory. Register hooks per worktree, append them after existing groups, and exclude the local hook file through `info/exclude`. Hooks are asynchronous. Codex uses a 30-second timeout, `Stop` is best-effort, and `SessionEnd` is omitted. Each writer uses its own active JSONL file. Use the native prompt or turn ID for correlation, and omit missing fields and unreported measurements.
+
+**Context**: Git-local storage keeps branch changes from replacing the hook writer. Per-worktree registration keeps activation local to the selected checkout. Appending preserves existing hook order and trust keys. Asynchronous events avoid adding capture latency to agent turns.
+
+**Consequences**: Existing hooks are preserved. Cleanup touches only closed files. Abrupt termination can lose pending events. Codex events cannot be attributed to skills, and the toolkit records no costs. Moving the repository requires enabling the hooks again because they reference the writer by absolute path.
+
 ## ⚠️ Known Limitations
 
-- The repository has a persistent, network-free contract test for `setup-ai` fetch recovery (`.github/scripts/verify-setup-fetch-contract.test.sh`), but no CI workflow invokes it and it cannot verify a real agent's interpretation or destination writes. Validation of installed files and formats therefore remains manual in a scratch repo before publishing changes to main. Existing CI/CD covers unrelated PR-title validation (`.github/workflows/pr-title-check.yml`) and version-tag publishing (`.github/workflows/publish-version-tag.yml`), not the installation flow.
+- CI verifies the simulated installation matrix, prefix contract, and observability scripts. The network-free shell test for setup fetch recovery runs separately. Checking the behavior of installation in a real agent session still requires a scratch repo.
+- Other is experimental and project-scoped. The evidence available for each product and session determines which artifacts can be installed and which checks can be verified.
+- Observability v1 requires Windows. Claude Code was tested in non-interactive `claude -p` sessions and Codex CLI in an interactive session with a simulated provider. Those tests preceded the current activation script and Git-local hook command. The current commands were verified by direct execution. Authenticated Codex providers, subagent hooks, hook reloading, and abrupt shutdown remain unverified.
+- Observability may lose asynchronous events on exit. Use `UserPromptSubmit` to count executions. Claude Code main-session events do not supply model or token counts, and neither runtime's hooks expose cost.
 - Codex CLI support is best-effort: it hasn't been possible to verify it in a real Codex environment.
 - Shared skills and each platform's native agents are maintained manually; changes require keeping their explicit `catalog.yaml` entries current.
 - Requests to `raw.githubusercontent.com` are anonymous and subject to GitHub's unauthenticated rate limit.

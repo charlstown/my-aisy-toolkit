@@ -4,7 +4,7 @@
 > | **Status** | 🟡 Draft |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-08-09 |
+> | **Updated** | 2026-12-10 |
 > | **Version** | v0.1 |
 
 ## 🎯 Vision
@@ -53,14 +53,18 @@ flowchart LR
     U -->|answers| AG{AI Agent}
     AG -->|Claude Code| CC[".claude/skills + .claude/agents"]
     AG -->|Codex CLI — best-effort| CX[".agents/skills + Codex native agents"]
+    AG -->|Other experimental| OT["setup-other.md<br/>Documented project paths"]
     CC --> D[Target repo ready for<br/>spec-driven development]
     CX --> D
+    OT --> D
 ```
 
 - **User** — starts the installation from the repo where they want the kit, by one of two routes: the one-liner from the README, or a previously installed `/aisy-setup-ai` or `$aisy-setup-ai` launcher. Selects a target and a displayed profile. Does not interact directly with the `my-aisy-toolkit` repo.
-- **setup-ai** — plain-text entry point that asks for one target (Claude or Codex; `both` only when explicitly requested), fetches `/catalog.yaml`, validates `profiles` and the artifacts declared for the selected target, then displays every profile and its skills and asks for a valid profile. It installs the profile and all `packs.utils` entries locally without another question. It uses the native question capability when available and otherwise waits for a conversational answer. Skills are copied literally to `aisy-<name>` destinations; agents remain native. Both entry routes execute this same flow.
+- **setup-ai** — plain-text entry point that asks for an explicit target. For Claude Code, Codex CLI, or explicit `both`, it fetches `/catalog.yaml`, validates the declarations for the selected target, displays available profiles, and installs the chosen profile and `packs.utils` locally. Skills are copied literally to `aisy-<name>` destinations, and agents retain their native format. Selecting **Other (experimental)** delegates to `setup-other.md`.
+- **setup-other (experimental)** — asks for the product and, when relevant, its variant or version in free text. It uses official documentation to preview each candidate as a direct copy, verified adaptation, or omission with a reason. Agents derive only from `agents.claude` and are omitted if the destination cannot preserve equally restrictive tool permissions. It requests authorization before replacing each different existing file, writes only to documented paths in the selected repo, and reports writing, detection, and execution separately.
 - **Global launcher** — optional user-level `aisy-setup-ai` shortcut for the selected target only. At the end of the local installation, Step 6 checks only that target's existing root, asks once, and copies its literal template idempotently. It never creates a missing root, reads or writes the other agent's root, self-updates, or treats unavailable discovery as a failed installation.
-- **my-aisy-toolkit (catalog)** — single source of truth: shared skills under `/ai-toolkit/skills/<name>/SKILL.md`, separate native agents under `/ai-toolkit/agents/claude/*.md` and `/ai-toolkit/agents/codex/*.toml`, and the literal root manifest `/catalog.yaml`. It does not execute itself; it only serves content for `setup-ai` to consume. This is decoupled from the repo's own internal `.claude/` folder, which is used only to develop this toolkit itself (dogfooding) and is never what gets installed into a target repo.
+- **my-aisy-toolkit (catalog)** — single source of truth for shared skills in `/ai-toolkit/skills/<name>/SKILL.md`, native agents in `/ai-toolkit/agents/claude/*.md` and `/ai-toolkit/agents/codex/*.toml`, and the literal `/catalog.yaml` manifest. The repo's internal `.claude/` setup is for toolkit development. Optional observability is distributed separately from the catalog.
+- **Local observability (optional)** — enabled per repository through `ai-toolkit/observability/setup-observability.md`, independently of `setup-ai`. It verifies the downloads of `Observe.ps1` and `Set-Observability.ps1` before using the latter to register asynchronous native hooks while preserving existing hooks.
 - **Target repo** — receives the installed files and becomes operational for spec-driven development through the corresponding AI agent's skills. Each skill/agent's internal logic lives in its own self-documented file.
 
 ## 🛠️ Interfaces
@@ -74,10 +78,12 @@ Single command the user pastes into their terminal (or asks their agent to run) 
 | Param | Type | Default | Description |
 |-------|------|---------|--------------|
 | `profile` | string | asked | `setup-ai` displays every numbered profile and its skills, then requires a valid selection. |
-| `agent` | string | asked | Target AI agent (`claude`, `codex`, or `both` only when explicitly requested). It is never inferred from target-repo folders. |
+| `agent` | string | asked | Explicit target (Claude Code, Codex CLI, `both` on request, or **Other (experimental)**). For Other, the product and any relevant variant or version are entered in free text. |
 
 > [!warning] Side effect
 > Writes only to the selected target's local skill and native-agent directories. It does not touch application code or the other target. All selected profile skills and every `packs.utils` entry are installed automatically as `aisy-<name>` skills. **One opt-in exception:** after local installation, `setup-ai` may save `aisy-setup-ai` under the selected target's existing user-level root after one explicit yes. Historical unprefixed installations are neither migrated, renamed, nor deleted. Older dotted `aisy.<name>` installs (including the old global launcher) are deleted only after the user confirms the listed paths.
+>
+> **Other (experimental)** writes only to project destinations documented by the selected product. It can adapt, rename, or omit artifacts according to those requirements. The global launcher is available only in the native flows.
 
 #### Copy-paste (plain instructions)
 
@@ -106,15 +112,23 @@ How it gets there:
 - **Idempotent copy and structural verification.** Existing launchers are written only when literal bytes differ. Path, bytes, transient SHA-256 and native frontmatter determine success; discovery is attempted only when the active session exposes it, otherwise the limitation is reported.
 
 > [!warning] Side effect
-> This launcher is the only file the kit writes outside the target repo, and only after an explicit yes for an existing root of the selected target.
+> This launcher is the only file the kit persists outside the target repo, after an explicit yes for an existing root of the selected target. The optional observability flow stages its scripts in a temporary directory and removes that directory after setup.
 
 #### Operating contract
 
-Every run has exactly three decision moments: target, displayed profile, and optional global-launcher authorization. The target governs all local and global reads and writes; `both` is an explicit request, never a default side effect. Downloads use only the exact declared HTTPS URLs, selecting and remembering the most stable compatible direct method for the run. Artifact bytes and SHA-256 comparisons are transient; `/catalog.yaml` remains a simple literal manifest. Per-artifact failures do not stop independent artifacts, and the final report lists created and updated paths, counts unchanged paths, details failures, and separately reports automatic utils, the launcher, the download method, and discovery limitations.
+The native flows ask for the target, the displayed profile, and optional launcher authorization. The selected target governs local and global access. Downloads use the exact declared HTTPS URLs and remember the stable direct method for the run. Artifact checks use transient SHA-256, with a literal `/catalog.yaml` manifest. Independent artifacts continue after an individual failure, and the report covers writing, automatic utils, the launcher, the download method, and discovery limitations.
+
+**Other (experimental)** asks for the target, the product and any relevant variant or version, and the displayed profile. Each conflicting destination requires its own authorization. The final report records each candidate's write result and its detection and execution results, with `unverified` for checks the current session cannot run.
 
 #### Re-installation / update
 
-Running any of the methods above on a repo that already has the kit installed. It always brings the latest catalog (no semantic versioning), adds newly declared profile artifacts and automatic utils, and updates the selected `aisy-` destinations only when literal bytes differ. It never migrates, renames, or deletes a historical unprefixed installation. It offers to delete older dotted `aisy.<name>` installs and only does so after confirmation.
+Reruns bring the latest catalog, including newly declared profile artifacts and automatic utils. In native flows, the selected `aisy-` destinations are updated only when literal bytes differ. Historical unprefixed installs are preserved. Removing older dotted `aisy.<name>` installs requires confirmation. **Other (experimental)** previews the current candidate set and asks before replacing each changed destination.
+
+### Local observability (optional)
+
+From the target repository, the user asks the agent to follow `ai-toolkit/observability/setup-observability.md`. The user chooses `Enable`, `Disable` (removes the toolkit hooks in this worktree), or `Remove` (also removes the shared script and config once no worktree uses them, retaining logs). The target is explicitly `claude`, `codex`, or `both`. Capture requires Windows with `powershell.exe`.
+
+The shared Git directory holds `aisy/observability/config.local.json` with `enabled`, `level` (`basic` or `diagnostic`), `rotationBytes` (10 MB by default), and `retentionDays` (7 days by default). The per-worktree files `.claude/settings.local.json` and `.codex/hooks.json` preserve existing hooks and are excluded through Git's `info/exclude`.
 
 ### Catalog — profiles
 
@@ -160,6 +174,8 @@ Agents: identical to `default`'s 6 agents — no new agent introduced.
 
 Across shared skills, Claude Code preserves each skill's own questioning flow. In Codex, when `ask_user_question` is unavailable, the conversational fallback presents exactly one pending question at a time, using multiple-choice or sequential alternatives with visible indexes and an explicit invitation to answer by index or with free text; it processes the answer before asking another question, records unresolved free-text decisions as gaps, and continues only independent work. When applicable, prompts use the language of the user's latest message.
 
+Next-step suggestions use the active session's invocation form: `/aisy-<name>` in Claude Code, `$aisy-<name>` in Codex CLI, and the skill name and its `SKILL.md` path when the runtime is unknown.
+
 ### Catalog — Utils pack (automatic)
 
 `packs.utils` is a non-profile group of skills, independent of the chosen profile. When the catalog declares it, every entry is added automatically to the selected target's local plan; it does not introduce a fourth decision. Its literal shared files use `aisy-<skill>` at `.claude/skills/aisy-<skill>/SKILL.md` or `.agents/skills/aisy-<skill>/SKILL.md` to avoid collisions with the user's own skills.
@@ -176,17 +192,23 @@ Across shared skills, Claude Code preserves each skill's own questioning flow. I
 
 Verifying the repository installation means checking the selected target's expected `aisy-<name>` skills and native agents against their literal sources. Downloaded bytes are verified with a transient SHA-256 after copy; no integrity metadata is persisted in `catalog.yaml`. Temporary staging, if needed, is limited to `.claude/.aisy-setup-tmp/` or `.agents/.aisy-setup-tmp/` for the confirmed target and removed at completion. For an authorized global launcher, path, bytes, transient SHA-256 and frontmatter are sufficient; discovery is checked only when available and otherwise reported as a limitation.
 
+For **Other (experimental)**, compare direct copies to their source SHA-256 and adaptations to the validated output, with every difference assigned to a documented transformation. Use the platform's documented detection and execution checks when available and record `unverified` for unavailable checks.
+
 **Logging**
 
 `setup-ai` does not generate persistent logs. Its final conversational report lists created and updated paths, counts unchanged artifacts without listing them, and details every failure and cause. It separately identifies automatic utils, the global launcher result, the download method, and any unavailable discovery check.
+
+When enabled, optional observability writes versioned JSONL under `aisy/observability/logs/` in the shared Git directory. Each writer has its own files. Rotation and retention are configurable, and cleanup touches only closed files. Schema v1 records the metadata available from native events. Diagnostic capture adds error classifications. Prompts, responses, tool input and output, secrets, and error messages are excluded. Write failures are silent so the agent can continue.
 
 ## 📦 Deliverables
 
 | Deliverable | Description |
 |:-----------:|-------------|
 | 💻 **Catalog (source code)** | Shared skills at `/ai-toolkit/skills/<name>/SKILL.md`, copied literally to `aisy-<name>` destinations; native agents at `/ai-toolkit/agents/claude/*.md` and `/ai-toolkit/agents/codex/*.toml`; root `/catalog.yaml` declares profile membership and every literal source path, without persistent hashes or integrity metadata. Utils use the same shared-skill structure and are installed automatically. |
-| 🛠️ **setup-ai** | Installation instructions/script: one-liner method and copy-paste method. |
-| 📚 **README** | Presents the kit, installation instructions (both methods), the `default` profile catalog, and a quick usage guide. |
+| 🛠️ **setup-ai** | One-liner and copy-paste installation instructions, with delegation to `setup-other.md` for the experimental route. |
+| 🧪 **setup-other** | Experimental, project-level installer instructions with official documentation, a preview, per-conflict authorization, and results by stage. |
+| 🔭 **Local observability** | Optional native hooks, PowerShell scripts, and setup instructions in `ai-toolkit/observability/`, distributed separately from the installation catalog. |
+| 📚 **README** | Kit overview, installation methods and targets, optional observability, profile catalog, and usage. |
 
 ## 🗂️ Project Structure
 
@@ -202,16 +224,18 @@ Verifying the repository installation means checking the selected target's expec
 > │   ├── agents/
 > │   │   ├── claude/      # Native Claude Code agent (*.md)
 > │   │   └── codex/       # Native Codex agent (*.toml)
+> │   └── observability/   # Opt-in hooks, activation, and documentation
 > ├── catalog.yaml          # Root manifest: profile membership and literal sources
 > ├── specs/               # product-spec.md, tech-spec.md, roadmap.md for this repo itself
 > ├── setup-ai.md          # Plain-text installation instructions (root)
+> ├── setup-other.md       # Experimental project-level installation
 > └── README.md            # Project front: installation, catalog, usage
 > ```
 
 ## 🚫 Out of Scope
 
 - **Exhaustive documentation of each skill/agent's internal behavior** — this ProductSpec lists the catalog, but each skill's detailed behavior lives in its own self-documented file.
-- **Support for AI agents other than Claude Code and Codex CLI** (Devin, Cursor, Windsurf, etc.) — a conscious decision by the user; a possible future extension.
+- **Verified support for additional AI agents** (Devin, Cursor, Windsurf, etc.) — the experimental route currently provides project-level installation and reports the detection and execution it can verify.
 - **Granular version management or rollback per individual skill** — the installer always brings the latest version of the full profile; there is no selective install or reverting to previous versions.
 - **Additional profiles beyond `default` and `ui-ux`** — the mechanism must support them, but their concrete content is not defined in this ProductSpec.
 
@@ -219,7 +243,7 @@ Verifying the repository installation means checking the selected target's expec
 
 - **Additional profiles** — profiles beyond `default` and `ui-ux` (e.g. `minimal`, `frontend-only`) for different project types or team preferences.
 - **Verified Codex CLI support** — move from best-effort to tested support in a real Codex environment.
-- **Support for other AI agents** — evaluate Devin, Cursor, Windsurf or others under the same adaptation layer.
+- **Support for other AI agents** — evaluate the experimental route on specific platforms and assess a global launcher for those platforms.
 - **Catalog version notifications** — notify when the target repo has an outdated version of the installed catalog.
 
 ## ❓ Discovery
