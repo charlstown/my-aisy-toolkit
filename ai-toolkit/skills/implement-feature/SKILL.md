@@ -238,7 +238,7 @@ Repeat the sub-steps for each pending task in order:
 
 #### 4a. Build the context for the subagent
 
-Before dispatching, verify that `git -C <W> symbolic-ref --short HEAD` matches `branch` and `git -C <W> status --porcelain=v1 --untracked-files=all` is empty. If either check fails, stop and report the branch or changes. Read the first pending task in file order from the active plan and use its agent tag for routing.
+Before the first attempt for a task, verify that `git -C <W> symbolic-ref --short HEAD` matches `branch` and `git -C <W> status --porcelain=v1 --untracked-files=all` is empty. If either check fails, stop and report the branch or changes. Record the current `HEAD` as the task baseline. Read the first pending task in file order from the active plan and use its agent tag for routing.
 
 Extract the v1 frontmatter, the preamble between the closing frontmatter delimiter and the first lot, the current lot heading, and the exact task line with its contiguous sublines. Include any existing `Reason` so a retry can address it. Exclude all other lot bodies and task blocks. Resolve the `requirements` field to an absolute path within this worktree.
 
@@ -260,9 +260,11 @@ Requirements: {absolute_requirements_path}
 
 Implement only this task in the assigned worktree. You may write its files and verification artifacts. Leave the active plan and Git state to the writer. Do not edit the active plan, change branches, stage, commit, push or manage worktrees. If the task requires a disposable test repository, keep test operations isolated from the plan's worktree and other real worktrees.
 
-When you finish, indicate in your final response:
-- COMPLETED — if you performed the task successfully
-- BLOCKED: <reason> — if you cannot complete it
+End your final response with exactly one status line and one evidence line:
+STATUS: COMPLETED
+EVIDENCE: {identifiable command and result, or link to a verification artifact in the plan folder}
+
+If you cannot finish, use STATUS: BLOCKED: {specific reason}. Give any evidence available, or EVIDENCE: none if no evidence was obtained.
 ```
 
 #### 4a-bis. Intercept `@human` tasks (NEVER executed by the agent)
@@ -273,7 +275,8 @@ When you finish, indicate in your final response:
 - In parallel mode, stop without processing or changing the task and return `FINAL_STATUS: PENDING_HUMAN` with its exact steps. The coordinator reports the pending action without updating the worktree.
 - In sequential mode:
   - **Present the exact steps to the user** (the plan itself details them) and **pause**, waiting for their confirmation.
-  - If the user confirms they did it → mark `- [ ]` → `- [x]` and continue. If they postpone it or can't → mark `- [blocked]` with `  - Reason: pending human action` and stop the loop (what follows usually depends on it).
+  - If the person explicitly confirms they performed the step, pass `[x]` and their confirmation to Step 4d. Record who or what role confirmed it, the date and the step they confirmed, without inventing details.
+  - If they postpone it or cannot perform it, pass `[blocked]` with the reason `pending human action` to Step 4d. Never dispatch or retry an `@human` task through an agent.
 
 Only if the task is **not** `@human`, continue with 4b.
 
@@ -286,45 +289,57 @@ Invoke with `Agent`:
 
 #### 4c. Evaluate the result
 
-| Result | Criterion |
-|-----------|----------|
-| **Completed** | Contains `COMPLETED` or clearly describes that the work was done |
-| **Blocked** | Contains `BLOCKED:` or the agent couldn't make progress |
-| **Failed** | No useful result — treat the same as blocked |
+After each agent report and before any edit or retry, verify the recorded branch and `HEAD` are unchanged. Verify that `git -C <W> diff --cached --quiet HEAD --` and `git -C <W> diff --quiet HEAD -- <P>/plan.md` both exit 0. If the task agent touched the plan, changed Git state, or these checks failed, preserve the worktree and index, report what changed, and stop for review. A failed check is not a task result to commit.
 
-#### 4d. If COMPLETED
+A `STATUS: COMPLETED` report qualifies only with a usable `EVIDENCE:` value:
 
-Edit the `plan.md` with `Edit`: `- [ ] {text}` → `- [x] {text}`.
+- An identifiable command and its exit code or explicit result, relevant to the task's expected outcome.
+- A relative Markdown link to an existing artifact inside `<W>/<P>`, optionally with an anchor pointing to the pertinent entry. Resolve its path within the plan folder and confirm the artifact records the claimed result.
+- For an `@human` task, the explicit confirmation obtained in Step 4a-bis. A task agent cannot supply this confirmation.
 
-**Commit when closing each batch:** if there are no pending tasks left in the same batch, run from the worktree:
+Examples:
+
+```text
+STATUS: COMPLETED
+EVIDENCE: git diff --check: exit 0.
+
+STATUS: COMPLETED
+EVIDENCE: [Installation matrix](verification.md#installation-matrix)
+
+STATUS: BLOCKED: The test repository has no authorized remote.
+EVIDENCE: none
+```
+
+Check that the reported result supports the task. Free-form claims, missing or contradictory fields, nonexistent or external artifacts and irrelevant evidence are insufficient. Do not treat an unverified claim as a command you ran.
+
+| Report | First attempt | Reattempt |
+|---|---|---|
+| `STATUS: COMPLETED` with usable evidence | Record `[x]` in Step 4d | Record `[x]` in Step 4d |
+| `STATUS: BLOCKED: <reason>` with a concrete reason and an `EVIDENCE:` line | Give the agent the blocker and retry once | Record `[blocked]` with the blocker in Step 4d |
+| Unusable report, including missing output | Identify the missing or unusable entry and use the retry to verify the existing work and correct the report. Ask for the missing evidence without repeating work that can already be verified. | Record `[blocked]` with the concrete reason the result remains unverifiable in Step 4d |
+
+There is a single retry shared by both failure categories. For the retry, keep the same task and baseline, use the same context from Step 4a, and add the specific failure or missing field. Keep and inspect the existing task changes. Do not require a clean worktree before retrying the same task. Evaluate the new report with the checks above.
+
+#### 4d. Persist and commit the task result
+
+Only the writer edits `<W>/<P>/plan.md`. Change the checkbox and sublines of this `Txx` block only. Preserve the title, description, any `Check`, the preamble and all other task blocks.
+
+- For `[x]`, write one `  - Evidence: <verified result>` and remove any previous `Reason` in that block.
+- For `[blocked]`, write or replace the single `  - Reason: <specific blocker>`. An old `Evidence` from a different result must not be presented as evidence of completion.
+- Each subline must fit the v1 limit of 300 characters. Put evidence that requires more detail in a verification artifact in the plan folder and link to it. Keep the blocker concrete in the plan and use the artifact for any longer notes.
+
+Validate the new plan against the v1 rules in Step 5a of `aisy-plan-feature`. Compare it with the baseline using `git -C <W> diff --unified=0 HEAD -- <P>/plan.md`. Only the target block's checkbox and sublines may differ. If either check fails, preserve the worktree and index and stop for review.
+
+Commit the result and changes from this task together. Confirm the branch and baseline still match and that the observed changes belong to the task. If you cannot distinguish changes made elsewhere from this task's work, stop without staging. The clean baseline from Step 4a applies across both attempts.
 
 ```bash
-cd {worktree_path} && git add -A && git commit -m "{type}: {batch-slug}"
+git -C <W> add -A
+git -C <W> commit -m "{type}: {id} {Txx} {title}"
 ```
 
-In PowerShell:
-```powershell
-Set-Location {worktree_path}; git add -A; git commit -m "{type}: {batch-slug}"
-```
+Run the commit only after staging succeeds. Use the repository's commit type appropriate to the task, or `chore` if it only records progress. Use the task title before `:` and render any `#N` in it as `issue N` to avoid issue-closing syntax. If staging or commit fails, report Git's output, retain the worktree and index as they are, and stop before dispatching or finalizing. Do not retry the task to solve a commit failure.
 
-#### 4e. If BLOCKED or FAILED — retry
-
-Inform: `"Task blocked, retrying: {text}"`.
-
-Repeat 4b with the same prompt plus:
-
-```
-⚠ First attempt failed. Reason: {reason}.
-Try to resolve the block or find an alternative path.
-```
-
-#### 4f. Evaluate the retry
-
-- **COMPLETED**: edit the plan (`- [x]`), continue.
-- **Fails again**:
-  1. `Edit` in plan.md: `- [ ]` → `- [blocked]`, add a line `  - Reason: {reason}`
-  2. Inform the user of the definitive block.
-  3. **Stop the loop.**
+After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block in `git -C <W> show HEAD:<P>/plan.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding. Advance only after a verified `[x]` commit. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree.
 
 ---
 
