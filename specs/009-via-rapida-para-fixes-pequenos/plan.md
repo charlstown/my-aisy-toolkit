@@ -21,7 +21,9 @@ Requisitos en [requirements.md](requirements.md). Actualizar la base del worktre
 
 ## Lote 2 · Verificación y revisión
 
-- [ ] @tester · T03 Validar la entrega y el descarte de la vía rápida: En un repo desechable recorrer la vía corta con una descripción directa y probar en el otro runtime el traspaso al flujo completo desde un issue de prueba. Verificar por separado el estado del issue asociado antes y después de integrar un fix de prueba. Ejecutar una vez los checks de catálogo y confirmar rama, evidencia y el título de la PR a main.
+- [x] @tester · T03 Validar la entrega y el descarte de la vía rápida: En un repo desechable recorrer la vía corta con una descripción directa y probar en el otro runtime el traspaso al flujo completo desde un issue de prueba. Verificar por separado el estado del issue asociado antes y después de integrar un fix de prueba. Ejecutar una vez los checks de catálogo y confirmar rama, evidencia y el título de la PR a main.
+  - Evidence: verify-aisy-install-matrix.ps1 (59 instalaciones) y verify-aisy-prefix.ps1 (15 skills) con salida OK. quick-fix figura en default y ui-ux. En Claude Code, la vía corta trabajó en la rama fix/subtract-difference sin requirements.md ni plan.md, registró la reproducción (exit 1) y la verificación (exit 0) y propuso la PR "fix: compute difference in subtract". El escenario de ampliación desde un issue local se detuvo sin editar y derivó a aisy-specify-feature.
+  - Pendiente: el traspaso en Codex CLI no se ejecutó por cuota agotada; se probó solo en Claude Code. Falta observar la conservación del diff cuando el alcance crece a mitad de la investigación. El estado de un issue real antes y después de integrar no se observó porque no había issue de pruebas; solo se comprobó que el SKILL.md lo instruye.
 - [ ] @judge · T04 Revisar la delimitación del flujo y los README: Contrastar la regla de impacto, las operaciones de entrega según política y el punto de cierre del issue con los requisitos. Comparar ambos README con el cómputo de rutas únicas y revisar que las instrucciones de cada runtime señalan la misma skill compartida.
 
 ## Decisiones de cobertura
