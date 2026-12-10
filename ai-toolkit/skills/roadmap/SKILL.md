@@ -188,7 +188,7 @@ Table of issues linked to the roadmap. One row per PoC (if any) and one row per 
 ```
 | Item | Issue |
 |---|---|
-| PoC #N — Name | [#N](url) |
+| P0.N — Name | [#N](url) |
 | Phase N — Epic name | [#N](url) |
 ```
 
@@ -215,8 +215,8 @@ Example structure with PoCs:
 ```mermaid
 flowchart LR
     subgraph Phase0["Fase 0 — PoCs"]
-        P1[PoC #1<br/>Nombre]
-        P2[PoC #2<br/>Nombre]
+        P1[P0.1<br/>Nombre]
+        P2[P0.2<br/>Nombre]
     end
     subgraph Phase1["Fase 1 — Nombre"]
         F1[Feature 1.1]
@@ -261,7 +261,7 @@ If the TechSpec includes a callout with the canonical deliverable of all the PoC
 For each PoC detected in the TechSpec, write a subsection with:
 
 ```
-### PoC #N — Name `[P]`
+### P0.N — Name `[P]`
 
 - **Issue** — [#N](url) *(or — if there is no issue yet)*
 - **Hypothesis** — What is being validated or refuted.
@@ -293,13 +293,13 @@ Table of features for the phase:
 ```
 | # | Feature | Depends on | Notes |
 |---|---|---|---|
-| FN.1 | Feature name | — or FN.X, PoC #X | Brief note if applicable |
+| FN.1 | Feature name | — or FN.X, P0.X | Brief note if applicable |
 | FN.2 | Feature name | FN.1 | |
 ```
 
 Rules for populating the table:
-- Feature IDs follow the pattern `FN.X` where `N` is the phase number (0, 1, 2...).
-- **Depends on**: reference the ID of another feature or the number of the PoC that must be closed before starting.
+- Item IDs (features and PoCs) match `^[FP]\d+\.\d+$`, such as `F2.3` or `P0.1`. A new feature takes `F` plus the number of the phase it is created in and the next unused sequence number; a PoC takes `P0` plus the next unused sequence number. See `## Item identity` below.
+- **Depends on**: reference the ID of another feature or PoC that must be closed before starting.
 - Features come from the TechSpec's modules, the ProductSpec's interfaces, and the deliverables of both docs. Do not invent features that are not in the specs.
 - If a feature has no clear dependencies, use `—`.
 - If the phase is the first (or only) one and there are PoCs, mark dependencies to the relevant PoCs.
@@ -361,6 +361,15 @@ Write the block in the user's language, using the invocation format in `## Langu
 This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
 
 ---
+
+## Item identity
+
+When extending an existing `specs/roadmap.md`, item IDs are stable references that features link to through `Roadmap Item:`:
+
+- Copy every existing ID unchanged. Never renumber items, even if rows are reordered or the phase numbers change.
+- An item that moves to another phase keeps its ID. The phase number inside the ID records where it was created, not where it sits now.
+- A retired item (removed, merged or dropped) keeps its ID reserved. Never assign it to a different item, and when choosing a new sequence number, skip every ID that is or was ever used, including retired ones. Record retired IDs wherever the roadmap lists removals, such as `## 🚫 Out of Roadmap`.
+- References to an item elsewhere in the roadmap (`Depends on`, diagrams, tracking) use its ID.
 
 ## Constraints
 

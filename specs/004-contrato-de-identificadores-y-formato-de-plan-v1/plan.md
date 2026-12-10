@@ -19,7 +19,8 @@ El plan usa el formato vigente mientras se construye v1. Los `Txx` son referenci
 
 - [x] @architect · T01 Fijar la transición de planes: concretar la precedencia de requisitos, identidad de ramas activas y conversión autorizada de planes v0. Usar los casos 001 y 003 de Git para verificar las diferencias de estructura y fijar un ejemplo canónico de v1 para las skills consumidoras.
   - Evidence: design.md documenta el contrato y la migración. Casos 001/003 leídos desde 15af53f y verificado el ejemplo Markdown y JSONL.
-- [ ] @code-developer · T02 Asignar IDs y vínculos estables: actualizar `specify-feature` y las reglas de identidad de `roadmap` para aplicar fecha, slug y primer sufijo libre sin exceder 40 caracteres, reservar IDs de ítems y preservar `Source Issue:` y `Roadmap Item:` en requisitos según su orden y procedencia.
+- [x] @code-developer · T02 Asignar IDs y vínculos estables: actualizar `specify-feature` y las reglas de identidad de `roadmap` para aplicar fecha, slug y primer sufijo libre sin exceder 40 caracteres, reservar IDs de ítems y preservar `Source Issue:` y `Roadmap Item:` en requisitos según su orden y procedencia.
+  - Evidence: `specify-feature` asigna `YYYYMMDD-slug` con sufijo libre y escribe `Roadmap Item:`. `roadmap` fija IDs `^[FP]\d+\.\d+$` estables y reservados. `verify-aisy-prefix.ps1` OK.
 - [ ] @code-developer · T03 Generar y validar el plan v1: actualizar `plan-feature` para emitir frontmatter, lotes y tareas pendientes con IDs. Aplicar precedencia de requisitos, vínculos `null`, estados, sublíneas y límites en el paso 5a. Mover el exceso de preámbulo a `design.md` y remitir a `clarify` si hay progreso que proteger.
 
 ## Lote 2 · Transición, edición y conservación de evidencia
