@@ -39,7 +39,8 @@ El plan usa el formato vigente mientras se construye v1. Los `Txx` son referenci
 
 - [x] @tester · T08 Ejercitar las skills de formato y edición: comprobar creación con colisión y referencias, rechazo de entrada mal formada, preservación del progreso al regenerar, migrar y aclarar, condición de cierre y evidencia enlazada. Registrar comandos, versiones y resultados en `verification.md` si la revisión requiere conservarlos.
   - Evidence: [verification.md](verification.md). Todos los escenarios simulados dan PASS con oráculo y repo desechable. Defectos D1–D3 reportados. Sin ejecuciones reales de Claude Code ni de Codex.
-- [ ] @judge · T09 Revisar coherencia de los contratos: cotejar alcance, gramática y resultados contra los requisitos y las rutas de consumo. Verificar los ejemplos JSONL y confirmar que las variantes de tester, los enlaces y los perfiles se mantienen coherentes.
+- [x] @judge · T09 Revisar coherencia de los contratos: cotejar alcance, gramática y resultados contra los requisitos y las rutas de consumo. Verificar los ejemplos JSONL y confirmar que las variantes de tester, los enlaces y los perfiles se mantienen coherentes.
+  - Evidence: El juez dio PASS en el segundo intento, tras aplicar sus cambios en `4877cd1`. JSONL y regex reparseados, y checks de distribución OK. Ver [verification.md](verification.md#resolución-tras-la-revisión-t09).
 
 ## Alcance de validación
 

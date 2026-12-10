@@ -49,7 +49,7 @@ Classify every target named `plan.md` by its frontmatter:
 **Select the working copy** (shared by Step 1m and Step 1p). Enumerate `git worktree list --porcelain` and resolve the declared branch (`branch` in v1, `Feature Branch:` otherwise); a copy read with `git show` is for consultation only. Three cases:
 
 - **(a) A worktree has the declared branch checked out** → edit the plan there.
-- **(b) The declared branch does not exist yet** (a freshly generated plan; it is created at implementation) → the working copy is the current checkout; announce its path.
+- **(b) The declared branch does not exist yet** (a freshly generated plan; it is created at implementation) → the working copy is the current checkout; announce its path. If another worktree listed by `git worktree list --porcelain` also contains `specs/{folder}/plan.md`, warn and ask which copy to edit before writing.
 - **(c) The branch exists but has no worktree** → do not write into another tree's copy. Ask the person to check it out or create a worktree, or to explicitly confirm editing the current checkout; without either, stop without writing.
 
 Locate the matching `requirements.md` in the same copy. Announce the effective path before reading for edit. If the folder, the requirements and Git leave several plausible branches, ask which one is correct before writing.

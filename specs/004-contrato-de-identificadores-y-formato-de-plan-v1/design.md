@@ -63,7 +63,7 @@ El diseño y la evidencia ampliada pueden mantenerse junto al plan.
 
 ## Dudas
 
-- [ ] Revisar el texto del ejemplo de documentación.
+- [ ] Doubt: Revisar el texto del ejemplo de documentación.
 ```
 
 La última casilla es una nota y queda fuera del progreso. El lector normaliza `[X]` como completada, pero una salida nueva usa `[x]`. Los lotes se numeran desde 1. Los `Txx` son únicos en el plan y el orden del archivo marca el recorrido. Al editar, cada alta toma el mayor ID más uno. Al alcanzar `T99`, el trabajo adicional se tramita en otro plan. Una tarea incluye como máximo una sublínea contigua por etiqueta. `[x]` requiere `Evidence`, mientras `[blocked]` o `[-]` requieren `Reason`. `[ ]` admite `Check`.
@@ -81,11 +81,11 @@ Solo se proyectan planes v1 válidos; los v0 y las versiones posteriores a 1 no.
 
 ## Migración autorizada de un plan pendiente
 
-1. Identificar la copia de trabajo de la rama activa, su ruta y el `requirements.md` que le corresponde. Mostrar esa ruta y qué se va a convertir. La consulta habitual de v0 es de solo lectura y de mejor esfuerzo. Una versión posterior a v1 se omite con aviso.
+1. Identificar la copia de trabajo seleccionada según los tres casos de edición de `aisy-clarify`, su ruta y el `requirements.md` que le corresponde. Mostrar esa ruta y qué se va a convertir. La consulta habitual de v0 es de solo lectura y de mejor esfuerzo. Una versión posterior a v1 se omite con aviso.
 2. Obtener autorización explícita de la persona responsable antes de modificar el archivo. Usar la fecha de creación constatada en los requisitos para proponer el ID; si no se puede constatar la fecha, la rama o la identidad, aclararlas antes de convertir. Mantener el nombre de la rama y la ruta numerada cuando se migra una feature existente.
 3. Reservar los `Txx` que ya identifiquen tareas en el borrador, conservar su correspondencia con los hilos de tsk y asignar a las tareas antiguas sin ID el primer identificador libre desde `T01` en orden de lectura. Preservar el orden, agente, descripción, estado y evidencia. Si no está claro si una casilla es una tarea o una duda, pedir confirmación antes de incorporarla al progreso. Si un texto conservado supera los límites de v1, el original completo pasa a `design.md` bajo un encabezado por tarea y la línea queda resumida con un enlace. Esa reescritura se muestra en la propuesta que se autoriza.
 4. Recuperar la evidencia comprobable de las tareas completadas y el motivo de los estados que lo exigen. La evidencia puede enlazar a una entrada verificable de `verification.md` o a los resultados registrados. Si falta evidencia, pedirla sin rebajar el estado ni dar la migración por terminada.
-5. Validar la propuesta completa con las mismas reglas de v1, comprobar que la copia de trabajo de origen sigue siendo la seleccionada y aplicar la conversión solo en esa rama. Hasta entonces se conserva el v0. Si falta autorización, hay cambios concurrentes o subsisten ambigüedades, detener la conversión y conservar la copia inicial.
+5. Validar la propuesta completa con las mismas reglas de v1, comprobar que la copia de trabajo de origen sigue siendo la seleccionada y aplicar la conversión solo en esa copia. Hasta entonces se conserva el v0. Si falta autorización, hay cambios concurrentes o subsisten ambigüedades, detener la conversión y conservar la copia inicial.
 
 ## Fronteras de integración
 

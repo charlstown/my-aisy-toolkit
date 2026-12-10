@@ -37,8 +37,8 @@ Then derive the plan metadata from it (the requirements prevail over any earlier
 - `issue`: the number taken from the URL in `Source Issue:`, or `null` if the field is missing. Numbers cited in prose are context, not identity.
 - `roadmap`: the literal ID in `Roadmap Item:` (`^[FP]\d+\.\d+$`), or `null`.
 - `branch`: the value of `Feature Branch:`.
-- `id`: an existing v1 plan keeps its `id`. Otherwise, if the `specs/{id}/` folder name is a valid v1 ID, use it. If it is not (for example an older numbered folder such as `005-estado-fiable-...`), propose `YYYYMMDD-slug` with the date from `Created:` in the requirements and the slug derived with the collision and length rules of `aisy-specify-feature` (at most 40 characters), keeping the historical folder path and branch.
-- `title`: the text of the `# ` heading of `requirements.md`.
+- `id`: an existing v1 plan keeps its `id`. Otherwise, if the `specs/{folder}/` name is a valid v1 ID, use it. If it is not (for example an older numbered folder such as `005-estado-fiable-...`), propose `YYYYMMDD-slug` with the date from `Created:` in the requirements and the slug rules of Steps 2–3 of `aisy-specify-feature` (transliteration, collisions, at most 40 characters), keeping the historical folder path and branch. If `Created:` is missing, ask the person for the creation date before proposing the ID.
+- `title`: the text of the `# ` heading of `requirements.md`, quoted in the YAML frontmatter if it contains `: ` or starts with a YAML special character.
 - `depends_on`: a list of plan IDs, each verified by ID against existing plans before being recorded; `[]` if none.
 
 Check whether `specs/{folder}/plan.md` already exists:

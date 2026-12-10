@@ -106,3 +106,14 @@ Comandos, desde el worktree. Resultado: PASS.
 - D2: el paso 3 de `specify-feature` translitera las letras no ASCII a su base ASCII antes de normalizar el slug (`ó` → `o`, `ñ` → `n`).
 - D3: el paso 5a de `plan-feature` y la gramática del README fijan que el preámbulo va del frontmatter al primer lote y que cualquier otro encabezado `## ` cierra el lote en curso. Coincide con lo que asumió el oráculo.
 - Estas correcciones son de texto y no se volvieron a ejecutar con el oráculo.
+
+### Resolución tras la revisión T09
+
+- La primera revisión del juez pidió cambios bloqueantes, aplicados en `4877cd1`:
+  - El paso 0 de `clarify` distingue tres casos de copia de trabajo: worktree de la rama, rama aún inexistente y rama sin worktree. La afirmación anterior de que `clarify` exige siempre el worktree de la rama ya no aplica.
+  - `plan-feature` propone un ID v1 válido para carpetas numeradas y valida la forma de `id`, `issue`, `roadmap` y `depends_on`.
+  - Excepción de 1m en las restricciones de `clarify`.
+  - Tres formas de evidencia de FR-006.
+  - Semántica de los campos JSONL.
+- La segunda revisión dio PASS. Reparseó los JSONL y las regex y ejecutó los dos checks de distribución. Las notas no bloqueantes posteriores se aplicaron como ajustes de redacción y no se volvieron a revisar.
+- Los números de línea citados en las secciones anteriores se refieren a la revisión de T08 y pueden haberse desplazado.
