@@ -44,7 +44,8 @@ Al finalizar los cambios, ejecutar una vez `powershell -NoProfile -ExecutionPoli
 
 ## Lote 2 · Integración y finalización
 
-- [ ] T03 · @code-developer · Resolver la rama de integración en las tres skills: aplicar la rama declarada por el repositorio, después la rama por defecto verificable del remoto y finalmente una pregunta. Llevar el resultado a bases de PR, plantillas y enlaces aplicables de `implement-feature`, `new-issue` y `clean-feature`. En el toolkit, la limpieza hacia `main` se propone mediante PR `chore:`.
+- [x] T03 · @code-developer · Resolver la rama de integración en las tres skills: aplicar la rama declarada por el repositorio, después la rama por defecto verificable del remoto y finalmente una pregunta. Llevar el resultado a bases de PR, plantillas y enlaces aplicables de `implement-feature`, `new-issue` y `clean-feature`. En el toolkit, la limpieza hacia `main` se propone mediante PR `chore:`.
+  - Evidence: Búsqueda de dev como rama en ai-toolkit/skills sin coincidencias; verify-aisy-prefix.ps1 exit 0 y git diff --check limpio. Recorridos pendientes de T06.
 - [ ] T04 · @code-developer · Corregir atribución y limpieza de procesos: quitar la coautoría fija de `clean-feature` y emitirla solo si la sesión aporta evidencia permitida por el repositorio. Quitar el cierre por puerto de `implement-feature` y conservar sus demás pasos de finalización.
 - [ ] T05 · @code-developer · Alinear los README bilingües: calcular el total sobre rutas únicas declaradas en el catálogo integrado, aplicar el mismo valor en badge y texto y completar la secuencia de la tabla de `constitution` en ambos idiomas.
 

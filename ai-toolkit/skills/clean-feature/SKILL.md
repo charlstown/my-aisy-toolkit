@@ -1,6 +1,6 @@
 ---
 name: aisy-clean-feature
-description: Cleans up feature/fix folders whose plan.md is complete. For each folder, it audits and aligns the root specs (product-spec, tech-spec, css-spec, ui-spec, infra-spec, security-spec) with the changes introduced, updates the ones that are out of date, closes the associated GitHub issue (with a comment and a link to the branch), marks the linked roadmap row as Done and deletes the folder. It finishes with a chore commit and a push to dev. Trigger when the user says "clean-feature", "cleanup", "limpia las carpetas", "limpia los specs", "alinea los specs", "clean up the folders", "clean up the specs", "align the specs" or invokes /aisy-clean-feature.
+description: Cleans up feature/fix folders whose plan.md is complete. For each folder, it audits and aligns the root specs (product-spec, tech-spec, css-spec, ui-spec, infra-spec, security-spec) with the changes introduced, updates the ones that are out of date, closes the associated GitHub issue (with a comment and a link to the integration branch), marks the linked roadmap row as Done and deletes the folder. It finishes with a cleanup commit published to the repository's integration branch following its policy (pull request or direct push). Trigger when the user says "clean-feature", "cleanup", "limpia las carpetas", "limpia los specs", "alinea los specs", "clean up the folders", "clean up the specs", "align the specs" or invokes /aisy-clean-feature.
 ---
 
 ## Codex question fallback
@@ -20,6 +20,16 @@ Detect the language of the user's initial (or most recent) message and conduct t
 ## Instructions
 
 Follow these steps in order.
+
+---
+
+### Integration branch
+
+Resolve `{integration branch}`, the branch deliveries are merged into, the first time a step needs it, and reuse it for the whole run. Use the first source that applies:
+
+1. **Repository policy**: the branch declared by the repository's instructions (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` or equivalent).
+2. **Remote default branch**, only if the policy declares none, verified against the remote of the integration repository with `git ls-remote --symref {remote} HEAD` or `gh repo view {owner}/{repo} --json defaultBranchRef --jq ".defaultBranchRef.name"`. A cached `origin/HEAD` alone does not verify it.
+3. **Ask the user** if neither gives a single answer. Do not act on any branch until they reply, and never assume a name.
 
 ---
 
@@ -238,6 +248,11 @@ Only `approved` folders continue to Steps 5-7. Keep every other folder and do no
 
 ### Step 5 — Confirm before deleting
 
+If any folder is eligible, first resolve the **Integration branch** and the publication route that Step 7 will follow, from the repository's instructions:
+
+- **Pull request**: the policy requires pull requests or forbids direct pushes to `{integration branch}`, or the branch is protected.
+- **Direct push**: otherwise. A repository with no remote only gets a local commit.
+
 Before deleting the folders, show the user the summary of what was done:
 
 ```
@@ -255,6 +270,9 @@ Before deleting the folders, show the user the summary of what was done:
 ### Folders eligible for cleanup
 - specs/{folder-A}/  ({N tasks completed)
 - specs/{folder-B}/  ({N tasks completed})
+
+### Publication
+{pull request into {integration branch} titled "{title}" | direct push to {integration branch} | local commit on {integration branch}}
 ```
 
 List under "Folders eligible for cleanup" only folders whose audit is `approved`. If there is none, show the summary and stop without asking.
@@ -262,11 +280,11 @@ List under "Folders eligible for cleanup" only folders whose audit is `approved`
 Use `AskUserQuestion` to ask for confirmation:
 
 ```
-Shall I record the deliveries, close the associated issues where applicable, remove the eligible folders and make the commit?
+Shall I record the deliveries, close the associated issues where applicable, remove the eligible folders, make the commit and publish it as shown above?
 ```
 
 Options:
-- **Yes, proceed** — Close the applicable issues and record the deliveries before deleting the folders and committing
+- **Yes, proceed** — Close the applicable issues and record the deliveries before deleting the folders, committing and publishing
 - **Don't delete yet** — Close without deleting (the specs are already updated)
 
 If the user chooses not to delete, report that the specs are updated and stop.
@@ -299,15 +317,7 @@ If the gate above passed for this folder, continue:
    ```
    If it returns `CLOSED`, set `already_closed` and skip steps 2 and 3. This avoids repeating a link or close comment during a retry. If the command fails, set `not_closed`, report the error and skip it.
 
-2. If it is open, verify whether the development branch is linked to the issue. Check whether there is any PR that references it:
-   ```bash
-   gh pr list --search "#{issue_num}" --json number,title,headRefName,state
-   ```
-   If there is no closed or merged PR referencing it, add the link manually with:
-   ```bash
-   gh issue develop {issue_url} --branch "dev" --repo {owner}/{repo}
-   ```
-   (This links the `dev` branch to the issue on GitHub. If the command fails because the `gh` version does not support it, skip it and note it in the final summary.)
+2. If it is open, build the link to the integration branch on the integration repository: `{repo_url}/tree/{integration branch}`, taking `{repo_url}` from `gh repo view {owner}/{repo} --json url --jq ".url"`. If it cannot be obtained, name the branch without a link.
 
 3. Close the issue with a comment that includes the summary of what was implemented:
    ```bash
@@ -317,6 +327,7 @@ If the gate above passed for this folder, continue:
    {context_{folder} — the 3-5 bullets of the summary of changes}
 
    Specs reviewed: `specs/{folder}/`
+   Integration branch: [{integration branch}]({repo_url}/tree/{integration branch})
    Delivery:
    {delivery_ref_{folder}}
    EOF
@@ -336,7 +347,7 @@ Run this after Step 6.5, only for folders with an `update_required` roadmap outc
 
 - `closed_now`: yes.
 - `not_closed`: defer the roadmap update and folder removal. Leave the row untouched.
-- `already_closed` or `none`: verify that the delivery is in the integration branch (the `{integration branch}` of Step 2, the one deliveries are merged into). First resolve a verified `{integration_tip}`:
+- `already_closed` or `none`: verify that the delivery is in `{integration branch}` (see **Integration branch**). First resolve a verified `{integration_tip}`:
   - For a remote integration branch, use the remote named by repository policy, the branch's verified upstream, or the sole configured remote if it is the integration repository. Fetch the exact branch with `git fetch {remote} refs/heads/{integration branch}` and resolve `git rev-parse --verify "FETCH_HEAD^{commit}"` immediately. A failed fetch or an unresolved remote leaves integration unverified. Do not substitute a local branch or a stale remote-tracking ref.
   - If the repo has no remotes and local integration is supported, or repository policy explicitly identifies a local integration branch, resolve its exact local ref with `git rev-parse --verify "refs/heads/{integration branch}^{commit}"`. Use that commit only if the ref exists and the repository's rules permit local integration.
 
@@ -381,9 +392,14 @@ If the user chooses to close it, run {invoke aisy-roadmap} in update mode with t
 
 ---
 
-### Step 7 — Commit and push to dev
+### Step 7 — Commit and publish
 
-Build the commit message listing the deleted folders and the modified specs (including `specs/roadmap.md` if Step 6.7 edited it, even if a subsequent removal failed). If there are no cleanup changes, skip the commit and push.
+Build the commit message listing the deleted folders and the modified specs (including `specs/roadmap.md` if Step 6.7 edited it, even if a subsequent removal failed). If there are no cleanup changes, skip the commit and publication.
+
+Before committing, make sure that only the cleanup will be published. With a remote, run `git fetch {remote} refs/heads/{integration branch}` and require `git rev-list FETCH_HEAD..HEAD` to print nothing. If the fetch fails or there are other commits, leave the changes uncommitted, report it and stop. Then, according to the route confirmed in Step 5:
+
+- **Pull request**: create a working branch before committing, named as the repository's rules require (for example `chore/clean-specs-{YYYYMMDD}`): `git switch -c {cleanup_branch}`.
+- **Direct push** or **local commit**: the current branch must be `{integration branch}`. If it is not, ask the user how to proceed before committing.
 
 ```powershell
 git add -A
@@ -419,13 +435,24 @@ Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>
 '@
 ```
 
-Then:
+Then publish. A local commit needs nothing else.
+
+**Direct push:**
 
 ```powershell
-git push origin dev
+git push {remote} "HEAD:refs/heads/{integration branch}"
 ```
 
-If the push fails due to divergence, inform the user with the exact error and stop — do not do `--force`.
+**Pull request:** push the working branch and open the PR against the integration branch:
+
+```powershell
+git push --set-upstream {remote} {cleanup_branch}
+gh pr create --repo {owner}/{repo} --base "{integration branch}" --head {cleanup_branch} --title "{title}" --body-file {pr_body_file}
+```
+
+Take the title format from the repository's policy, using the prefix it assigns to maintenance changes (for example `chore: clean up completed folders and update specs` where `chore:` is defined, as in My AIsy Toolkit). The body lists the deleted folders and updated specs and cites each associated issue as `Refs #N` (full URL if it belongs to another repository), without closing keywords. Do not merge the PR. If it cannot be created, report the error with the pushed branch, base, title and body so the user can open it.
+
+If a push fails (for example, due to divergence or branch protection), inform the user with the exact error and stop — do not do `--force`.
 
 ---
 
@@ -447,7 +474,7 @@ Specs updated: {N} / {total audited}
 {list with number of changes per spec}
 
 Issues closed: {N}
-{list: "#NNN — title — linked to branch: Yes/No"}
+{list: "#NNN — title"}
 
 Specs pending alignment: {N}
 {one line per entry: "specs/{folder}/ — issue #{issue_num} kept open — pending: {comma-separated failed spec names}"}
@@ -457,7 +484,7 @@ Roadmap:
 Phase: {closed: name | kept open by choice | no closing question}
 
 Commit: {short hash} — {message}
-Push: ✅ dev updated
+Publication: {✅ {integration branch} updated | PR {url} into {integration branch}, awaiting merge | local commit only | pending — reason}
 ```
 
 The "Specs pending alignment" section is populated from the `pending_alignment_folders` list built in Step 6.5; omit the section entirely when that list is empty. The "Issues closed" count must exclude any folder listed in "Specs pending alignment".
@@ -490,5 +517,4 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 - **One subagent per spec**: do not try to audit multiple specs in the same subagent.
 - **Issue not found**: if there is no `issue_url` for a folder, silently skip the closing step for that folder. Its roadmap row can still be marked through the integration check of Step 6.7.
 - **Roadmap edits**: this skill only changes the `Status` cell of the linked row (Step 6.7). Closing a phase belongs to the `roadmap` skill.
-- **`gh issue develop` optional**: if the `gh` version does not support the `develop` subcommand, skip it and note it in the final summary as "linked to branch: No (command not available)".
 - **Alignment gate scope**: the Step 6.5 gate only blocks issue closing on an explicit `failed` status for `product-spec.md`/`tech-spec.md`. When issue closure is needed to record a linked row as delivered, this also defers that folder's deletion in Step 6.8.
