@@ -1,6 +1,6 @@
 ---
 name: aisy-specify-feature
-description: Detects features from a file, a URL, a repo's roadmap.md, GitHub issues, or a vague prompt, lets the user pick which ones to develop, and scaffolds a dated specs/ folder with a stable ID and a requirements.md per feature. It records unresolved gaps. Trigger when the user says "specify-feature", "especifica", "define los requirements", or invokes /aisy-specify-feature.
+description: Detects features from a file, a URL, a repo's roadmap.md together with its open GitHub issues, or a vague prompt, lets the user pick which ones to develop, and scaffolds a dated specs/ folder with a stable ID and a requirements.md per feature. It records unresolved gaps. Trigger when the user says "specify-feature", "especifica", "define los requirements", or invokes /aisy-specify-feature.
 ---
 
 ## Codex question fallback
@@ -41,11 +41,21 @@ Classify it:
 | Any other URL | Fetch with `WebFetch`. Apply the same single-vs-multi-feature detection as for files. |
 | Free text, not a path or URL | **Vague prompt.** One feature = the whole text, unless it plainly enumerates several distinct items (bullets, numbered list, clearly separate feature names) → treat each as its own candidate. |
 
-**1b. No explicit input — look for `specs/roadmap.md`** (`Glob`). If it exists, read it and extract every feature listed under its `## 🚀 Phase N` tables. Read the item ID from the `#` column in the RMAP template or the `ID` column if the roadmap uses that heading. Read optional columns such as `Status` by heading so that adding one does not change the identity of a row.
+**1b. No explicit input — gather roadmap rows.** Look for `specs/roadmap.md` (`Glob`). If it exists, read it and extract every feature listed in its phase item tables (`## 🟢 Phase N`, `## ⏳ Phase N`, or the older `## 🚀 Phase N`). Ignore `🗄️ Closed phases`. Read each column by its heading, so that adding or reordering a column does not change the identity of a row:
 
-Exclude features that are already marked as done: a checked box (`[x]`), a `✅`/`Done`/`Completed` marker, strikethrough, or a linked tracking issue that is closed. If completion status is ambiguous for a row, include it and note the ambiguity in its future `DEFINITION GAP`.
+- **Current model** (`ID | Feature | Depends on | Status | Issue`; see `## Roadmap model` in the `roadmap` skill): the item ID is the `ID` cell and the title is `Feature`. Read `Status` by its word, regardless of the emoji: `Planned`, `Specified`, `Done` (with date) or `Dropped`. The `Issue` cell is `[#N](url)` or `—`.
+- **Older model** (`# | Feature | Depends on | Status | Notes`, possibly without `Status`): the item ID is the `#` cell. Look for a GitHub issue link `https://github.com/{owner}/{repo}/issues/{n}` in any cell of the row (usually `Notes`). If a `Status` cell exists, read it by its word as above. If there is none, treat the row as `Planned` unless it carries a done marker (see below). Never fail because a column is missing: use what the row has and leave the rest `null`.
 
-**1c. No explicit input and no `specs/roadmap.md` — check for GitHub issues.** If the repo has a GitHub remote and `gh` is available (`gh repo view` succeeds), fetch open issues:
+Keep a row as a candidate when its ID matches `^[FP]\d+\.\d+$` and its state is one of:
+
+- `Planned`.
+- `Specified` **without a folder**: the row says a spec exists, but no `specs/*/requirements.md` in the current checkout or available Git worktrees carries that row's ID in `Roadmap Item:` or its canonical issue URL in `Source Issue:`. A `Specified` row that does have such a folder is already specified: skip it and list it in the Step 5 summary.
+
+Exclude `Done` and `Dropped` rows. For an older row with no `Status`, also exclude a checked box (`[x]`), a `✅`/`Done`/`Completed` marker, strikethrough, or a linked tracking issue that is closed. If completion status is ambiguous for a row, include it and note the ambiguity in its future `DEFINITION GAP`.
+
+For a row whose issue cell or link holds a GitHub issue URL, normalize it to the canonical form `https://github.com/{owner}/{repo}/issues/{n}` (drop any query string, fragment, trailing slash or extra path segment). A `—` or an empty cell means the row has no issue. Do not look an issue up by title similarity. Rows are matched to issues and to folders only by ID or by canonical URL.
+
+**1c. No explicit input — add open GitHub issues.** If the repo has a GitHub remote and `gh` is available (`gh repo view` succeeds), fetch open issues. Do this **in addition to** 1b, not only when the roadmap is missing:
 
 ```
 gh issue list --state open --json number,title,body,labels --limit 50
@@ -57,9 +67,18 @@ Then resolve the repo slug, so every candidate taken from this list can carry it
 gh repo view --json nameWithOwner
 ```
 
-Combine the returned `{owner}/{repo}` with each issue's `number` and record `source_issue_url = https://github.com/{owner}/{repo}/issues/{number}` on that candidate, in the same canonical form as 1a (no query string, no fragment, no trailing slash). If you reached 1c from the repo-URL row of 1a, take `{owner}/{repo}` straight from that URL and skip this command. If the command fails or returns no `nameWithOwner`, leave `source_issue_url = null` for these candidates and carry on — do not rebuild the URL from the git remote, the folder name, or the issue title.
+Combine the returned `{owner}/{repo}` with each issue's `number` and record `source_issue_url = https://github.com/{owner}/{repo}/issues/{number}` on that candidate, in the same canonical form as 1a (no query string, no fragment, no trailing slash). If you reached 1c from the repo-URL row of 1a, take `{owner}/{repo}` straight from that URL and skip this command (and skip 1b: the URL scopes the source to that repo's issues). If the command fails or returns no `nameWithOwner`, leave `source_issue_url = null` for these candidates and carry on — do not rebuild the URL from the git remote, the folder name, or the issue title. Without a resolved slug an issue cannot be matched to a row, so it stays a separate candidate.
 
-**1d. Nothing above resolved it** — ask the user with `AskUserQuestion`:
+If GitHub is not available (no remote, `gh` missing or unauthenticated, or the command fails), say so briefly and continue with the roadmap rows from 1b alone. Those rows stay valid candidates: a row's own canonical issue URL, if it has one, is still its `source_issue_url`, and a row without an issue keeps `—`.
+
+**1c-bis. Merge and deduplicate.** Combine the rows from 1b and the issues from 1c into one list, so that each real feature appears once:
+
+1. Match an issue to a row by canonical issue URL only. When they match, produce **one** candidate: take the row's `roadmap_item` and title, use the issue's title and body as `raw_description` together with the row and its phase context, and set `source_issue_url` to the canonical URL.
+2. If two or more rows carry the same canonical URL, do not guess which one is the item. Keep the issue as a single candidate with `roadmap_item = null`, and report the ambiguous rows (their IDs) in the summary so the user can resolve them.
+3. An issue with no matching row stays a candidate with `roadmap_item = null` and no roadmap row. A row with no issue stays a candidate with the row's own URL, or `null`.
+4. Drop a candidate whose `Roadmap Item:` or canonical `Source Issue:` already belongs to an existing feature folder, and report it as already specified (see Step 3). A folder written before the `Roadmap Item:` header existed may only have `Source Issue:`: find its row by that canonical URL. If the URL matches exactly one row, treat the row as already specified. If it matches several, report the ambiguity and leave the row alone. Never match a legacy folder to a row by title or slug approximation.
+
+**1d. Nothing above resolved it** — if 1b and 1c together produced no candidate, ask the user with `AskUserQuestion`:
 
 - Question: "Where are the features you want to specify?"
 - Options: `A file in the repo` (ask the path as follow-up via "Other" if needed), `GitHub issues`, `I'll paste the description/URL now`
@@ -68,15 +87,17 @@ If the user still gives nothing usable, inform them and stop.
 
 ### Step 2 — Build the candidate list and confirm the selection
 
-Normalize every detected feature into `{ title, raw_description, source, source_issue_url, roadmap_item }`.
+Normalize every detected feature into `{ title, raw_description, source, source_issue_url, roadmap_item, roadmap_row }`.
 
-`source_issue_url` is set **only** when the feature comes from a real GitHub issue this run actually resolved: a single-issue URL in 1a, or an issue picked from the 1c list. It is `null` for every other source — files, `specs/roadmap.md` rows (even if a row mentions or links an issue), generic URLs, and free-text prompts — and it stays `null` when 1c could not resolve `{owner}/{repo}`. Never infer or reconstruct it from anything else.
+`source_issue_url` is set **only** when the feature carries a real, canonical GitHub issue URL this run actually obtained: a single-issue URL in 1a, an issue from the 1c list, or the canonical issue URL in the `Issue` cell (or link) of a `specs/roadmap.md` row picked in 1b. It is `null` for every other source — files, roadmap rows whose issue cell is `—` or has no issue link, generic URLs, and free-text prompts — and it stays `null` for an issue when 1c could not resolve `{owner}/{repo}`. Never infer or reconstruct it from anything else. When a row and an issue are the same item (1c-bis), the canonical URL is the same value from both.
 
-`roadmap_item` is the exact ID of a uniquely associated row or PoC in `specs/roadmap.md`, matching `^[FP]\d+\.\d+$`, such as `F2.3` or `P0.1`. Copy the existing ID as written for a selected roadmap item, including when that roadmap was supplied as the explicit input file. For other sources, associate an existing item only if an explicit item ID or the exact canonical issue URL already resolved in 1a or 1c identifies that item unambiguously. Keep it `null` if there is no verified association. Record an unresolved association as a definition gap when one was expected. A roadmap association leaves the source issue URL unchanged.
+`roadmap_row` tells the later roadmap update how this candidate relates to the roadmap. It is `planned` (a row in `Planned` state), `specified` (a `Specified` row without a folder), or `none` (no row: an issue not in the roadmap, or a source other than the roadmap). This step only records it. Do not edit `specs/roadmap.md` here.
+
+`roadmap_item` is the exact ID of a uniquely associated row or PoC in `specs/roadmap.md`, matching `^[FP]\d+\.\d+$`, such as `F2.3` or `P0.1`. Copy the existing ID as written for a selected roadmap item, including when that roadmap was supplied as the explicit input file. For other sources, associate an existing item only if an explicit item ID or the exact canonical issue URL already resolved in 1a or 1c identifies that item unambiguously. Keep it `null` if there is no verified association (for example, an issue whose URL appears on several rows). Record an unresolved association as a definition gap when one was expected. A roadmap association leaves the source issue URL unchanged. Rows and issues are matched only by ID or exact canonical URL, never by title.
 
 - **If Step 1 already resolved to exactly one unambiguous feature** (a single file, a single issue URL, a single-feature prompt) — treat it as selected automatically, no question needed. Tell the user which feature was detected and that you're proceeding with it.
 - **Otherwise** (roadmap with several pending features, open issues list, a multi-feature file/URL, or a prompt enumerating several items):
-  1. Print the full candidate list as plain text (title + short source tag, e.g. `roadmap · F1.2`, `#132`, `file`).
+  1. Print the full candidate list as plain text (title + short source tag, e.g. `roadmap · F1.2`, `roadmap · F1.2 · #132` for a row and issue merged into one candidate, `#132`, `file`).
   2. In Claude Code, use `AskUserQuestion` with `multiSelect: true`. Include the first 4 candidates as options plus an `All` option (`description`: "Develop all detected features"). The rest are reachable via the automatic "Other" option by number/name. In Codex, follow the question fallback above. Use one selection question with indexed alternatives and explicitly accept a list of indexes or a free-text answer.
   3. If the user's original message already expressed a preference (e.g., named a subset), pre-filter the options to that subset before asking, but still confirm.
   4. If the user selects nothing meaningful, default to **All**.
@@ -85,7 +106,7 @@ Normalize every detected feature into `{ title, raw_description, source, source_
 
 For the selected features, the orchestrator resolves duplicates and reserves IDs **before** dispatching writers:
 
-1. Inspect existing feature folders under `specs/` in the current checkout and available Git worktrees. Read the feature's requirement headers and plan ID if present. Within the selected batch and against existing specs, match by exact `Roadmap Item:` or canonical `Source Issue:` when present. Also retain the existing check for a known matching feature, such as a repeated specification of the same roadmap item from before these headers were added. If there is a match, report and reuse its existing location and identity by leaving it untouched. Distinct features with the same slug get separate IDs. If the references point to different existing features, report the ambiguity and leave those specs untouched.
+1. Inspect existing feature folders under `specs/` in the current checkout and available Git worktrees. Read the feature's requirement headers and plan ID if present. Within the selected batch and against existing specs, match by exact `Roadmap Item:` or canonical `Source Issue:` when present. Also retain the existing check for a known matching feature, such as a repeated specification of the same roadmap item from before these headers were added. Do this even for a `Specified` row that came back as a candidate, so no second `requirements.md` is generated for it. A folder without `Roadmap Item:` is matched to a row through its canonical `Source Issue:` only. If that URL matches more than one row, report the ambiguity and do not pick a row by approximation. If there is a match, report and reuse its existing location and identity by leaving it untouched. Distinct features with the same slug get separate IDs. If the references point to different existing features, report the ambiguity and leave those specs untouched.
 2. Use the same creation date for `Created` (`YYYY-MM-DD`) and for the date component of the ID (`YYYYMMDD`). Build a slug from the title with lowercase ASCII letters, digits and single hyphens between segments. Transliterate accented and other non-ASCII letters to their ASCII base first (for example `ó` → `o`, `ñ` → `n`). Normalize spaces and punctuation to hyphens, collapse adjacent hyphens, and trim end hyphens. Use `feature` if the slug would be empty.
 3. Form `{id} = {YYYYMMDD}-{slug}`. An ID must match `^\d{8}-[a-z0-9]+(-[a-z0-9]+)*$` and contain at most 40 characters. Shorten only the slug and trim its end hyphen to fit. If a distinct feature owns the base ID, use the first free suffix starting at `-2` and shorten the slug again when needed to fit the suffix within 40 characters. Check occupied folder names, recorded plan IDs, existing branch names that would conflict, and IDs already reserved for this invocation before selecting each ID.
 4. The folder for a new feature is `specs/{id}/`, using the same immutable ID that will appear in the plan. Use `{id}` as the branch name in the template. Preserve existing feature IDs, folder paths, and declared branches on later runs, even if a title or a roadmap phase has changed. Check that each new destination is still free before handing it to a writer. If a distinct feature took it, allocate the next free suffix. Treat a matching feature as already specified. Never replace an existing `requirements.md`.
@@ -218,7 +239,9 @@ Rules for filling it:
 After all subagents finish, show the user:
 
 - The folders created (`specs/{id}/requirements.md`), one per feature.
-- Any candidates skipped because they already had a folder.
+- Any candidates skipped because they already had a folder, including `Specified` rows already backed by a folder.
+- Any roadmap rows left untouched because several rows share the same issue URL or a legacy folder could not be matched unambiguously.
+- Whether GitHub was unavailable and only roadmap rows were used.
 - For each generated `requirements.md`: the number of `DEFINITION GAP` bullets (or "no gaps detected").
 
 Show this block only when the run finished successfully, meaning at least one `requirements.md` was generated. If the run ended any other way (every candidate was skipped, or the user aborted the Step 2 confirmation), show nothing: no block, no next step line.
