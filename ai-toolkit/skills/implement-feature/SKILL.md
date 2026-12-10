@@ -209,7 +209,7 @@ Write nothing. Show the difference or identify the missing or invalid file. Pres
 
 ### Step 3 — Execution mode
 
-Each plan has one writer. That writer imports its folder, updates its `plan.md` and records those updates in Git. Task agents edit the files assigned to their task and return a report to the writer. They have no authority over the plan's state or Git history.
+Each plan has one writer. That writer imports its folder, updates `plan.md` and `progress.md`, and records those updates in Git. Task agents edit the files assigned to their task and return a report to the writer. The plan and its progress record are read-only for task agents.
 
 #### SEQUENTIAL mode (one plan at a time)
 
@@ -223,13 +223,13 @@ For up to two eligible plans at a time:
 
 1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Choose an available worker capable of dispatching task agents. Use `implementation-agent` if that profile is available, otherwise the available general-purpose worker.
 2. The worker is the sole writer for its plan. Pass the explicit mode and recorded completed commit when applicable. It applies Steps 2b, 4 and 5 for execution, or verifies Step 2a and goes directly to Step 5 for finalization only. Each execution-mode worker dispatches one task agent at a time.
-3. Wait for the workers to finish. The coordinator reads the reports and, when needed, the plan's persisted state. It never uses the reports to rewrite `plan.md`, stage or commit a worker's changes, or publish a worker's branch.
+3. Wait for the workers to finish. The coordinator reads the reports and, when needed, the plan's persisted state. It never uses the reports to rewrite `plan.md` or `progress.md`, stage or commit a worker's changes, or publish a worker's branch.
 4. Re-evaluate dependencies before launching another worker. If a worker reports that task-agent dispatch is unavailable, wait until the worker has ended before transferring ownership. Finish waiting for other active workers, explain the fallback and use sequential mode. Read the persisted plan in the existing worktree before resuming.
 
 **Worker prompt** (one per plan in parallel mode):
 
 ```
-You are the sole writer for one plan. Run its pending tasks in order in the assigned worktree. Only you may update this plan's state and record it in Git. Each task agent edits its assigned files and returns a report.
+You are the sole writer for one plan. Run its pending tasks in order in the assigned worktree. Only you may update its plan and progress files and record them in Git. Each task agent edits its assigned files and returns a report.
 
 Plan path: {worktree_path}/specs/{folder}/plan.md
 Plan ID: {id}
@@ -257,15 +257,17 @@ FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW | PENDING_HUMAN
 
 #### Recover a pending task result before dispatch
 
-After import or reuse in Step 2b, verify that the worktree is still on the selected branch. Read the plan at `HEAD:<P>/plan.md` and the working copy. Inspect `git -C <W> status --porcelain=v1 -z --untracked-files=all`, `git -C <W> diff --unified=0 HEAD -- <P>/plan.md` and the staged changes. Stop for review on a branch mismatch, an unreadable or invalid copy, an unresolved conflict, an in-progress Git operation or a failed inspection.
+After import or reuse in Step 2b, verify that the worktree is still on the selected branch. Read the plan and, if present, its progress record, both at `HEAD` and in the working copy. Inspect `git -C <W> status --porcelain=v1 -z --untracked-files=all`, `git -C <W> diff --unified=0 HEAD -- <P>/plan.md` and the staged changes. Check the literal progress path separately for ignored content or an unexpected file type. Stop for review on either of those findings or on a branch mismatch, an unreadable or invalid copy, an unresolved conflict, an in-progress Git operation or a failed inspection.
 
 | What the writer can verify | Action |
 |---|---|
-| Worktree and index are clean and `HEAD` contains the current plan state | Read the recorded state and continue. If an earlier attempt may already have committed a particular task, its exact result subject in the plan's path history and its recorded block in `HEAD` confirm that result. Do not replay an already committed `[x]`. |
-| The working plan is valid v1, and its only differences from `HEAD` are a result checkbox and sublines in the first pending task's block | Verify the specific result and all remaining changes as described below. If verified, repeat the commit for that result without dispatching the task again. |
+| Worktree and index are clean and `HEAD` contains the current plan state | Read the recorded state and verify its memory as described below. If an earlier attempt may already have committed a particular task, its exact result subject in the plan's path history and its recorded block in `HEAD` confirm that result. A result recorded with memory also requires its matching entry in that commit. Do not replay an already committed `[x]`. |
+| The working plan is valid v1, and its only differences from `HEAD` are a result checkbox and sublines in the first pending task's block | Verify the specific result, its memory entry and all remaining changes as described below. If verified, repeat the commit for that result without dispatching the task again. |
 | The plan is unchanged but the worktree or index is dirty, or anything else is ambiguous | Preserve the worktree and index and stop for review. |
 
-A pending result must be `[x]` with the evidence required in Step 4c or `[blocked]` with a concrete `Reason`. The ID, assignment, title, description and `Check` must match the block at `HEAD`. Inspect the staged and unstaged diffs and untracked paths. All changes must be attributable to that same task and consistent with its evidence or blocker. If a staged version differs from the intended working version of a file, or attribution cannot be established, stop for review. Otherwise reuse **Commit and verify** in Step 4d with the current `HEAD` as the baseline. Do not re-edit the checkbox or dispatch the task to recreate the result. If the commit fails again, preserve the current files and index and stop with Git's output.
+A pending result must be `[x]` with the evidence required in Step 4c or `[blocked]` with a concrete `Reason`. The ID, assignment, title, description and `Check` must match the block at `HEAD`. Inspect the staged and unstaged diffs and untracked paths. All changes must be attributable to that same task and consistent with its evidence or blocker. If a staged version differs from the intended working version of a file, or attribution cannot be established, stop for review. If the progress entry already matches the pending result, keep it and check that all other progress content matches `HEAD`. If the progress file is absent in both copies or is unchanged from `HEAD`, reconstruct only that entry from the verified pending block using Step 4d. Preserve a partial or conflicting edit for review. Reuse **Commit and verify** in Step 4d with the current `HEAD` as the baseline. Do not re-edit the checkbox or dispatch the task to recreate the result. If the commit fails again, preserve the current files and index and stop with Git's output.
+
+When resuming from clean `HEAD`, validate the progress identity and task entry structure using Step 4d. Compare each recorded task entry to the committed plan. The plan is authoritative for state and evidence. A plan with no previous progress record can start recording on its next result. If an existing entry disagrees with a verifiable committed result, repair that entry from the committed block using the format in Step 4d, preserving other entries and the lot section. Record the repair in a `chore: {id} reconcile progress` commit with a validated tree that changes only `<P>/progress.md`, using Step 2b. If a previously committed progress file is missing, identity, history or evidence is ambiguous, or the repair fails, stop for review before dispatch.
 
 When stopping for review, report the worktree path, `git -C <W> status --short` and the plan diff that makes the case ambiguous. Ask the person to reconcile it before resuming in sequential mode. In parallel mode return `FINAL_STATUS: NEEDS_REVIEW` with that information and let the coordinator report it. No writer change, checkout, reset or overwrite is implicit in this handoff.
 
@@ -279,7 +281,7 @@ Repeat the sub-steps for each pending task in order.
 
 Before the first attempt for a task, verify that `git -C <W> symbolic-ref --short HEAD` matches `branch` and `git -C <W> status --porcelain=v1 --untracked-files=all` is empty. If either check fails, stop and report the branch or changes. Record the current `HEAD` as the task baseline. Read the first pending task in file order from the active plan and use its agent tag for routing.
 
-Extract the v1 frontmatter, the preamble between the closing frontmatter delimiter and the first lot, the current lot heading, and the exact task line with its contiguous sublines. Include any existing `Reason` so a retry can address it. Exclude all other lot bodies and task blocks. Resolve the `requirements` field to an absolute path within this worktree.
+Extract the v1 frontmatter, the preamble between the closing frontmatter delimiter and the first lot, the current lot heading, and the exact task line with its contiguous sublines. Include any existing `Reason` so a retry can address it. Exclude all other lot bodies and task blocks. Resolve the `requirements` field to an absolute path within this worktree. Include the current committed contents of `<W>/<P>/progress.md` and its absolute path as read-only context. If there is no record yet, say that there are no recorded task results. Use the same progress snapshot on retry.
 
 ```
 Plan frontmatter:
@@ -296,8 +298,12 @@ Task to perform:
 
 Working directory: {worktree_path}
 Requirements: {absolute_requirements_path}
+Progress file (read-only): {absolute_progress_path}
 
-Implement only this task in the assigned worktree. You may write its files and verification artifacts. Leave the active plan and Git state to the writer. Do not edit the active plan, change branches, stage, commit, push or manage worktrees. If the task requires a disposable test repository, keep test operations isolated from the plan's worktree and other real worktrees.
+Progress context:
+{committed progress.md contents or no recorded task results}
+
+Use the progress record as context for previous results. Implement only this task in the assigned worktree. You may write its files and verification artifacts. Leave the active plan, progress file and Git state to the writer. Do not edit either record, change branches, stage, commit, push or manage worktrees. If the task requires a disposable test repository, keep test operations isolated from the plan's worktree and other real worktrees.
 
 End your final response with exactly one status line and one evidence line:
 STATUS: COMPLETED
@@ -361,7 +367,7 @@ There is a single retry shared by both failure categories. For the retry, keep t
 
 #### 4d. Persist and commit the task result
 
-Only the writer edits `<W>/<P>/plan.md`. Change the checkbox and sublines of this `Txx` block only. Preserve the title, description, any `Check`, the preamble and all other task blocks.
+Only the writer edits `<W>/<P>/plan.md` and `<W>/<P>/progress.md`. Before recording a new result, confirm both files still match the task baseline in the worktree and index, including expected absence of `progress.md`. Check the literal path for unexpected untracked or ignored content. If either record was changed by another process or the agent, preserve the changes and stop for review. In `plan.md` change the checkbox and sublines of this `Txx` block only. Preserve the title, description, any `Check`, the preamble and all other task blocks.
 
 - For `[x]`, write one `  - Evidence: <verified result>` and remove any previous `Reason` in that block.
 - For `[blocked]`, write or replace the single `  - Reason: <specific blocker>`. An old `Evidence` from a different result must not be presented as evidence of completion.
@@ -369,15 +375,29 @@ Only the writer edits `<W>/<P>/plan.md`. Change the checkbox and sublines of thi
 
 Validate the new plan against the v1 rules in Step 5a of `aisy-plan-feature`. Compare it with the baseline using `git -C <W> diff --unified=0 HEAD -- <P>/plan.md`. Only the target block's checkbox and sublines may differ. If either check fails, preserve the worktree and index and stop for review.
 
+**Record task memory**
+
+Create `<W>/<P>/progress.md` on the first recorded result. Use `# Progreso`, `Plan: {id}`, `## Tareas` and `## Lotes` as the file heading, identity and sections. Under `## Tareas`, insert or replace a single `### {Txx}` entry for the recorded task. Continue to identify it by `Txx` when retrying a blocked task, regardless of report wording. Leave other entries and `## Lotes` intact. Use this entry format:
+
+```markdown
+### T01
+
+Estado: x
+Resumen: Se verificó el registro en un repositorio de prueba.
+Evidencia: [verification.md](verification.md)
+```
+
+Use `Estado: x` for a verified completion, with a brief summary of the verified change and an evidence link to its verification artifact or to `plan.md` naming the task ID. Use `Estado: blocked` for a blocked result, with its concrete `Reason` as `Resumen` and a link to the plan block where it is recorded. Keep each field on one line and write it from the verified result. Check that the progress header identifies the plan, task headings are unique, the target entry matches the updated block, and all content outside that entry is unchanged from the baseline. For a new file, verify the expected heading, identity, sections and only the new entry. On inconsistency stop for review and preserve the files and index.
+
 **Commit and verify**
 
-Commit the result and changes from this task together. Confirm the branch and baseline still match. Record the approved snapshot as the exact path set changed by this task relative to the baseline, including the verified plan block and each intended blob, file mode or deletion. Inspect the worktree and index, using NUL-delimited paths and `--no-renames` when listing differences. Stop without staging if attribution is ambiguous, there are conflicts, or the index contains a path or version outside that snapshot. In recovery, accept prior staged entries only when they match the approved snapshot. The clean baseline from Step 4a applies across both attempts.
+Commit the plan block, its progress entry and the task's changes together. Confirm the branch and baseline still match. Record the approved snapshot as the exact path set changed by this task relative to the baseline, including the verified plan block, the verified progress record and each intended blob, file mode or deletion. Inspect the worktree and index, using NUL-delimited paths and `--no-renames` when listing differences. Stop without staging if attribution is ambiguous, there are conflicts, or the index contains a path or version outside that snapshot. In recovery, accept prior staged entries only when they match the approved snapshot. The clean baseline from Step 4a applies across both attempts.
 
-Stage only the approved literal paths, including deletions, with `git --literal-pathspecs -C <W> add -A -- <approved-paths...>`. Run `git -C <W> write-tree` and check its full difference from the baseline. The staged path set, blobs and modes must match the approved snapshot. Check the plan block from the staged tree again. A new staged path, changed content or concurrent change stops the plan before any commit.
+Stage only the approved literal paths, including deletions, with `git --literal-pathspecs -C <W> add -A -- <approved-paths...>`. Run `git -C <W> write-tree` and check its full difference from the baseline. The staged path set, blobs and modes must match the approved snapshot. Check the plan block and its progress entry from the staged tree again. A new staged path, changed content or concurrent change stops the plan before any commit.
 
 Use **Commit a validated tree** in Step 2b with the subject `{type}: {id} {Txx} {title}`. Use the repository's commit type appropriate to the task, or `chore` if it only records progress. Use the task title before `:` and render any `#N` in it as `issue N` to avoid issue-closing syntax. If staging or commit fails, report Git's output, retain the worktree and index as they are, and stop before dispatching or finalizing. Do not retry the task to solve a commit failure.
 
-After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block in `git -C <W> show HEAD:<P>/plan.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding. After a verified `[x]` commit, choose the next pending task from the active copy. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree.
+After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block and matching progress entry with `git -C <W> show HEAD:<P>/plan.md` and `git -C <W> show HEAD:<P>/progress.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding. After a verified `[x]` commit, choose the next pending task from the active copy. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree.
 
 ---
 
