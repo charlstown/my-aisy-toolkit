@@ -15,7 +15,9 @@ function Get-Skills([string] $profile) {
 }
 
 function Get-Utils {
-  return @([regex]::Matches($catalog, '(?m)^    - ai-toolkit/skills/([^/]+)/SKILL\.md$') | ForEach-Object { $_.Groups[1].Value })
+  $utils = @([regex]::Matches($catalog, '(?m)^    - ai-toolkit/skills/([^/]+)/SKILL\.md\r?$') | ForEach-Object { $_.Groups[1].Value })
+  if (-not $utils.Count) { throw 'No utils declared in packs.utils' }
+  return $utils
 }
 
 try {

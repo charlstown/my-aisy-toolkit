@@ -36,9 +36,8 @@ fi
 # Both engines must calculate an aisy-prefixed destination for every catalog
 # selection. A literal copy rule protects the content requirement too.
 for destination in '.claude/skills/aisy.<name>/SKILL.md' '.agents/skills/aisy.<name>/SKILL.md'; do
-  require_literal "$destination" "$SETUP"
+  require_literal "copy every fetched shared skill and automatic util as literal bytes to \`$destination\`" "$SETUP"
 done
-require_literal 'copy bytes literally' "$SETUP"
 
 # The embedded global launchers are public skills as well.
 require_literal 'Trigger on /aisy.setup-ai.' "$SETUP"
@@ -49,7 +48,7 @@ require_literal 'Trigger on $aisy.setup-ai.' "$SETUP"
 # always include the prefix when they name an installed catalog skill.
 mapfile -t PUBLIC_FILES < <(
   find "$ROOT/ai-toolkit/skills" -name SKILL.md -type f -print
-  printf '%s\n' "$ROOT/README.md" "$ROOT/README-ES.md" "$ROOT/ai-toolkit/README.md" "$SETUP"
+  printf '%s\n' "$ROOT/README.md" "$ROOT/README-ES.md" "$ROOT/ai-toolkit/README.md" "$ROOT/setup-other.md" "$SETUP"
 )
 
 for name in "${SKILL_NAMES[@]}"; do

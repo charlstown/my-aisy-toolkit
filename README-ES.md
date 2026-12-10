@@ -47,7 +47,7 @@ Tu agente descarga las instrucciones de texto plano, las sigue y te entrega un i
 
 Para Claude Code, Codex CLI o `both` explícito, `aisy.setup-ai` pide el destino, un perfil mostrado y una autorización opcional para el launcher global después de la instalación local. Añade `packs.utils` automáticamente. Si eliges un único destino, solo accede a sus directorios. Selecciona `both` explícitamente para instalar en ambos.
 
-Elige **Otros (instalación personalizada)** para indicar un producto y, cuando haga falta, su variante o versión. El agente consulta la documentación oficial y muestra las copias compatibles, adaptaciones y omisiones antes de escribir en el repositorio elegido. Pide permiso para sustituir archivos diferentes e informa por separado de la escritura, la detección y la ejecución. Esta opción instala en el ámbito del proyecto.
+Elige **Otros (experimental)** para indicar un producto y, cuando haga falta, su variante o versión. El agente sigue entonces [setup-other.md](setup-other.md) (en inglés): consulta la documentación oficial y muestra las copias compatibles, las adaptaciones y las omisiones antes de escribir en el repositorio elegido. Los agentes parten de las definiciones de Claude Code y se omiten si el destino no puede limitar sus herramientas al menos tanto como ellas. Pide permiso para sustituir archivos diferentes e informa por separado de la escritura, la detección y la ejecución. Esta opción instala en el ámbito del proyecto.
 
 Las nuevas skills usan `aisy.<name>` (**Otros** puede renombrarlas para cumplir las reglas documentadas del destino) y las carpetas históricas sin prefijo no se migran, renombran ni eliminan. Consulta el [catálogo detallado](ai-toolkit/README.md) antes de instalar.
 
@@ -132,7 +132,7 @@ Skills independientes que no pertenecen a ningún perfil. Todas las entradas de 
 
 ## 🔭 Observabilidad local opcional
 
-Registra qué hacen tus skills (herramientas, duraciones, fallos, subagentes) en archivos JSONL dentro de tu repo, mediante hooks nativos. Viene desactivada, va aparte de la instalación anterior y no necesita servicios externos. Por ahora solo en Windows. Se probó la captura en Claude Code. La prueba de Codex CLI usó un proveedor local simulado.
+Registra qué hacen tus skills (herramientas, duraciones, fallos, subagentes) en archivos JSONL dentro del directorio `.git` de tu repo, mediante hooks nativos. Viene desactivada, va aparte de la instalación anterior y no necesita servicios externos. Por ahora solo en Windows. Se probó la captura en Claude Code. La prueba de Codex CLI usó un proveedor local simulado.
 
 Para activarla, desactivarla o retirarla, pega esto en tu agente:
 
@@ -151,9 +151,10 @@ my-aisy-toolkit/
 ├── ai-toolkit/
 │   ├── skills/          # fuentes compartidas y literales SKILL.md
 │   ├── agents/          # Markdown nativo de Claude y TOML nativo de Codex
-│   └── observability/   # escritor opcional por hooks, setup-ai no lo instala
+│   └── observability/   # escritor opcional por hooks y su script de activación, setup-ai no lo instala
 ├── catalog.yaml
 ├── setup-ai.md
+├── setup-other.md       # vía experimental para otras plataformas
 └── README.md
 ```
 

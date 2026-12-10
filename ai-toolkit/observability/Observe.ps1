@@ -1,5 +1,7 @@
 # Arguments are read by hand: a param() binding error would reach stderr, and hooks must stay silent.
-$Runtime = if ($args.Count -eq 2 -and $args[0] -eq '-Runtime') { [string] $args[1] }
+# -Project is the Claude Code project root, needed only to confirm slash command skills.
+$Runtime = if ($args.Count -in @(2, 4) -and $args[0] -eq '-Runtime') { [string] $args[1] }
+$Project = if ($args.Count -eq 4 -and $args[2] -eq '-Project') { [string] $args[3] }
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -103,10 +105,8 @@ function New-Record($Event, [bool] $Diagnostic) {
     if ($isClaude -and $name -ceq 'UserPromptExpansion' -and $Event.expansion_type -ceq 'slash_command') {
         # The expansion hook also sees legacy commands. Confirm a local skill before classifying it.
         $skill = Get-SafeLabel $Event.command_name
-        if ($skill -and $skill -cnotmatch '[:]' -and $skill -cnotin @('.', '..')) {
-            # The script is installed in <root>/.aisy/observability/.
-            $project = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-            $skillFile = Join-Path $project ".claude/skills/$skill/SKILL.md"
+        if ($Project -and $skill -and $skill -cnotmatch '[:]' -and $skill -cnotin @('.', '..')) {
+            $skillFile = Join-Path $Project ".claude/skills/$skill/SKILL.md"
             if (Test-Path -LiteralPath $skillFile -PathType Leaf) { $record['skill'] = $skill }
         }
     } elseif ($isSkillCall) {

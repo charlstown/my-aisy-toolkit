@@ -2,6 +2,8 @@
 
 Plan → [plan.md](plan.md) · Requisitos → [requirements.md](requirements.md) · Evidencia → [discovery.md](discovery.md) · Tarea: Lote 1, «Fijar diseño y rutas de entrega».
 
+> **Cambios tras la revisión de la PR #70 (2026-12-10).** La activación la ejecuta `Set-Observability.ps1`; `setup-observability.md` solo pregunta, descarga verificando SHA-256, ejecuta e informa (sustituye a la alternativa (c) descartada en D1). Script, configuración y registros pasan de `.aisy/observability/` a `aisy/observability/` bajo `git rev-parse --git-common-dir`, compartidos por los worktrees; los hooks siguen siendo por árbol de trabajo (D2, §2, §4). `Disable` retira los hooks y `Remove` además borra script y configuración cuando ningún worktree los usa. El resto del diseño y la verificación existente describen la versión anterior.
+
 Las marcas **V**, **F**, **D**, **A** y **SV** tienen el significado de [discovery.md](discovery.md#entorno-y-método). La evidencia de ejecución de Codex en el Lote 3 procede de la prueba interactiva con un perfil temporal. [Verificación](verification.md#codex-cli-prueba-interactiva-con-perfil-temporal).
 
 El diseño del adaptador de Codex se basó en el código del tag `rust-v0.174.0` de la versión instalada.

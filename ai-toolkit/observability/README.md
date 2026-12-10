@@ -7,6 +7,8 @@ Native hooks in Claude Code and Codex CLI that write structured events to JSONL 
 | Claude Code | Verified on 2.1.339 with this adapter in non-interactive `claude -p` sessions (2026-12-08). Interactive sessions and the workspace trust prompt are unverified. |
 | Codex CLI | Native hook capture tested on 0.174.0 in an interactive session with a simulated local provider (2026-12-08). The test used a temporary profile and the standard project and hook trust prompts. |
 
+Both sessions predate `Set-Observability.ps1` and the move of the script under `.git/`. The current hook commands are tested by running them directly, not yet from a real agent session.
+
 These versions are the reference used for testing, not a minimum. Capture requires Windows with `powershell.exe` (Windows PowerShell 5.1). macOS and Linux are not supported.
 
 ## Enable, disable, remove
@@ -17,15 +19,23 @@ Paste this into your agent, inside the repository, and pick an action:
 Fetch and follow the observability setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/ai-toolkit/observability/setup-observability.md
 ```
 
-The exact steps are in [setup-observability.md](setup-observability.md).
+The agent follows [setup-observability.md](setup-observability.md): it asks, downloads two scripts, checks their SHA-256 and runs [Set-Observability.ps1](Set-Observability.ps1), which makes every change. You can also run it yourself from your repository, with `Observe.ps1` next to it:
+
+```
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File <folder>\Set-Observability.ps1 -Action Enable -Runtime claude
+```
+
+`-Runtime` is `claude`, `codex` or `both`.
 
 | Action | Effect |
 |---|---|
-| Enable | Copies `Observe.ps1`, creates or updates the local config, adds Git exclusions and appends hooks without changing yours. |
-| Disable | Sets `"enabled": false`. Nothing is logged, but each hook still starts a PowerShell process. |
-| Remove | Takes out only the toolkit's hooks. Script, config, logs and exclusions stay; delete `.aisy/observability/` yourself if you no longer want them. |
+| `Enable` | Installs `Observe.ps1`, creates or updates the config, excludes the hooks file from Git, checks the hook command and appends hooks without changing yours. Safe to run again. |
+| `Disable` | Takes out only the toolkit's hooks from this working tree, so no process starts per event. Script, config and logs stay. |
+| `Remove` | Like `Disable`, and also deletes the script and config once no working tree of the clone uses them. Logs and exclusions stay. |
 
-You can also disable by hand: set `"enabled": false` in the config file.
+A hooks file that Git tracks, or that cannot be parsed as JSON, is left untouched. If a run fails, the files it changed are restored. When the script edits a JSON file it keeps every key and value, but re-indents it.
+
+To pause capture in every working tree without removing hooks, set `"enabled": false` in the config file. Each event still starts a PowerShell process.
 
 Accept the workspace trust prompt in Claude Code. In Codex CLI, trust the project and review the hooks in `/hooks`. Codex stores trust for the hook command, so changing `Observe.ps1` does not trigger a new review.
 
@@ -33,15 +43,17 @@ The hook command uses `-ExecutionPolicy RemoteSigned` for its own process. It wi
 
 ## Files in your repository
 
-| Path | Content |
-|---|---|
-| `.aisy/observability/Observe.ps1` | Writer script |
-| `.aisy/observability/config.local.json` | Settings |
-| `.aisy/observability/logs/*.jsonl` | Events |
-| `.claude/settings.local.json` | Claude Code hooks |
-| `.codex/hooks.json` | Codex CLI hooks |
+| Path | Content | Scope |
+|---|---|---|
+| `.git/aisy/observability/Observe.ps1` | Writer script | Clone |
+| `.git/aisy/observability/config.local.json` | Settings | Clone |
+| `.git/aisy/observability/logs/*.jsonl` | Events | Clone |
+| `.claude/settings.local.json` | Claude Code hooks | Working tree |
+| `.codex/hooks.json` | Codex CLI hooks | Working tree |
 
-Activation is per working tree: a new worktree starts with capture off.
+`.git/` stands for the directory printed by `git rev-parse --git-common-dir`. The script lives there so that no checkout, branch or pull can replace the code your hooks run.
+
+Hooks are per working tree: a new worktree starts with capture off until you run `Enable` in it. Script, config and logs are shared by all worktrees of the clone. Hooks use the absolute path of the script, so run `Enable` again after moving the repository.
 
 ### Configuration
 
@@ -60,20 +72,21 @@ Each session writes its own `<hash>.current.jsonl`. Rotation renames it to a clo
 
 ### Check the Git exclusions
 
-Exclusions go in the clone's `info/exclude`, not in `.gitignore`. From the repository root:
+The hooks files are excluded in the clone's `info/exclude`, not in `.gitignore`. From the repository root:
 
 ```
-git check-ignore -v -- .aisy/observability/config.local.json .aisy/observability/logs/check.jsonl .claude/settings.local.json .codex/hooks.json
+git check-ignore -v -- .claude/settings.local.json .codex/hooks.json
 ```
 
-Each path you use should be listed with a rule that does not start with `!`.
+Each file you use should be listed with a rule that does not start with `!`.
 
 ## Query the logs
 
 From the repository root, in PowerShell. A hook killed mid-write can leave a truncated line, so this skips invalid ones:
 
 ```powershell
-$events = Get-ChildItem .aisy/observability/logs -Filter *.jsonl -ErrorAction SilentlyContinue |
+$logs = Join-Path (git rev-parse --git-common-dir) 'aisy/observability/logs'
+$events = Get-ChildItem $logs -Filter *.jsonl -ErrorAction SilentlyContinue |
     Get-Content -Encoding UTF8 |
     ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} }
 

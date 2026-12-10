@@ -2,6 +2,8 @@
 
 Requisitos: [requirements.md](requirements.md) · Rama: `001-permitir-instalacion-personalizada-para-otras-plat`
 
+> **Cambios tras la revisión de la PR #70 (2026-12-10).** La ruta **Otros** pasa a llamarse **Other (experimental)** y vive en `setup-other.md`; `setup-ai.md` solo la referencia. Los agentes parten únicamente de `agents.claude` y se omiten si el destino no puede expresar una lista de herramientas igual o más restrictiva. La suficiencia de la documentación se comprueba después de construir los candidatos y se retira la cláusula sobre recursos futuros del catálogo (parte de FR-002). El resto de este documento y su verificación describen la versión anterior.
+
 **Entregables.** Una ruta de onboarding local **Otros (instalación personalizada)** en `setup-ai.md`, documentación coherente con los destinos disponibles y sugerencias de siguiente acción ajustadas a la sesión en las skills compartidas afectadas.
 
 **Decisiones de diseño.**

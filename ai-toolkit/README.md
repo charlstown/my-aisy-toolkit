@@ -4,7 +4,7 @@
 
 The [main README](../README.md) explains how to run `aisy.setup-ai`. It is a plain-text, dependency-free instruction flow, not an executable installer: the agent reads the root `catalog.yaml` literal manifest and copies the declared bytes. For Claude Code, Codex CLI, and Both, the flow makes exactly three decisions: target, displayed profile, and optional global-launcher authorization. `both` is valid only when explicitly selected and is never inferred from folders.
 
-Other (custom installation) works at project scope, writes to the product's officially documented destinations, and offers no launcher.
+**Other (experimental)** has its own instructions, [setup-other.md](../setup-other.md). It works at project scope, writes to the product's officially documented destinations, and offers no launcher. It takes agents only from `agents.claude` and omits any whose tool list the destination cannot match or narrow.
 
 Every newly installed skill uses `aisy.<name>`, except where Other renames it to meet the destination's documented rules. Existing unprefixed folders are neither migrated, renamed, nor deleted. `packs.utils` is added automatically to every selected profile; it does not add a fourth decision.
 

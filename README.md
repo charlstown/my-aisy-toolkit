@@ -47,7 +47,7 @@ Your agent fetches the plain-text instructions, follows them, and gives you a fi
 
 For Claude Code, Codex CLI, or explicit `both`, `aisy.setup-ai` asks for the target, a displayed profile, and one opt-in authorization for a global launcher after local installation. It adds `packs.utils` automatically. A single-target run only accesses that target's directories. Select `both` explicitly to install for both.
 
-Choose **Other (custom installation)** to enter a product and, when needed, its variant or version. The agent consults official documentation and previews each compatible copy, adaptation, or omission before writing in the selected repository. It requests permission before replacing different files and reports writing, detection, and execution separately. This route installs at project scope.
+Choose **Other (experimental)** to enter a product and, when needed, its variant or version. The agent then follows [setup-other.md](setup-other.md): it consults official documentation and previews each compatible copy, adaptation, or omission before writing in the selected repository. Agents come from the Claude Code definitions and are omitted if the destination cannot restrict their tools at least as much. It requests permission before replacing different files and reports writing, detection, and execution separately. This route installs at project scope.
 
 New skills use `aisy.<name>` (**Other** may rename them to meet the destination's documented rules) and historical unprefixed folders are not migrated, renamed, or deleted. See the [detailed catalog](ai-toolkit/README.md) before installing.
 
@@ -136,7 +136,7 @@ Standalone skills that don't belong to any profile. Every `packs.utils` entry is
 
 ## 🔭 Optional local observability
 
-Log what your skills do (tools, durations, failures, subagents) to JSONL files inside your repo, using native hooks. It is off by default, separate from the setup above, and needs no external service. Windows only for now. We tested hook capture in Claude Code. The Codex CLI test used a simulated local provider.
+Log what your skills do (tools, durations, failures, subagents) to JSONL files inside your repo's `.git` directory, using native hooks. It is off by default, separate from the setup above, and needs no external service. Windows only for now. We tested hook capture in Claude Code. The Codex CLI test used a simulated local provider.
 
 To enable, disable or remove it, paste this into your agent:
 
@@ -155,9 +155,10 @@ my-aisy-toolkit/
 ├── ai-toolkit/
 │   ├── skills/          # shared, literal SKILL.md sources
 │   ├── agents/          # native Claude Markdown and Codex TOML
-│   └── observability/   # opt-in hook writer, not installed by setup-ai
+│   └── observability/   # opt-in hook writer and its activation script, not installed by setup-ai
 ├── catalog.yaml
 ├── setup-ai.md
+├── setup-other.md       # experimental route for other platforms
 └── README.md
 ```
 
