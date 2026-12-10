@@ -67,7 +67,7 @@ codex "Fetch and follow the setup instructions at https://raw.githubusercontent.
 
 ## 📦 ¿Qué vas a encontrar aquí?
 
-- **14 skills** en total: 9 que cubren el flujo dirigido por especificaciones (perfil `default`), +2 para una pasada dedicada de UI/UX (perfil `ui-ux`), +3 que se instalan con cualquier perfil (pack `utils`)
+- **15 skills** en total: 10 para el desarrollo dirigido por especificaciones y las correcciones rápidas (perfil `default`), +2 para una pasada dedicada de UI/UX (perfil `ui-ux`), +3 que se instalan con cualquier perfil (pack `utils`)
 - **6 subagentes** para arquitectura, implementación, testing, UI y revisión
 - **2 perfiles de catálogo**: `default` y `ui-ux` (añade `/aisy-ui-spec` y `/aisy-clarify-uix`)
 - **1 pack de skills automático**: `utils` (`/aisy-clarify`, `/aisy-digest`, `/aisy-for-dummies`), instalado con cualquier perfil
@@ -78,7 +78,9 @@ Y el catálogo sigue creciendo a medida que se añaden nuevas skills y agentes.
 
 ## 🔁 Cómo funciona
 
-Apunta tu agente a la URL de instalación una sola vez, ese es el único paso de instalación. `/aisy-constitution` arranca las specs (product-spec, tech-spec, roadmap) y a partir de ahí cada feature pasa por el mismo ciclo cerrado: `/aisy-specify-feature` la acota, `/aisy-clarify` cierra los huecos de decisión pendientes, `/aisy-plan-feature` la descompone, `/aisy-implement-feature` la construye y `/aisy-clean-feature` cierra el ciclo alineando de nuevo las specs antes de que empiece la siguiente feature.
+Apunta tu agente a la URL de instalación una sola vez. `/aisy-constitution` prepara las specs (product-spec, tech-spec, roadmap). En el flujo completo, `/aisy-specify-feature` acota la feature, `/aisy-clarify` cierra las decisiones pendientes, `/aisy-plan-feature` la descompone, `/aisy-implement-feature` la implementa y `/aisy-clean-feature` vuelve a alinear las specs.
+
+Para un fallo reproducible con una corrección localizada y verificable, pasa una descripción o un issue existente a `/aisy-quick-fix` en Claude Code o `$aisy-quick-fix` en Codex CLI. La skill trabaja en una rama y registra la reproducción y la verificación. Si el fix afecta a la arquitectura, los contratos públicos, los datos o los permisos, conserva el trabajo y lo deriva al flujo completo.
 
 ## 📚 Catálogo: perfil default
 
@@ -91,6 +93,7 @@ Apunta tu agente a la URL de instalación una sola vez, ese es el único paso de
 | `/aisy-tech-spec` | Genera o actualiza `specs/tech-spec.md` (el cómo técnico) a partir del product-spec. |
 | `/aisy-roadmap` | Genera `specs/roadmap.md` a partir del product-spec y el tech-spec. |
 | `/aisy-new-issue` | Abre un issue de bug o feature en GitHub, investigando o clarificando según el tipo. |
+| `/aisy-quick-fix` | Entrega una corrección localizada a partir de una descripción o issue, con evidencia de reproducción y verificación. |
 | `/aisy-specify-feature` | Detecta features a partir de varias fuentes (incluyendo issues abiertos de GitHub) y crea un `requirements.md` por cada una. |
 | `/aisy-plan-feature` | Genera `plan.md` a partir de un `requirements.md`, asignando tareas a subagentes. |
 | `/aisy-implement-feature` | Orquesta la ejecución de uno o varios `plan.md` usando git worktrees. |
@@ -112,7 +115,7 @@ Apunta tu agente a la URL de instalación una sola vez, ese es el único paso de
 
 ## 🎨 Catálogo: perfil `ui-ux`
 
-Todo lo del perfil `default`, más dos skills para una pasada dedicada de UI/UX (11 skills en total, los mismos 6 agentes):
+Todo lo del perfil `default`, más dos skills para una pasada dedicada de UI/UX (12 skills de perfil y 6 agentes):
 
 | Skill | Qué hace |
 |-------|----------|
