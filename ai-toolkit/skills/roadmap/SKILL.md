@@ -1,7 +1,7 @@
 ---
 name: aisy-roadmap
-description: "Generates or updates a project's roadmap from the ProductSpec and the TechSpec. Detects whether there are PoCs defined in the TechSpec and includes a Phase 0 of PoCs if there are any; otherwise it organizes only features into phases. Generates specs/roadmap.md following the RMAP template (Metadata · Tracking · Vision · Overview · Phases · Dependency Graph · Gates · Out of Roadmap)."
-when_to_use: "When the user says 'roadmap', 'genera roadmap', 'create roadmap', 'planifica el roadmap', or invokes /aisy-roadmap."
+description: "Generates or updates a project's roadmap from the ProductSpec and the TechSpec. Organizes the work into phases with at most one active phase, a Phase 0 of PoCs only when the TechSpec defines them, and a condensed history of closed phases. On an existing roadmap it runs in update mode: open the next phase, close the active one or replan, keeping item IDs and closed phases. Generates specs/roadmap.md following the RMAP template (Metadata · Phase 0 PoCs · Phases · Closed phases)."
+when_to_use: "When the user says 'roadmap', 'genera roadmap', 'create roadmap', 'planifica el roadmap', 'abre la siguiente fase', 'cierra la fase', or invokes /aisy-roadmap. Also when another skill (such as constitution) asks to update an existing roadmap."
 ---
 
 ## Codex question fallback
@@ -18,13 +18,44 @@ Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active se
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
+The exception is the roadmap's structural vocabulary: section headers, table column names, metadata keys and status tokens (`Goal`, `Gate`, `⏳ Planned`, `📝 Specified`, `✅ Done`, `🚫 Dropped`, `🟢 Active`, `Closed phases`) are always written in English exactly as defined in `## Roadmap model`. Only the free text (names, goals, gate conditions, feature titles) follows the user's language.
+
 ---
 
 ## Purpose
 
-Translate the what (ProductSpec) and the how (TechSpec) into an ordered execution plan: what gets built, in what order, and with what closing criteria. The result is a single `specs/roadmap.md` file that shows dependencies, phases, and gates with enough precision to guide development without becoming a project plan with exact estimates.
+Translate the what (ProductSpec) and the how (TechSpec) into an ordered execution plan organized in phases: what gets built, in what order, and with what closing criteria. The result is a single `specs/roadmap.md` file where each open phase shows its goal, its items and its gate, and each closed phase is kept as a one-line historical entry.
 
-The roadmap does NOT repeat the ProductSpec's vision or the TechSpec's stack. It focuses exclusively on the **execution order** and the **acceptance criteria**.
+The roadmap does NOT repeat the ProductSpec's vision or the TechSpec's stack. It focuses exclusively on the **execution order**, the **item status** and the **acceptance criteria**. It has two modes:
+
+- **Creation mode**: there is no `specs/roadmap.md`. Build it from the specs (Phases 0 to 4).
+- **Update mode**: `specs/roadmap.md` already exists. Keep its history and IDs and apply one lifecycle action: open the next phase, close the active one or replan (see `## Update mode`). Other skills can invoke this mode explicitly.
+
+---
+
+## Roadmap model
+
+This section is the shared contract of the roadmap file. Skills that read or edit `specs/roadmap.md` rely on it.
+
+### Statuses
+
+| Token | Meaning |
+|---|---|
+| `⏳ Planned` | The item or phase is defined but not started. |
+| `📝 Specified` | The item has a feature spec (`requirements.md`) linked through `Roadmap Item:`. |
+| `✅ Done YYYY-MM-DD` | The item was delivered on that date. |
+| `🚫 Dropped` | The item was retired. Its ID stays reserved. |
+| `🟢 Active` | Phase status only: the phase in progress. |
+
+Interpret a status by its word, regardless of the emoji. Write the date in `Done` as `YYYY-MM-DD`.
+
+### Rules
+
+- At most one phase is `🟢 Active`. Every other open phase is `⏳ Planned`.
+- Only active and planned phases have an item table, a `Goal` and a `Gate` list. Closed phases appear only in `🗄️ Closed phases`.
+- The `Feature` cell has at most 12 words and is written once. Do not repeat it elsewhere in the roadmap.
+- Without an external tracker (or without GitHub), the `Issue` cell is `—`.
+- Item IDs follow the rules in `## Item identity`.
 
 ---
 
@@ -36,22 +67,23 @@ Read the following files in **parallel** (skip the ones that don't exist):
 
 - `specs/product-spec.md` — vision, deliverables, design principles, and out of scope
 - `specs/tech-spec.md` — stack, architecture, ADRs and, if they exist, PoCs with their hypotheses and success criteria
-- `specs/roadmap.md` — if there is already a previous roadmap, extend it instead of replacing it
+- `specs/roadmap.md` — if it exists, run in update mode (see `## Update mode`) instead of creation mode
 - `README.md` — project name, description, and current status
 
 Build a mental map of:
 
-- **PoCs detected in TechSpec**: is there a PoCs section with explicit hypotheses and success criteria? If yes → the roadmap includes a Phase 0 of PoCs. If no → only feature phases.
+- **PoCs detected in TechSpec**: is there a PoCs section with explicit hypotheses and success criteria? If yes → the roadmap includes `## 🧪 Phase 0 — PoCs`. If no → only feature phases.
 - **Features or deliverables**: listed in the ProductSpec (interfaces, operations, modules) and in the TechSpec (modules, schema, integrations).
 - **Obvious dependencies**: which feature cannot start without another, which PoC blocks which feature.
 - **Natural gates**: closing criteria mentioned in both specs (scoring thresholds, test coverage, machines solved, etc.).
-- **Explicit out of scope**: what is declared in `## 🚫 Out of Scope` or `## 🔮 Future` of both specs.
 
 Do not share this analysis with the user. Use it to generate concrete options in the questions.
 
+If `specs/roadmap.md` exists, skip Phase 1 and go to `## Update mode`. Otherwise continue in creation mode.
+
 ---
 
-### Phase 1 — Brief interview
+### Phase 1 — Brief interview (creation mode)
 
 Show the user this table in markdown text:
 
@@ -98,11 +130,11 @@ AskUserQuestion:
   header: "Tracking"
   options:
     - label: GitHub Issues
-      description: Features and PoCs will link to GitHub issues. I add a tracking table at the beginning of the roadmap.
+      description: Items will link to GitHub issues in the Issue column. The Tracking metadata records it.
     - label: Linear
-      description: Features and PoCs will link to Linear tickets. I add a tracking table at the beginning of the roadmap.
+      description: Items will link to Linear tickets in the Issue column. The Tracking metadata records it.
     - label: No external tracking
-      description: There is no linked issue system. Features are left without a tracking link.
+      description: There is no linked issue system. The Issue column uses —.
 ```
 
 ---
@@ -160,7 +192,11 @@ AskUserQuestion:
 
 ### Phase 3 — Writing `specs/roadmap.md`
 
-Generate the file following **exactly this order of sections**. Omit the PoCs section if no PoCs were detected in the TechSpec. Mark any undetermined field with `—` or *TBD*.
+Generate the file following **exactly this order of sections**: Metadata, Phase 0 (only with explicit PoCs), the open phases in order, and `🗄️ Closed phases` (omit it while no phase has closed). Mark any undetermined field with `—` or *TBD*.
+
+The template does NOT include `Notes`, `Tracking`, `Vision`, `Overview`, a global dependency graph, `Gates` or `Out of Roadmap` sections. Out of scope and future work stay in the ProductSpec and the TechSpec.
+
+In creation mode, mark the first phase `🟢 Active` and every other phase `⏳ Planned`. Every new item starts as `⏳ Planned`.
 
 ---
 
@@ -170,182 +206,94 @@ Generate the file following **exactly this order of sections**. Omit the PoCs se
 > [!abstract] Metadata
 > | | |
 > |---|---|
-> | **Status** | 🟡 Draft |
 > | **Owner** | <owner from ProductSpec or context> |
 > | **Created** | <today YYYY-MM-DD> |
 > | **Updated** | <today YYYY-MM-DD> |
-> | **Version** | v0.1 |
 > | **Parent specs** | [[product-spec]] · [[tech-spec]] |
-> | **Scope** | <one sentence describing the plan's scope: PoCs + Phases, or just Phases> |
+> | **Tracking** | <GitHub Issues · Linear · —> |
 ```
+
+`Tracking` records the issue system chosen in Question 2 (`—` when there is none). Update `Updated` on every write; never change `Created` or `Owner` in update mode.
 
 ---
 
-#### `## 🔗 Tracking` *(only if the user uses external tracking)*
+#### `## 🧪 Phase 0 — PoCs` *(only if the TechSpec explicitly defines PoCs)*
 
-Table of issues linked to the roadmap. One row per PoC (if any) and one row per phase or main epic:
+Do not invent PoCs. Add this section only when the TechSpec has a PoCs section with hypotheses. Use the same layout as other phases, with `P0.n` IDs and a `Feature` cell that links to the PoC's section in `tech-spec.md`. The hypothesis, setup, success criteria and decisions live in the TechSpec; do not copy them here.
 
 ```
-| Item | Issue |
-|---|---|
-| P0.N — Name | [#N](url) |
-| Phase N — Epic name | [#N](url) |
+**Status** — 🟢 Active *(or ⏳ Planned)*
+
+**Goal** — One sentence: which decisions the PoCs unblock.
+
+| ID | Feature | Depends on | Status | Issue |
+|---|---|---|---|---|
+| P0.1 | [PoC name](tech-spec.md#section-anchor) | — | ⏳ Planned | — |
+| P0.2 | [PoC name](tech-spec.md#section-anchor) | — | ⏳ Planned | [#N](url) |
+
+**Gate**
+
+- Verifiable condition 1
+- Verifiable condition 2
 ```
 
-If the issues have not been created yet, leave the Issue cell as `—` for the user to fill in.
+Phase 0 counts as a phase for the active-phase limit and, once closed, is condensed into `🗄️ Closed phases` like any other.
 
 ---
 
-#### `## 🎯 Vision`
+#### `## 🟢 Phase N — Name` *(one section per open feature phase)*
 
-1-3 sentences describing the **execution plan**, not the product. Include: how many phases there are, whether there are prior PoCs that block the start, and what the final milestone enables. Do not repeat the ProductSpec's vision.
-
----
-
-#### `## 📊 Overview`
-
-A **Mermaid flowchart diagram** showing the plan's topology:
-
-- If there are PoCs: subgraph of PoCs → Gate Phase 0 → subgraph of feature phases.
-- If there are no PoCs: subgraph of feature phases with dependencies between them.
-- Include the Gate nodes between phases.
-
-Example structure with PoCs:
-
-```mermaid
-flowchart LR
-    subgraph Phase0["Fase 0 — PoCs"]
-        P1[P0.1<br/>Nombre]
-        P2[P0.2<br/>Nombre]
-    end
-    subgraph Phase1["Fase 1 — Nombre"]
-        F1[Feature 1.1]
-        F2[Feature 1.2]
-    end
-    Gate0{Gate Fase 0 → Fase 1}
-    GateFinal{Gate Final}
-    P1 --> Gate0
-    P2 --> Gate0
-    Gate0 --> F1
-    F1 --> F2
-    F2 --> GateFinal
-```
-
-Example structure without PoCs:
-
-```mermaid
-flowchart LR
-    subgraph Phase1["Fase 1 — Nombre"]
-        F1[Feature 1.1]
-        F2[Feature 1.2]
-    end
-    subgraph Phase2["Fase 2 — Nombre"]
-        F3[Feature 2.1]
-    end
-    Gate1{Gate Fase 1 → Fase 2}
-    GateFinal{Gate Final}
-    F1 --> F2
-    F2 --> Gate1
-    Gate1 --> F3
-    F3 --> GateFinal
-```
-
----
-
-#### `## 🧪 Phase 0 — Proof of Concepts` *(only if the TechSpec has PoCs)*
-
-Introductory paragraph: how many PoCs there are, whether they are parallelizable with each other or have dependencies, and why they block the start of the feature phases.
-
-If the TechSpec includes a callout with the canonical deliverable of all the PoCs (e.g. `tech-spec.md`, `report.md`, `driver.md`), replicate it in a `> [!abstract] Common deliverable` callout.
-
-For each PoC detected in the TechSpec, write a subsection with:
+Use `🟢` in the header of the active phase and `⏳` in the header of planned phases. Each open phase has this layout:
 
 ```
-### P0.N — Name `[P]`
+**Status** — 🟢 Active *(or ⏳ Planned)*
 
-- **Issue** — [#N](url) *(or — if there is no issue yet)*
-- **Hypothesis** — What is being validated or refuted.
-- **Functional design** — How the experiment is implemented concretely.
-- **Setup** — Prerequisites, environment, input data.
-- **Success criteria**
-  - Measurable criterion 1
-  - Measurable criterion 2
-- **Closing decision** — Which ADR or architectural decision this PoC resolves.
-- **Output** — Artifacts delivered when the PoC closes (repo, docs, benchmarks).
-- **Estimate** — Range of days.
-```
+**Goal** — One sentence: what the phase delivers on top of the previous one.
 
-Extract these fields from the TechSpec. If the TechSpec does not have them explicitly, infer them from the PoC's description and mark the inferred fields with *(inferred)*.
+| ID | Feature | Depends on | Status | Issue |
+|---|---|---|---|---|
+| F1.1 | Short feature title | — | ⏳ Planned | [#N](url) |
+| F1.2 | Short feature title | F1.1 | ⏳ Planned | — |
 
-Close the section with:
+**Gate**
 
-> [!info] Parallelization
-> Indicate which PoCs are independent of each other and which have dependencies, with the justification.
-
----
-
-#### `## 🚀 Phase N — Name` *(one section per feature phase)*
-
-Introductory paragraph with the catalog of tools or capabilities that this phase adds on top of the previous one.
-
-Table of features for the phase:
-
-```
-| # | Feature | Depends on | Notes |
-|---|---|---|---|
-| FN.1 | Feature name | — or FN.X, P0.X | Brief note if applicable |
-| FN.2 | Feature name | FN.1 | |
+- Verifiable condition 1
+- Verifiable condition 2
 ```
 
 Rules for populating the table:
 - Item IDs (features and PoCs) match `^[FP]\d+\.\d+$`, such as `F2.3` or `P0.1`. A new feature takes `F` plus the number of the phase it is created in and the next unused sequence number; a PoC takes `P0` plus the next unused sequence number. See `## Item identity` below.
-- **Depends on**: reference the ID of another feature or PoC that must be closed before starting.
+- **Feature**: at most 12 words, written once. Put no description, notes or rationale in the cell.
+- **Depends on**: reference the ID of another feature or PoC that must be closed before starting, or `—`. If the phase is the first (or only) one and there are PoCs, mark dependencies to the relevant PoCs.
+- **Status**: one of the tokens in `## Roadmap model`.
+- **Issue**: `[#N](url)` when an issue exists, `—` otherwise (always `—` without GitHub or another tracker).
 - Features come from the TechSpec's modules, the ProductSpec's interfaces, and the deliverables of both docs. Do not invent features that are not in the specs.
-- If a feature has no clear dependencies, use `—`.
-- If the phase is the first (or only) one and there are PoCs, mark dependencies to the relevant PoCs.
 
-Close the section with the **phase closing criterion**:
+The `Gate` is a list of conditions that must hold at the same time to close the phase. Each one is verifiable without ambiguity: a test passes, a metric is reached, an artifact exists.
 
-```
-**Phase N closing criterion** — Description of the gate in concrete and verifiable terms.
-```
+A phase that is not yet defined is written as `## ⏳ Phase N+1 — *TBD*` with `**Status** — ⏳ Planned`, an empty table and a `*TBD*` Goal and Gate.
 
 ---
 
-#### `## 🔗 Dependency Graph`
+#### `## 🗄️ Closed phases`
 
-A second **Mermaid flowchart diagram**, more detailed than the Overview, showing:
-- The PoCs (if any) and their dependencies on each other.
-- The most critical features of each phase and their dependencies on PoCs and other features.
-- Do not include all features: only those that have non-obvious dependencies.
-
----
-
-#### `## ✅ Gates`
-
-One subsection for each gate of the plan:
+One row per closed phase, in phase order. Closed phases keep no item table, Goal or Gate list.
 
 ```
-### Gate [Gate name]
-
-List of conditions that must be met simultaneously to consider the gate closed. Each condition is verifiable without ambiguity: a test passes, a metric is reached, an artifact exists.
+| Phase | Name | Items | Closed | Gate |
+|---|---|---|---|---|
+| 1 | Phase name | F1.1–F1.6 | YYYY-MM-DD | Met |
 ```
 
-At least one phase-to-phase gate and one final milestone gate (MVP → VP, Alpha → Beta, etc.).
-
----
-
-#### `## 🚫 Out of Roadmap`
-
-List of elements that are explicitly outside this roadmap. Extract from `## 🚫 Out of Scope` and `## 🔮 Future` of the ProductSpec and TechSpec. Group by category if there are more than 5 items.
-
-- **Name** — Why it is not part of this roadmap (out of scope, future, or already covered by another document).
+- **Items**: the IDs the phase contained, as a range or a list. Items delivered after the phase closed stay in this cell with their original IDs, flagged as delivered later (for example `F1.7 (after close)`). Dropped items keep their ID listed so it stays reserved.
+- **Closed**: the date the phase was closed.
+- **Gate**: `Met`, or a short note when the phase was closed with the gate waived or partly met.
 
 ---
 
 ### Phase 4 — Next step
 
-Show this block only when the run finished successfully, meaning `specs/roadmap.md` was actually written and the Phase 2 confirmation was accepted. If the run ended any other way (the confirmation was rejected or there was nothing to plan), show nothing: no block, no next step line.
+Show this block only when the run finished successfully, meaning `specs/roadmap.md` was actually written and the Phase 2 confirmation (or, in update mode, the update confirmation) was accepted. If the run ended any other way (the confirmation was rejected or there was nothing to plan), show nothing: no block, no next step line.
 
 Then close with:
 
@@ -362,22 +310,93 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 
 ---
 
+## Update mode
+
+Use this mode when `specs/roadmap.md` already exists. A caller can request it explicitly (for example `constitution` when the user chooses `Regenerate all` and a roadmap exists); in that case, do not recreate the file from scratch and do not ask for the creation-mode interview. Creation mode is used only when the file does not exist.
+
+Update mode keeps everything it does not touch byte for byte: the metadata (except `Updated`), closed phases, existing IDs, issue links and statuses of rows outside the chosen action.
+
+### Steps
+
+1. **Read the roadmap.** Identify the active phase (if any), the planned phases, the Phase 0 section, the `Closed phases` table, and every ID ever used (open rows, closed-phase `Items` cells and dropped rows).
+2. **Ask the lifecycle action.** Use `AskUserQuestion`, one question:
+
+   ```
+   AskUserQuestion:
+     question: "The roadmap already exists. What do you want to do?"
+     header: "Roadmap"
+     options:
+       - label: Open the next phase
+         description: Promote the first planned phase to active (only if no phase is active, or after closing the current one).
+       - label: Close the active phase
+         description: Condense the active phase into Closed phases.
+       - label: Replan
+         description: Add, move, drop or reorder items and phases without closing anything.
+   ```
+
+   Offer only the options that apply. If there is no active phase, `Close the active phase` is not offered. If the active phase still has unfinished items, mention it in the option description.
+3. **Apply the chosen action** as described below.
+4. **Show the proposed change** as a short table or diff summary (rows added, moved, dropped, status changes, phase changes) and confirm with the user before writing. If the user rejects it, write nothing.
+5. **Write** `specs/roadmap.md`, set `Updated` to today and keep the section order of the template. Then show the Phase 4 next step.
+
+### Open the next phase
+
+- If a phase is `🟢 Active`, ask whether to close it first. Never leave two active phases.
+- Promote the first `⏳ Planned` phase (lowest phase number) to `🟢 Active`: change its header emoji and its `**Status**` line. Rows keep their statuses.
+- If there is no planned phase, create `## 🟢 Phase N+1 — *TBD*` or, when the user gives a name, a defined phase, using the next phase number. Fill its Goal, Gate and rows from the specs or from open issues the user chooses (see Adding work).
+
+### Close the active phase
+
+- Check the rows. Offer to resolve unfinished rows (`⏳ Planned` or `📝 Specified`) by moving them to another planned phase, creating `Phase N+1 — *TBD*` for them, or marking them `🚫 Dropped`. Never delete a row silently.
+- Replace the whole phase section with a row in `🗄️ Closed phases` (create the section if it is the first closed phase): phase number, name, the IDs of its items, today's date and the gate result (`Met` or a short note).
+- Keep every ID the phase contained in the `Items` cell, including dropped ones, so it stays reserved.
+- Do not activate another phase unless the user also chooses to open the next one. A roadmap with no active phase is valid.
+- Ensure that a planned phase remains to be promoted: if none exists, offer to create `## ⏳ Phase N+1 — *TBD*`.
+
+### Replan
+
+- Allowed edits: add rows, move a row to another open phase, mark a row `🚫 Dropped`, edit `Depends on`, `Goal` or `Gate` text, rename a phase, add or remove a planned phase, reorder rows.
+- Never edit closed phases except to append a later delivery in their `Items` cell when the user says an item of that phase was delivered afterwards.
+- Never move a row into a closed phase or change a `✅ Done` row except by user request.
+- Keep a dropped row in its phase table with `🚫 Dropped` while the phase is open; when the phase closes, its ID moves to the `Items` cell.
+
+### Adding work
+
+In any action the user may add rows. Take new items from the ProductSpec and the TechSpec (do not invent features), or from open issues the user selects. For issues, ask which ones when GitHub is available (list them with `gh issue list` and let the user choose); if GitHub is not available, offer only the specs. A new row gets:
+
+- a new ID (see `## Item identity`),
+- a `Feature` cell of at most 12 words, derived from the issue title or spec,
+- `⏳ Planned`, and the issue link in `Issue` (`—` when there is none).
+
+Do not add a row for an issue or feature that already has one (same issue URL in the `Issue` column or same title). Point to the existing row instead.
+
+### Consumer model
+
+Skills that write to the roadmap after this one rely on these rules:
+
+- `specify-feature` adds a row or changes `⏳ Planned` to `📝 Specified`. If there is no active phase it promotes the first `⏳ Planned` phase to `🟢 Active`, or creates `## 🟢 Phase N+1 — *TBD*` when none exists. It warns when the active phase exceeds 15 rows.
+- `clean-feature` edits only the `Status` cell of the linked row to `✅ Done YYYY-MM-DD`, and asks once whether to close the phase when that delivery was the last pending one. Closing the phase is done by this skill's `Close the active phase` action.
+- Both skills resolve the row by its ID (`Roadmap Item:`) or its issue URL, never by title similarity.
+
+---
+
 ## Item identity
 
-When extending an existing `specs/roadmap.md`, item IDs are stable references that features link to through `Roadmap Item:`:
+Item IDs are stable references that features link to through `Roadmap Item:`. In creation mode assign IDs as described in the table rules. When extending an existing `specs/roadmap.md` (update mode):
 
 - Copy every existing ID unchanged. Never renumber items, even if rows are reordered or the phase numbers change.
 - An item that moves to another phase keeps its ID. The phase number inside the ID records where it was created, not where it sits now.
-- A retired item (removed, merged or dropped) keeps its ID reserved. Never assign it to a different item, and when choosing a new sequence number, skip every ID that is or was ever used, including retired ones. Record retired IDs wherever the roadmap lists removals, such as `## 🚫 Out of Roadmap`.
-- References to an item elsewhere in the roadmap (`Depends on`, diagrams, tracking) use its ID.
+- A retired item (removed, merged or dropped) keeps its ID reserved. Never assign it to a different item, and when choosing a new sequence number, skip every ID that is or was ever used, including retired ones. Record retired IDs as `🚫 Dropped` rows while their phase is open and in the `Items` cell of `🗄️ Closed phases` after it closes.
+- References to an item elsewhere in the roadmap (`Depends on`, `Items`) use its ID.
 
 ## Constraints
 
-- **Do not invent features.** All features come from the TechSpec's modules, the ProductSpec's interfaces, or the deliverables of both. If a module or interface has no associated feature, create only the module's bootstrapping feature.
-- **Do not invent PoCs.** Only include a Phase 0 if the TechSpec explicitly has a PoCs section with hypotheses.
-- **Mermaid for all diagrams.** No ASCII art.
+- **Do not invent features.** All features come from the TechSpec's modules, the ProductSpec's interfaces, the deliverables of both, or open issues chosen by the user. If a module or interface has no associated feature, create only the module's bootstrapping feature.
+- **Do not invent PoCs.** Only include Phase 0 if the TechSpec explicitly has a PoCs section with hypotheses.
+- **At most one `🟢 Active` phase** at any time.
+- **Mermaid is not part of the template.** The roadmap has no diagrams.
 - **Output is a single file** `specs/roadmap.md`. No subdirectories or additional files.
 - **The roadmap does not repeat the ProductSpec or the TechSpec.** If a field is not in the specs, mark it as *TBD* and note which spec should complete it.
-- **Write in the same language** as the specs read.
-- **No invented estimates.** Only include time estimates if the TechSpec has them explicitly. If not, omit the `Estimate` field from the PoCs.
-- **Obsidian conventions:** no H1, hierarchy from H2. Wikilinks `[[product-spec]]`, `[[tech-spec]]`. Do not use em dashes; use commas or semicolons. Pending items in italics: *TBD*.
+- **Free text in the same language** as the user and the specs read; structural headers and tokens stay in English.
+- **No invented estimates.** Do not add time estimates.
+- **Obsidian conventions:** no H1, hierarchy from H2. Wikilinks `[[product-spec]]`, `[[tech-spec]]`. Outside the required headers and tokens, do not use em dashes; use commas or semicolons. Pending items in italics: *TBD*.
