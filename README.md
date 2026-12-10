@@ -67,7 +67,7 @@ codex "Fetch and follow the setup instructions at https://raw.githubusercontent.
 
 ## 📦 What will you find here?
 
-- **14 skills** in total: 9 covering the spec-driven workflow (`default` profile), +2 for a dedicated UI/UX pass (`ui-ux` profile), +3 installed with any profile (`utils` pack)
+- **15 skills** in total: 10 for spec-driven development and quick fixes (`default` profile), +2 for a dedicated UI/UX pass (`ui-ux` profile), +3 installed with any profile (`utils` pack)
 - **6 subagents** for architecture, implementation, testing, UI, and review
 - **2 catalog profiles**: `default` and `ui-ux` (adds `/aisy-ui-spec` and `/aisy-clarify-uix`)
 - **1 automatic skill pack**: `utils` (`/aisy-clarify`, `/aisy-digest`, `/aisy-for-dummies`), installed with either profile
@@ -78,7 +78,9 @@ And the catalog keeps growing as new skills and agents are added.
 
 ## 🔁 How it works
 
-Point your agent at the setup URL once — that's the only install step. `/aisy-constitution` bootstraps the specs (product-spec, tech-spec, roadmap), then every feature goes through the same closed loop: `/aisy-specify-feature` scopes it, `/aisy-clarify` closes any decision gaps, `/aisy-plan-feature` breaks it down, `/aisy-implement-feature` builds it, and `/aisy-clean-feature` closes the loop by aligning the specs again before the next feature starts.
+Point your agent at the setup URL once. `/aisy-constitution` bootstraps the specs (product-spec, tech-spec, roadmap). In the full workflow, `/aisy-specify-feature` scopes the feature, `/aisy-clarify` closes any decision gaps, `/aisy-plan-feature` breaks it down, `/aisy-implement-feature` builds it, and `/aisy-clean-feature` aligns the specs again.
+
+For a reproducible bug with a localized, verifiable fix, pass a description or existing issue to `/aisy-quick-fix` in Claude Code or `$aisy-quick-fix` in Codex CLI. The skill works on a branch and captures reproduction and verification evidence. If the fix reaches architecture, public contracts, data, or permissions, it preserves the work and hands it off to the full workflow.
 
 <p align="center">
   <img src="assets/skill-cycle.svg" alt="Setup feeds into a repeating cycle: constitution, specify-feature, plan-feature, implement-feature, clean-feature, back to constitution" width="720">
@@ -95,6 +97,7 @@ Point your agent at the setup URL once — that's the only install step. `/aisy-
 | `/aisy-tech-spec` | Generates or updates `specs/tech-spec.md` (the technical how) from the product-spec. |
 | `/aisy-roadmap` | Generates `specs/roadmap.md` from the product-spec and tech-spec. |
 | `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
+| `/aisy-quick-fix` | Delivers a localized bug fix from a description or issue with reproduction and verification evidence. |
 | `/aisy-specify-feature` | Detects features from various sources (including open GitHub issues) and scaffolds a `requirements.md` per feature. |
 | `/aisy-plan-feature` | Generates `plan.md` from a `requirements.md`, attributing tasks to subagents. |
 | `/aisy-implement-feature` | Orchestrates the execution of one or more `plan.md` files using git worktrees. |
@@ -116,7 +119,7 @@ Point your agent at the setup URL once — that's the only install step. `/aisy-
 
 ## 🎨 Catalog: `ui-ux` profile
 
-Everything in `default`, plus two skills for a dedicated UI/UX pass (11 skills total, same 6 agents):
+Everything in `default`, plus two skills for a dedicated UI/UX pass (12 profile skills and 6 agents):
 
 | Skill | What it does |
 |-------|----------|

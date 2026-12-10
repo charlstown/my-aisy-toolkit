@@ -12,7 +12,7 @@ Every newly installed skill uses `aisy-<name>`, except where Other renames it to
 
 | If you need… | Choose… | You will get |
 |---|---|---|
-| The complete workflow to define, plan, build, and close features | **`default`** | 10 spec-driven development skills and 6 specialized agents. |
+| The complete feature workflow and a quick path for localized bug fixes | **`default`** | 10 skills and 6 specialized agents. |
 | The above plus interface design and UI/UX decision clarification | **`ui-ux`** | Everything in `default` + 2 UI/UX skills. |
 | Extra help to research, understand, or review documents | **`utils`** | An automatic pack of 3 skills, installed with either profile. |
 
@@ -22,7 +22,7 @@ The tables below describe every installed item.
 
 ### `default` profile
 
-This is the complete spec-driven development workflow, from defining the product through implementing and closing a feature.
+This profile covers the full spec-driven development workflow and localized fixes.
 
 | Skill | What it does |
 |---|---|
@@ -31,10 +31,13 @@ This is the complete spec-driven development workflow, from defining the product
 | `aisy-tech-spec` | Documents the technical solution—stack, architecture, data, integrations, and operations—in `specs/tech-spec.md`. |
 | `aisy-roadmap` | Turns the ProductSpec and TechSpec into phases, dependencies, and completion criteria in `specs/roadmap.md`. |
 | `aisy-new-issue` | Investigates a bug or feature request and opens a well-documented GitHub issue. |
+| [`aisy-quick-fix`](skills/quick-fix/SKILL.md) | Reproduces and verifies a localized bug fix from a description or existing issue, on a working branch. |
 | `aisy-specify-feature` | Turns an idea, issue, URL, document, or roadmap into a numbered folder with `requirements.md`. |
 | `aisy-plan-feature` | Generates an actionable `plan.md` from requirements and assigns each task to the right agent. |
 | `aisy-implement-feature` | Executes pending plans and manages dependencies, retries, and task status. |
 | `aisy-clean-feature` | Aligns root specs with a completed feature, archives its folder, and closes the related issue. |
+
+Use `/aisy-quick-fix` in Claude Code or `$aisy-quick-fix` in Codex CLI. When the correction affects architecture, public contracts, data, or permissions, the skill preserves the work and hands it off to the full workflow.
 
 ### `ui-ux` profile
 
