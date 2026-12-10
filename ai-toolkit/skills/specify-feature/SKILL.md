@@ -91,7 +91,7 @@ Normalize every detected feature into `{ title, raw_description, source, source_
 
 `source_issue_url` is set **only** when the feature carries a real, canonical GitHub issue URL this run actually obtained: a single-issue URL in 1a, an issue from the 1c list, or the canonical issue URL in the `Issue` cell (or link) of a `specs/roadmap.md` row picked in 1b. It is `null` for every other source — files, roadmap rows whose issue cell is `—` or has no issue link, generic URLs, and free-text prompts — and it stays `null` for an issue when 1c could not resolve `{owner}/{repo}`. Never infer or reconstruct it from anything else. When a row and an issue are the same item (1c-bis), the canonical URL is the same value from both.
 
-`roadmap_row` tells the later roadmap update how this candidate relates to the roadmap. It is `planned` (a row in `Planned` state), `specified` (a `Specified` row without a folder), or `none` (no row: an issue not in the roadmap, or a source other than the roadmap). This step only records it. Do not edit `specs/roadmap.md` here.
+`roadmap_row` tells the later roadmap update how this candidate relates to the roadmap. It is `planned` (a row in `Planned` state), `specified` (a `Specified` row without a folder), or `none` (no row: an issue not in the roadmap, or a source other than the roadmap). This step only records it. Do not edit `specs/roadmap.md` here: Step 3 resolves or reserves the item ID, and Step 4a is the only step that writes the file.
 
 `roadmap_item` is the exact ID of a uniquely associated row or PoC in `specs/roadmap.md`, matching `^[FP]\d+\.\d+$`, such as `F2.3` or `P0.1`. Copy the existing ID as written for a selected roadmap item, including when that roadmap was supplied as the explicit input file. For other sources, associate an existing item only if an explicit item ID or the exact canonical issue URL already resolved in 1a or 1c identifies that item unambiguously. Keep it `null` if there is no verified association (for example, an issue whose URL appears on several rows). Record an unresolved association as a definition gap when one was expected. A roadmap association leaves the source issue URL unchanged. Rows and issues are matched only by ID or exact canonical URL, never by title.
 
@@ -102,18 +102,32 @@ Normalize every detected feature into `{ title, raw_description, source, source_
   3. If the user's original message already expressed a preference (e.g., named a subset), pre-filter the options to that subset before asking, but still confirm.
   4. If the user selects nothing meaningful, default to **All**.
 
-### Step 3 — Assign stable feature IDs and branches
+### Step 3 — Assign stable feature IDs, branches and roadmap items
 
-For the selected features, the orchestrator resolves duplicates and reserves IDs **before** dispatching writers:
+For the selected features, the orchestrator resolves duplicates and reserves feature IDs and roadmap item IDs **before** dispatching writers:
 
 1. Inspect existing feature folders under `specs/` in the current checkout and available Git worktrees. Read the feature's requirement headers and plan ID if present. Within the selected batch and against existing specs, match by exact `Roadmap Item:` or canonical `Source Issue:` when present. Also retain the existing check for a known matching feature, such as a repeated specification of the same roadmap item from before these headers were added. Do this even for a `Specified` row that came back as a candidate, so no second `requirements.md` is generated for it. A folder without `Roadmap Item:` is matched to a row through its canonical `Source Issue:` only. If that URL matches more than one row, report the ambiguity and do not pick a row by approximation. If there is a match, report and reuse its existing location and identity by leaving it untouched. Distinct features with the same slug get separate IDs. If the references point to different existing features, report the ambiguity and leave those specs untouched.
 2. Use the same creation date for `Created` (`YYYY-MM-DD`) and for the date component of the ID (`YYYYMMDD`). Build a slug from the title with lowercase ASCII letters, digits and single hyphens between segments. Transliterate accented and other non-ASCII letters to their ASCII base first (for example `ó` → `o`, `ñ` → `n`). Normalize spaces and punctuation to hyphens, collapse adjacent hyphens, and trim end hyphens. Use `feature` if the slug would be empty.
 3. Form `{id} = {YYYYMMDD}-{slug}`. An ID must match `^\d{8}-[a-z0-9]+(-[a-z0-9]+)*$` and contain at most 40 characters. Shorten only the slug and trim its end hyphen to fit. If a distinct feature owns the base ID, use the first free suffix starting at `-2` and shorten the slug again when needed to fit the suffix within 40 characters. Check occupied folder names, recorded plan IDs, existing branch names that would conflict, and IDs already reserved for this invocation before selecting each ID.
 4. The folder for a new feature is `specs/{id}/`, using the same immutable ID that will appear in the plan. Use `{id}` as the branch name in the template. Preserve existing feature IDs, folder paths, and declared branches on later runs, even if a title or a roadmap phase has changed. Check that each new destination is still free before handing it to a writer. If a distinct feature took it, allocate the next free suffix. Treat a matching feature as already specified. Never replace an existing `requirements.md`.
+5. Resolve or reserve the roadmap item of each feature that will get a new `requirements.md`, as described below.
+
+#### Roadmap item
+
+The roadmap contract lives in the `roadmap` skill (`## Roadmap model`, `## Item identity`, `### Open the next phase` and `### Consumer model`). Follow it. This step only reads `specs/roadmap.md`; Step 4a writes it.
+
+- **No `specs/roadmap.md`:** do not create one and do not assign IDs. Keep `roadmap_item = null`, skip Step 4a and suggest `{invoke aisy-roadmap}` in the Step 5 summary.
+- **Existing row:** look the feature up by its `roadmap_item` or, if it has none, by its canonical `source_issue_url` in the `Issue` cells (in the older model, any issue link in the row). This also applies to candidates with `roadmap_row = none`, such as an issue URL passed explicitly. With exactly one match, set `roadmap_item` to that row's ID and `roadmap_row` to `planned` or `specified` according to its status. A `Done` or `Dropped` row, or an ID listed only in `Closed phases`, keeps the link but is never edited or duplicated: report it.
+- **Ambiguous row:** if several rows match, or the ID and the URL point to different rows, keep `roadmap_item = null`, do not reserve an ID, do not add or edit any row, record a definition gap and report the row IDs. Never choose by title or slug similarity.
+- **No row** (`roadmap_row = none` and no match): reserve a new ID now, so the writer puts the final value in `Roadmap Item:`. The row will go in the **target phase**: the `🟢 Active` phase; if there is none, the first `⏳ Planned` phase (lowest number); if there is none either, a new `Phase N+1`, where `N` is the highest phase number ever used, including closed ones. The ID is `F{target phase number}.{next unused sequence}` (`P0.{n}` if the target is Phase 0). Skip every ID that is or was ever used: open and `Dropped` rows, `Closed phases` `Items` cells (expand ranges), `Roadmap Item:` headers in existing `requirements.md` files across the current checkout and available Git worktrees, and IDs already reserved in this invocation. Several new features take consecutive free numbers.
+- **Older roadmap model** (no `Issue` column, or phases without a `**Status**` line): do not restructure it, add rows, promote phases or reserve IDs. Existing rows are still linked as above. Features without a row keep `roadmap_item = null`.
+- **More than one `🟢 Active` phase:** do not add rows or reserve IDs, and report it. Existing rows are still linked and updated.
 
 ### Step 3a — Read the relevant existing behavior and coverage
 
 Before dispatching writers, inspect the selected features' affected modules, relevant root specs, and existing tests and test scripts/CI configuration. Search by the behavior being changed, not only by feature names or numbered specs folders: completed feature folders may already have been deleted. Read the relevant assertions or scenarios before claiming coverage; a test filename or an old completed plan is not evidence by itself. Keep this discovery scoped to the affected behavior rather than auditing the entire suite.
+
+While reading the root specs (`specs/product-spec.md`, `specs/tech-spec.md` and any other `specs/*-spec.md`, such as `ui-spec.md`, `css-spec.md`, `infra-spec.md` or `security-spec.md`), note the exact headings of the sections each feature affects. They become its `Spec impact` inventory.
 
 For each feature, distinguish the requested change from existing behavior and identify concrete test references when available. If code or tests cannot be inspected, record that limitation; do not assume either that coverage exists or that it must be built from scratch. This is a read-only inspection, not a test execution step.
 
@@ -125,7 +139,9 @@ Features are independent of each other — dispatch **one subagent per feature i
 - The feature's `raw_description` (issue body, roadmap row + surrounding phase context, file excerpt, or the user's original prompt) — this is what `$ARGUMENTS` in the template stands for
 - The scoped existing-behavior and coverage findings from Step 3a, including concrete paths/test names and inspection limitations. Share relevant findings across features that touch the same behavior.
 - The feature's `source_issue_url` when it is set — the subagent writes it verbatim into the `Source Issue:` line of the template. When it is `null`, state explicitly that there is no source issue and that the `Source Issue:` line must be deleted from the output
-- The feature's `roadmap_item` when it is set. The subagent copies it verbatim to `Roadmap Item:` immediately after `Source Issue:` or, if that line is absent, immediately after `Feature Branch:`. If it is `null`, omit the line.
+- The feature's `roadmap_item` when it is set (found or reserved in Step 3). The subagent copies it verbatim to `Roadmap Item:` immediately after `Source Issue:` or, if that line is absent, immediately after `Feature Branch:`. If it is `null`, omit the line.
+- The affected root spec sections found in Step 3a for the `Spec impact` section, or the reason they could not be determined
+- The instruction to write only its `requirements.md`: subagents never edit `specs/roadmap.md`
 - The exact template below and the instruction to fill it **using only the information available**, without inventing decisions or trying to resolve ambiguity
 
 Template (fill every bracketed placeholder; keep section order and headings exactly as shown):
@@ -134,7 +150,7 @@ Template (fill every bracketed placeholder; keep section order and headings exac
 # [FEATURE NAME]
 Feature Branch: [id]
 Source Issue: [full GitHub issue URL, e.g. https://github.com/{owner}/{repo}/issues/{n} — delete this entire line if the feature did not come from a GitHub issue]
-Roadmap Item: [existing roadmap item ID, e.g. F2.3 — delete this entire line if there is no verified association]
+Roadmap Item: [roadmap item ID from Step 3, e.g. F2.3 — delete this entire line if there is none]
 
 Created: [DATE]
 
@@ -211,6 +227,10 @@ Mark anything not resolvable from the source with the inline marker, e.g.:
 - Related coverage: [relevant test path and test/scenario name, and the behavior its assertions cover; or state that none was found within the inspected scope]
 - Inspection limits: [unavailable code/tests or unverified coverage, if any]
 
+## Spec impact
+
+- `specs/[root spec file]#[Exact section heading]`: [what this feature changes in that section]
+
 ## DEFINITION GAP
 
 - [ ] {open question or missing decision the source material does not resolve — worded so the user can answer it directly}
@@ -226,6 +246,7 @@ Rules for filling it:
 - **Specify observable contracts.** Do not turn copies of constants, configuration files (such as `cdk.json`) or spec prose into expected test content. Describe the semantic behavior to protect. Mock inputs/outputs are test setup, not acceptance outcomes; a check must be able to detect a defect in the real implementation.
 - **Route editorial style to review.** Preserve applicable style constraints (for example, avoiding em dashes) as review criteria for the judge, or the reviewer when no judge exists. Do not turn them into automated test requirements.
 - **Carry coverage evidence forward.** Keep `Existing Behavior & Coverage` concise and factual. Existing tests can support several acceptance outcomes; their presence does not prove they pass or cover the requested change. Leave the choice to reuse, extend, or add tests to `plan-feature`.
+- **Inventory the spec impact.** `Spec impact` lists the root spec sections the feature is expected to affect; `aisy-clean-feature` reads it as context when auditing the delivery. Keep the heading `## Spec impact` and use one bullet per section in the form ``- `specs/<file>.md#<Exact section heading>`: <expected change>``, with the heading text copied without its `#` marks. Append `(new)` after the closing backtick for a section that does not exist yet. `specs/roadmap.md` is never listed. Always keep the section: if no root spec is affected (or the repository has none), write the single bullet `- None: <short reason>`; if the impact cannot be determined, fully or partly, write `- Unknown: <what could not be inspected or decided>`, after any sections that are known. Keep `None` and `Unknown` in English.
 - **Do not try to resolve ambiguity.** Every open question, missing decision, or unconfirmed dependency goes into `## DEFINITION GAP` instead of being guessed at.
 - `DEFINITION GAP` always has at least one bullet. If nothing is genuinely unclear, write a single bullet: `- [x] No blocking gaps detected — source material is self-contained.`
 - Split `DEFINITION GAP` bullets naturally into clarification questions and dependency callouts; do not label them as separate subsections, just keep each bullet self-explanatory.
@@ -234,12 +255,33 @@ Rules for filling it:
 - `Source Issue:` is written **only** when the feature carries a non-null `source_issue_url` (Step 2) — paste that exact URL, unchanged. If there is no `source_issue_url`, delete the whole line: no `Source Issue: N/A`, no empty label, no leftover placeholder, and never reconstruct a link from the issue number, the repo name, the branch name or the wording of the source — a guessed link is worse than no link. Keep the label in English (`Source Issue:`), like `Feature Branch:`, `Created:`, `Status:` and `Input:`, whatever the user's language.
 - Keep the label `Roadmap Item:` in English and the ID unchanged. Omit the line if `roadmap_item` is `null`. The two optional headers are independent. If both are present, `Source Issue:` comes first.
 
+### Step 4a — Update the roadmap
+
+After **all** subagents finish, the orchestrator itself updates `specs/roadmap.md` in a single pass. Skip this step if the file does not exist. Only features whose `requirements.md` was actually generated count: if generation failed, leave that feature's row untouched, add none for it and do not promote or create a phase on its behalf.
+
+Re-read the file right before editing. Each feature maps to exactly one row:
+
+| Feature's row | Edit |
+|---|---|
+| Existing, `Planned` | Change only its `Status` cell to `📝 Specified`. The row stays in its phase. |
+| Existing, `Specified` | None. |
+| Existing, `Done` or `Dropped`, or ambiguous | None. Report it. |
+| No row, ID reserved in Step 3 | Add one row to the active phase: `\| {roadmap_item} \| {title, at most 12 words} \| — \| 📝 Specified \| {[#N](source_issue_url) or —} \|`. |
+
+- **Never add a second row.** If a row with that ID or canonical issue URL is already there, apply the "Existing" cases to it. If the reserved ID now belongs to a different item, reserve the next free one and correct `Roadmap Item:` in the `requirements.md` generated in this run.
+- **No active phase and a row to add:** first promote the first `⏳ Planned` phase to `🟢 Active` (header emoji and `**Status**` line). If there is none, create `## 🟢 Phase N+1 — *TBD*` with the layout the `roadmap` skill defines for an undefined phase, but with `**Status** — 🟢 Active`, placed before `🗄️ Closed phases` if that section exists. Do this once, however many rows are added. Updating an existing row never changes any phase.
+- **Older roadmap model:** the only allowed edit is changing a linked `Planned` row's existing `Status` cell to `📝 Specified`. If the table has no `Status` column, write nothing. Report what was skipped and suggest `{invoke aisy-roadmap}`.
+- Leave everything else byte for byte. If anything changed, set `Updated` in the metadata to today.
+- After editing, count the rows in the active phase table. If there are more than 15, warn the user and suggest replanning with `{invoke aisy-roadmap}`. This warning does not block or undo anything.
+
 ### Step 5 — Summary
 
-After all subagents finish, show the user:
+After Step 4a, show the user:
 
 - The folders created (`specs/{id}/requirements.md`), one per feature.
 - Any candidates skipped because they already had a folder, including `Specified` rows already backed by a folder.
+- The roadmap changes: rows moved to `📝 Specified`, rows added (ID and phase), and whether a phase was promoted or created. Say so if nothing changed, and why (no `specs/roadmap.md`, older model, failed generation, row already `Specified`, `Done` or `Dropped`). If there is no roadmap, suggest `{invoke aisy-roadmap}`.
+- The warning when the active phase has more than 15 rows.
 - Any roadmap rows left untouched because several rows share the same issue URL or a legacy folder could not be matched unambiguously.
 - Whether GitHub was unavailable and only roadmap rows were used.
 - For each generated `requirements.md`: the number of `DEFINITION GAP` bullets (or "no gaps detected").
