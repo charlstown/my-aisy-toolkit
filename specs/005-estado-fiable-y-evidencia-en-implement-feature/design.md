@@ -23,9 +23,9 @@ Este documento define cómo `aisy-implement-feature` selecciona, importa, escrib
 | # | Decisión | Descartado | Por qué |
 |---|---|---|---|
 | D1 | Escritor único: el orquestador en modo secuencial y el worker de cada plan en paralelo. El coordinador paralelo solo lee y resume. El agente de tarea no escribe `plan.md` ni registra en Git. | Que el coordinador vuelva a copiar el estado. Que el agente marque su casilla. | Con un solo escritor por plan no hay sobrescrituras ni estados sin evidencia. |
-| D2 | Pertenece a la tarea todo cambio no ignorado de `<W>` respecto de `HEAD` posterior a su despacho. Precondición: `<W>` limpio antes de despachar. Solo así se usa `git -C <W> add -A`. | Lista de archivos declarada por el agente. `git stash` de los cambios ajenos. | El worktree es exclusivo del plan y ejecuta una tarea cada vez. Una lista declarada puede omitir archivos y el stash se comparte entre worktrees. |
+| D2 | El primer despacho exige un `<W>` limpio. El escritor identifica los cambios atribuibles a la tarea respecto del `HEAD` inicial y prepara únicamente sus rutas aprobadas. | Confiar solo en la lista de archivos declarada por el agente. `git stash` de cambios ajenos. | El worktree ejecuta una tarea cada vez. La revisión de rutas, blobs y modos detecta cambios ajenos antes del commit. |
 | D3 | Un commit por cada resultado `[x]` o `[blocked]`, con el bloque del plan y el trabajo de la tarea: `{tipo}: {id} {Txx} {título}`. | Commit por lote (actual). | Un bloqueo posterior no arrastra trabajo ya resuelto (SC-001). |
-| D4 | La importación reproduce en `<W>/<P>` la carpeta de origen seleccionada y la registra con un commit propio. La identidad se acredita por hash de blob. | Comparar bytes o leer `git status`. | Con `core.autocrlf=true`, una copia con LF figura como ` M` aunque el blob sea idéntico (comprobado). `git hash-object` aplica los mismos filtros en ambos árboles. |
+| D4 | La importación registra la instantánea del origen por rutas y hashes de blob. La importación, el resultado y la reanudación confirman el árbol Git validado desde un índice temporal, con hooks activos y comprobación posterior de padre, árbol, índice real y archivos. | Confirmar con pathspec, releer el worktree o confiar en el índice real durante el commit. Comparar solo bytes para validar la importación. | Los filtros de Git pueden normalizar el salto de línea sin cambiar el blob. El índice temporal separa el conjunto validado de archivos preparados concurrentemente en el índice real. |
 | D5 | Solo se ejecutan planes v1 válidos. Un v0 con pendientes se lista como "requiere migración" y se remite a `{invoke aisy-clarify}`. Un plan con `aisy_plan` > 1 se omite con aviso. | Ejecutar un v0 en modo heredado. Migrar dentro de `implement-feature`. | 004 trata v0 como solo lectura y asigna la migración autorizada a `aisy-clarify` (paso 1m). |
 | D6 | Sin soporte de worktree, se informa y se detiene la ejecución. | Respaldo actual con `git checkout -b`. | Ejecutar en `<R>` rompe la congelación del origen y mezcla cambios ajenos. |
 | D7 | Retirar con `git -C <R> worktree remove <W>` sin `--force`, solo con el plan completo, limpio, publicado y con PR. | Retirar siempre. Retirar desde el propio `<W>`. | Ejecutado desde dentro, Windows falla con `Permission denied` (salida 255) después de vaciar el contenido y dar de baja el worktree (comprobado). |
@@ -45,7 +45,7 @@ El prompt del worker reproduce literalmente la sección del protocolo de la skil
 
 ## Selección, rama y dependencias (T02)
 
-El descubrimiento aplica la precedencia de lectura de 004 y clasifica cada copia efectiva. Un v1 válido con al menos un `Txx` en `[ ]` o `[blocked]` es seleccionable. Su descripción incluye las pendientes, las bloqueadas, la ruta y el origen (`worktree`, `branch` o `main`). Un v1 inválido se notifica y no se ofrece. Un v0 se trata según D5. Su `Feature Branch:` solo sirve para localizar la copia que se cita. Las dudas no cuentan como tareas.
+El descubrimiento aplica la precedencia de lectura de 004 y clasifica cada copia efectiva. Un v1 válido con al menos un `Txx` en `[ ]` o `[blocked]` es seleccionable. El último resultado sin confirmar se ofrece para recuperación, incluso si ya tiene `[x]` en la copia de trabajo. Un plan completo confirmado en su rama, con worktree limpio si ya existe y entrega aún sin verificar, se ofrece solo para finalizar. La descripción incluye las pendientes, las bloqueadas, la ruta, el origen (`worktree`, `branch` o `main`) y el tipo de continuación cuando proceda. Un v1 inválido se notifica y no se ofrece. Un v0 se trata según D5. Su `Feature Branch:` solo sirve para localizar la copia que se cita. Las dudas no cuentan como tareas.
 
 | Observable para la rama `branch` | Acción |
 |---|---|
@@ -59,29 +59,32 @@ El descubrimiento aplica la precedencia de lectura de 004 y clasifica cada copia
 
 | Estado de la dependencia | Efecto en el plan que depende de ella |
 |---|---|
-| Completa según 004 (al menos una tarea y solo `[x]` o `[-]`) | Puede empezar |
-| Pendiente y seleccionada | Se ejecuta después y se reevalúa cuando aquella termina |
-| Pendiente y no seleccionada | No empieza; se sugiere añadirla a la selección |
-| Ausente: ningún v1 con ese `id` | No empieza; se informa |
-| Con alguna `[blocked]` o detenida en esta ejecución | No empieza; se informa |
 | En un ciclo | No empieza ningún plan del ciclo ni los que dependan de ellos |
+| Ausente: ningún v1 con ese `id` | No empieza; se informa |
+| Con alguna `[blocked]`, detenida o no iniciable en esta ejecución | No empieza, aunque esté seleccionada |
+| Completa según 004 (al menos una tarea y solo `[x]` o `[-]`) y confirmada en la copia efectiva | Puede empezar |
+| Parece completa, pero su último resultado sigue sin confirmar | Espera si se seleccionó la recuperación. En caso contrario, se informa del bloqueo. |
+| Pendiente y seleccionada | Se ejecuta después y se reevalúa cuando aquella termina |
+| Pendiente y no seleccionada | No empieza y se sugiere añadirla a la selección |
 
 Los demás planes continúan. Compartir rutas ya no constituye una dependencia: solo justifica avisar de riesgo de conflicto al elegir el modo paralelo.
 
 ## Importación (T03)
 
-Conjunto de origen `O`: `git -C <R> ls-files -co --exclude-standard -- <P>`, menos `git -C <R> ls-files -d -- <P>`, que son los archivos borrados localmente. Incluye los archivos sin seguimiento y los modificados, y excluye los ignorados (comprobado). `<W>/<P>` es "igual al origen" si contiene exactamente los archivos de `O` y, para cada uno, `git -C <R> hash-object -- <f>` coincide con `git -C <W> rev-parse HEAD:<f>` si está registrado o con `git -C <W> hash-object -- <f>` si no lo está.
+El conjunto de origen `O` sale de `git -C <R> ls-files -z -co --exclude-standard -- <P>` menos los borrados locales de `git -C <R> ls-files -z -d -- <P>`. La igualdad exige las mismas rutas y blobs, con los filtros de Git aplicados por `hash-object --path=<f>` al archivo de trabajo. Se compara la instantánea del origen al iniciar y terminar para detectar cambios sin escribir en `<R>`.
 
-Importar consiste en copiar `O` a `<W>/<P>`, aplicar `git -C <W> rm` a los archivos borrados en origen y comprobar la igualdad. Después se ejecuta `git -C <W> add -A -- <P>`. Si `git -C <W> diff --cached --quiet` sale con 1, se crea el commit `chore: {id} importar {carpeta}`. Con 0, la carpeta ya estaba registrada. Nunca se escribe en `<R>`. La congelación del origen se acredita al comparar `git -C <R> status --porcelain -- <P>` y los hashes de `O` al inicio y al final.
+El escritor verifica el índice antes de copiar o preparar. Se detiene si encuentra conflictos, rutas preparadas ajenas a `<P>` o blobs o borrados ya preparados que difieren de la instantánea. Solo copia las rutas del origen y aplica `git rm` a archivos heredados en una rama nueva que el origen eliminó. Después de `git add -A -- <P>`, obtiene el árbol con `write-tree` y valida su diferencia completa respecto de la base y los blobs de `<P>`. Confirma ese árbol con el asunto `chore: {id} import <folder>`, siguiendo D4, o reutiliza el estado si el árbol ya coincide con el de la base.
 
-Estados al entrar en `<W>`. Hay "commit del protocolo" si `git -C <W> log -1 --format=%h -F --grep="{id} " -- <P>` devuelve una línea.
+El protocolo de D4 materializa el árbol verificado con `read-tree` en un índice temporal. Mantiene los hooks, confirma sin pathspec y compara el padre y el árbol del commit con los valores aprobados. También vuelve a comprobar el índice real y la copia de trabajo. Una diferencia concurrente o un fallo detiene la ejecución y conserva los archivos, el índice real y cualquier commit ya creado.
+
+Los estados de importación se aplican en orden. Un commit del protocolo tiene el asunto de importación o de registro de tarea para el ID del plan en el historial de `<P>`.
 
 | Estado | Observable | Acción |
 |---|---|---|
-| Importación pendiente | `git -C <W> cat-file -e HEAD:<P>/plan.md` sale con 128 y `<W>/<P>` no existe | Importar |
-| Copiada sin registrar | Sin commit del protocolo. `git -C <W> status --porcelain -- <P>` muestra cambios y la copia de trabajo es igual al origen | Crear el commit de importación |
-| No acreditable | Caso sin registrar o sin commit del protocolo donde `<W>/<P>` difiere del origen o el origen no existe. También cuando faltan `plan.md` o el `requirements` del frontmatter | Detenerse sin escribir y mostrar `git diff --no-index --stat <R>/<P> <W>/<P>`. Solo con confirmación explícita, registrar la copia de `<W>` tal cual o importar el origen |
-| Registrada | `cat-file -e` sale con 0. `id` coincide, `git -C <W> symbolic-ref --short HEAD` es `branch` y hay commit del protocolo o una copia igual al origen | Reutilizar `<W>`. Si difiere del origen, informar con el mismo `diff --no-index --stat`. Continuar con la reanudación |
+| Registrada | El plan y los requisitos coinciden en identidad y rama en el worktree y en `HEAD`. La procedencia se acredita por commit del protocolo, coincidencia de la copia confirmada con el origen o commit de rama verificado al descubrir el plan. | Reutilizar `<W>`. Si el origen falta o difiere, informar y continuar con la reanudación. |
+| Importación pendiente | El origen está completo y el worktree de una rama recién creada tiene la carpeta heredada intacta, o la carpeta falta tanto en el worktree como en `HEAD`. | Importar tras verificar el índice. |
+| Copiada sin registrar | El origen y el worktree están completos y coinciden, hay cambios para registrar y la identidad de cualquier plan en `HEAD` es compatible. | Crear el commit de importación tras verificar el índice. |
+| No acreditable | La copia está incompleta, presenta otra identidad o su procedencia sigue sin acreditarse. | Detenerse sin escribir. Conservar ambas copias y mostrar la diferencia o el archivo faltante. |
 
 `git diff --no-index` sale con 0 si las carpetas son iguales y con 1 si difieren. También compara archivos ignorados, así que solo sirve para informar. Un `symbolic-ref` con salida 1 (`HEAD` desacoplado o rebase en curso) detiene el plan.
 
@@ -114,7 +117,7 @@ Un informe es insuficiente si falta un `STATUS:` válido o el `EVIDENCE:`, si so
 
 Hay un solo reintento por tarea y ejecución, compartido entre bloqueo e informe insuficiente. La edición del bloque solo cambia la casilla y sus sublíneas, y conserva `Check`. `[x]` añade `Evidence` y retira un `Reason` previo. `[blocked]` crea o sustituye su `Reason`. Cada sublínea tiene como máximo 300 caracteres; el detalle va a un artefacto de `<P>` enlazado. El plan se revalida con el paso 5a de `aisy-plan-feature`. `git -C <W> diff --unified=0 HEAD -- <P>/plan.md` solo puede mostrar ese bloque.
 
-Commit: `git -C <W> add -A` y `git -C <W> commit -m "{tipo}: {id} {Txx} {título}"`. `{título}` es el nombre de la tarea anterior a `:`. `{tipo}` es un prefijo de la convención del repositorio acorde al cambio, o `chore` si solo registra estado. El mensaje no incluye `#N`. Si el commit falla, por ejemplo por un hook, se conserva todo, se muestra la salida de Git y se detiene el plan. Tras un `[blocked]`, el plan también se detiene. El resultado se comprueba con `git -C <W> log -1 --format=%s` y con `status --porcelain` vacío.
+El escritor prepara solo las rutas literales aprobadas y valida el árbol completo respecto del `HEAD` inicial, incluidos el bloque, los modos y los blobs. El resultado se confirma con D4 y el asunto `{tipo}: {id} {Txx} {título}`. `{título}` es el nombre de la tarea anterior a `:`. `{tipo}` es un prefijo de la convención del repositorio acorde al cambio, o `chore` si solo registra estado. El mensaje no incluye `#N`. Antes de avanzar, el escritor revisa el resultado en el commit y comprueba que `status --porcelain` esté vacío. Un fallo o un resultado `[blocked]` detiene el plan y conserva el worktree.
 
 ## Reanudación (T06)
 
@@ -127,7 +130,7 @@ Cada plan sigue este orden: importación, resultado pendiente de commit y, por �
 | Trabajo sin resultado | Hay cambios, pero `plan.md` es igual a `HEAD` | Ambiguo |
 | Ambiguo | Cualquier otro caso: varios bloques o la cabecera modificados, `[x]` sin evidencia válida, conflictos (`UU`) o `HEAD` desacoplado | Detenerse y pedir revisión |
 
-Para la revisión se muestran `git -C <W> status --short` y el diff del plan. Hay tres opciones. La predeterminada es revisar a mano y relanzar. Con confirmación explícita, los cambios se registran tal cual en `chore: {id} registrar cambios previos` si el plan sigue siendo v1 válido, por ejemplo tras editarlo con `aisy-clarify` en `<W>`. Si el caso es trabajo sin resultado, también pueden atribuirse a la primera tarea pendiente y despacharla sobre ellos. Nunca se descartan cambios. Un `[blocked]` se reanuda con su `Reason` como contexto. Si es `@human`, se presentan de nuevo sus pasos.
+Un resultado coherente pendiente vuelve a pasar por la validación del árbol y el protocolo D4 con el mismo bloque, sin reenviar la tarea. Para una revisión se muestran `git -C <W> status --short` y el diff del plan. La persona reconcilia el estado antes de relanzar. El worker paralelo comunica la necesidad de revisión. Un `[blocked]` se reanuda con su `Reason` como contexto. Si es `@human`, se presentan de nuevo sus pasos.
 
 ## Finalización (T07)
 
@@ -139,6 +142,8 @@ Para la revisión se muestran `git -C <W> status --short` y el diff del plan. Ha
 | `git worktree remove` rechaza la retirada (salida 128 con cambios o archivos sin seguimiento) | Sin cambios | Conservar y mostrar el mensaje de Git |
 
 Título de la PR: `{prefijo}: {title}`. El prefijo pertenece a la convención vigente; en este repositorio es `release`, `feature`, `fix` o `chore`, y lo valida `pr-title-check.yml`. La base se elige según D8. El cuerpo incluye los lotes, la ruta del plan y `Refs #{issue}` si `issue` no es `null`. No se usan palabras de cierre, `gh issue close` ni `gh issue comment`, ni se busca `> GitHub: #N`: `aisy-clean-feature` cierra el issue. Antes de retirar se listan los ignorados con `git -C <W> status --porcelain --ignored`, porque Git los borra sin `--force` (comprobado). La rama no se borra.
+
+Si un plan completo y limpio aún carece de publicación y PR verificadas, el siguiente arranque puede seleccionarlo solo para finalizar en su rama existente. El modo se comunica al worker. Antes de importar, recuperar o publicar, el escritor acredita de solo lectura el commit completo seleccionado, la rama y la limpieza del worktree. Si coinciden, pasa directamente a la entrega. Si hay cambios, conserva el worktree y se detiene.
 
 ## Reparto y verificación
 
@@ -159,7 +164,7 @@ Comprobado con git 2.52.0.windows.1 y `core.autocrlf=true` en un repositorio des
 
 1. Subagentes anidados. El worker paralelo despacha agentes de tarea. La documentación de Claude Code indica que un subagente no puede lanzar otros, aunque hay informes de cambios recientes. En Codex no se ha comprobado. D1 se mantiene igual, pero T04 y T09 deben verificarlo en ejecución real.
 2. Evidencia validada por su forma. Un comando o resultado inventado pasaría el filtro. La revisión de T10 y los enlaces a `verification.md` lo mitigan.
-3. La búsqueda `-F --grep="{id} "` es heurística. Un falso positivo solo hace reutilizar `<W>`, que la precedencia ya prefiere.
+3. La procedencia por asunto identifica el commit de protocolo junto con la identidad y los requisitos válidos de la copia confirmada. La comprobación de padre y árbol sigue siendo obligatoria al registrar resultados nuevos.
 4. Planes ejecutados con la versión anterior (commits por lote sin `{id}`) piden una revisión en la primera reanudación.
 5. 005 es un v0 cuya carpeta no está registrada en su worktree y ya no existe en `<R>`. Con la nueva skill sería "no acreditable" y además requiere migración, como indica la cabecera del plan.
 6. La gramática 5a no prohíbe `Check` en `[x]`, así que se conserva. Si T08 o T10 interpretan lo contrario, se retirará al marcar `[x]`.

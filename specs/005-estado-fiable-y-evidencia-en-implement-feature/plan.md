@@ -41,7 +41,8 @@ Este borrador usa el formato vigente. Antes de ejecutar, incorporar a su worktre
   - Evidence: [verification.md](verification.md) documenta importación, fallo de hook y recuperación, y carrera de índice corregida con Git real. E2E pendiente.
 - [x] @tester · T09 Verificar dependencias, despacho y entrega: seleccionar planes con problemas de dependencia y un plan independiente, revisar la rama y el contexto recibido por cada agente y comprobar en un repositorio de prueba autorizado que la PR deja abierto el issue vinculado.
   - Evidence: [verification.md](verification.md) registra rama y push local, dependencias y despacho simulado. PR e issue reales sin verificar.
-- [ ] @judge · T10 Revisar las dos rutas del orquestador: comprobar que la selección, escritura, evidencia y finalización comparten las garantías de 004 y que los límites de la tarea y del commit protegen cambios no relacionados.
+- [x] @judge · T10 Revisar las dos rutas del orquestador: comprobar que la selección, escritura, evidencia y finalización comparten las garantías de 004 y que los límites de la tarea y del commit protegen cambios no relacionados.
+  - Evidence: Juez PASS tras revisar índice temporal, entrega reanudable y dependencias. git diff --check correcto; E2E pendiente.
 
 ## Alcance de validación
 

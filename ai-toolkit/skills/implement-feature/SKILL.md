@@ -47,12 +47,16 @@ A task is only a line with a `Txx` ID that follows the v1 task grammar (the Step
 
 For a valid v1 plan in its worktree, also check whether the plan file differs from its committed copy in `HEAD`. Check the index and the working file. A changed tracked plan needs recovery even if its final task already shows `[x]`. A complete-looking worktree plan with no committed copy does not establish a completed dependency.
 
+For a complete plan recorded on its declared branch, use the read-only delivery checks in Step 5 before classifying it. Check the effective commit against the target base, PR and remote branch. If a target is ambiguous, a push or PR is missing, or a read fails, delivery is unverified. Keep that plan selectable for finalization when its worktree is clean or its existing branch can be checked out in a worktree. Record the exact completed commit for a finalization-only selection.
+
 | Effective copy | Action |
 |----------------|--------|
 | Valid v1 with at least one pending task (even if all of them are `[blocked]`) | Selectable |
 | Valid v1 worktree copy with a tracked plan changed relative to `HEAD` and no pending tasks | Selectable for recovery |
 | Valid v1 with no pending tasks, but no committed copy | Not offered. Report the missing committed copy. |
-| Valid v1 with no pending tasks and no unrecorded plan result | Not offered. Counts when evaluating dependencies if its completed state is committed. |
+| Complete v1 with verified delivery | Not offered. Counts when evaluating dependencies. |
+| Complete v1 clean on its existing declared branch, with delivery unverified | Selectable for finalization only. Use its recorded result to resume push and PR checks. |
+| Other valid v1 with no pending tasks | Not offered. Report why it cannot start or finalize. |
 | Invalid v1 | Report the violation and do not offer it; do not switch to another copy |
 | v0 (no frontmatter) with pending tasks | List it as "requires migration" and refer the user to {invoke aisy-clarify}; never execute or migrate it here. Its `Feature Branch:` only serves to locate the copy you cite |
 | `aisy_plan` greater than 1 | Skip it with a warning |
@@ -78,7 +82,7 @@ echo ".worktrees/" >> <R>/.gitignore
 - `question`: `"Which plan(s) do you want to develop?"`
 - `header`: `"Plans"`
 - `multiSelect: true`
-- Options: one option per selectable plan, with `label` = the plan folder name (e.g. `20261210-contrato-plan`) and `description` = `"{N} pending tasks ({B} blocked) — {relative path} — source: {worktree|branch|main}"`. Indicate when recovery is needed. Always add an extra option `"All"` with `description` = `"Run all listed plans"`.
+- Options: one option per selectable plan, with `label` = the plan folder name (e.g. `20261210-contrato-plan`) and `description` = `"{N} pending tasks ({B} blocked) — {relative path} — source: {worktree|branch|main}"`. Indicate when recovery or finalization only is needed. Always add an extra option `"All"` with `description` = `"Run all listed plans"`.
 
 If the user selects none (empty response), inform them: `"You didn't select any plan. You can run {invoke aisy-implement-feature} again whenever you want."` and stop.
 
@@ -88,10 +92,10 @@ If the user selects none (empty response), inform them: `"You didn't select any 
 |-------------------------|----------------------------------------|
 | Part of a dependency cycle | No plan in the cycle starts, nor any plan that depends on them |
 | Absent: no valid v1 plan has that `id` | Does not start |
+| Has a `[blocked]` task, or was stopped or could not start in this run | Does not start |
 | Complete: at least one task, only `[x]` or `[-]`, and the completed state is committed in the effective copy | Can start |
 | Shows complete but its current result is uncommitted | Wait if that plan is selected for recovery. Otherwise report the missing recorded result and do not start its dependents. |
 | Incomplete, selected and still waiting to run | Runs after it; re-evaluate when it finishes |
-| Has a `[blocked]` task, or was stopped or could not start in this run | Does not start |
 | Incomplete and not selected | Does not start; suggest adding it to the selection |
 
 Re-evaluate right before starting each plan, reading the dependency's current effective copy. For every plan that does not start, tell the user which dependency prevents it and why, and count it as unfinished in the final summary. The other plans continue. If none can start, stop.
@@ -117,7 +121,7 @@ Sharing files is not a dependency. If two plans without a dependency between the
 
 Do this for each plan right before it starts, once its dependencies allow it.
 
-The branch is always the `branch` value in the plan's frontmatter, used verbatim; never derive it from the folder name. `<folder>` is the plan's folder name under `specs/`.
+The branch is always the `branch` value in the plan's frontmatter, used verbatim; never derive it from the folder name. `<folder>` is the plan's folder name under `specs/`. For a finalization-only selection, run the pre-setup checks from Step 2a before creating or attaching anything. Use its existing declared branch and recorded plan, stopping for review if either has changed or is missing.
 
 Run `git -C <R> worktree list --porcelain` again and apply the first row that matches:
 
@@ -134,9 +138,17 @@ Record the **absolute path** of the worktree (`{worktree_path}`) and the branch 
 
 ---
 
+### Step 2a — Verify a finalization-only selection
+
+This is a read-only check. Before worktree setup, verify that the existing declared branch still points to the exact completed commit recorded in Step 0. Read the plan and its requirements from that commit. The plan must have the selected ID and branch, be valid v1, and have at least one identified task with every task in `[x]` or `[-]`. If a worktree is already registered for the branch, verify it below before continuing. Otherwise Step 2 may attach the verified existing branch to a worktree.
+
+After obtaining the worktree, and before publication, the writer verifies the checked-out branch and `HEAD` against the selection, confirms that the working plan and requirements still match that commit, and requires `git --no-optional-locks -C <W> status --porcelain=v1 --untracked-files=all` to be empty. On any mismatch, failed check or drift, stop for review and preserve the worktree. This mode skips Steps 2b and 4 entirely. It does not import, update or stage a plan, recover a result, or dispatch a task.
+
+---
+
 ### Step 2b — Import the plan folder
 
-Do this for each plan after Step 2 and before dispatching its first task. The orchestrator does it in sequential mode. The plan's worker does it in parallel mode. Pass the selected plan's source and, when read from a branch, the commit used for discovery.
+Do this for each execution-mode plan after Step 2 and before dispatching its first task. The orchestrator does it in sequential mode. The plan's worker does it in parallel mode. Pass the selected plan's source and, when read from a branch, the commit used for discovery.
 
 `<R>` is the main working tree, `<W>` is `{worktree_path}`, `<P>` is `specs/<folder>` and `{id}` is the `id` in the frontmatter. `git -C <W> symbolic-ref --short HEAD` must print `{branch}`; otherwise (it exits 1 on a detached HEAD or during a rebase) stop this plan. Record `git -C <W> rev-parse HEAD` as the import baseline.
 
@@ -170,16 +182,20 @@ A copy is **complete** when its `plan.md` is valid v1, declares the selected `id
 
 1. **Preflight the index.** Check the branch, import baseline and source snapshot again. Inspect `git -C <W> diff --cached --name-only --no-renames -z HEAD --` for all staged paths and `git -C <W> ls-files --unmerged -z` for conflicts. Stop if there are conflicted index entries, any staged path outside `<P>`, or any staged change inside `<P>` whose blob or deletion differs from the intended source snapshot. Protect those existing staged changes as well as worktree files.
 2. **Stage and validate the snapshot.** Run `git -C <W> add -A -- <P>`, then obtain the immutable indexed tree with `git -C <W> write-tree`. Compare that tree to the baseline using `git -C <W> diff --name-only --no-renames -z <baseline> <tree> --`. Every changed path must be within `<P>`. Check `git -C <W> ls-tree -r -z <tree> -- <P>` against the source snapshot for the exact path set and blob hashes, and confirm the indexed plan and requirements are complete. If the tree equals the baseline tree, proceed only after verifying that the committed copy matches the snapshot.
-3. **Commit the validated tree.** For a nonempty import, reserve a unique temporary index path outside the worktree with no file at that path. Run the following commands with a process-local `GIT_INDEX_FILE` pointing to that path. Between the two commands, recheck the branch, baseline, source, worktree copy and real indexed tree with the original Git environment. If any differs from what was just validated, stop and retain the real index and files.
+3. **Commit the import.** Use **Commit a validated tree** below with the subject `chore: {id} import <folder>`. Check the source snapshot and its match with the worktree folder before the commit and after verifying it.
+
+#### Commit a validated tree
+
+The import, task-result and recovery paths use this protocol after validating the full indexed tree. Keep the approved branch, baseline commit, tree ID, subject and working snapshot for the operation.
+
+1. Reserve a unique temporary index path outside the worktree, with no file at that path. Set `GIT_INDEX_FILE` only for `git -C <W> read-tree <tree>` and the commit command below.
+2. With the original Git environment, verify that the branch and baseline are unchanged, the real indexed tree is the approved tree, and the caller's working snapshot is unchanged. Stop if anything differs. With the temporary index environment, commit without a pathspec or staging options. Keep the normal Git hooks active.
 
    ```bash
-   git -C <W> read-tree <tree>
-   git -C <W> commit -m "chore: {id} import <folder>"
+   git -C <W> commit -m "<subject>"
    ```
 
-   Use no pathspec or staging options on the commit. The temporary index holds the verified tree, independently of any later staged changes in the real index. Keep the normal Git hooks active.
-
-4. **Verify before dispatch.** Inspect the resulting commit's parent and tree against the recorded baseline and validated tree. Check that the real index, worktree plan files and source still match their verified state. A Git failure or any difference, including a hook changing the tree or a concurrent edit, stops the plan for review. Report the observed state and preserve the real index, files and any created commit. Remove only the temporary index you created and restore the original process environment.
+3. With the original Git environment, verify the resulting commit has the expected branch, sole parent, tree and subject. Check again that the real index and the caller's working snapshot match. On any failure or unexpected difference, including a concurrent edit or a hook changing the tree, stop for review. Report what Git recorded and preserve the real index, files and any created commit. Remove only the temporary index created for this operation and restore the original process environment, including on failure.
 
 #### Reuse
 
@@ -197,7 +213,7 @@ Each plan has one writer. That writer imports its folder, updates its `plan.md` 
 
 #### SEQUENTIAL mode (one plan at a time)
 
-The orchestrator is the writer. Re-evaluate the plan's dependencies (Step 1), set up its worktree (Step 2), and run the import (Step 2b), task loop (Step 4) and finalization (Step 5) in that worktree. Only when a plan finishes or stops do you start the next one.
+The orchestrator is the writer. Re-evaluate the plan's dependencies (Step 1) and set up its worktree (Step 2). For an execution-mode plan, run the import (Step 2b), task loop (Step 4) and finalization (Step 5). For a finalization-only plan, verify Step 2a and go directly to Step 5. Only when a plan finishes or stops do you start the next one.
 
 #### PARALLEL mode (up to 2 simultaneous workers)
 
@@ -206,7 +222,7 @@ Only use parallel mode when the active runtime exposes background plan workers a
 For up to two eligible plans at a time:
 
 1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Choose an available worker capable of dispatching task agents. Use `implementation-agent` if that profile is available, otherwise the available general-purpose worker.
-2. The worker is the sole writer for its plan. It applies Steps 2b, 4 and 5 in its assigned worktree. Each worker dispatches one task agent at a time.
+2. The worker is the sole writer for its plan. Pass the explicit mode and recorded completed commit when applicable. It applies Steps 2b, 4 and 5 for execution, or verifies Step 2a and goes directly to Step 5 for finalization only. Each execution-mode worker dispatches one task agent at a time.
 3. Wait for the workers to finish. The coordinator reads the reports and, when needed, the plan's persisted state. It never uses the reports to rewrite `plan.md`, stage or commit a worker's changes, or publish a worker's branch.
 4. Re-evaluate dependencies before launching another worker. If a worker reports that task-agent dispatch is unavailable, wait until the worker has ended before transferring ownership. Finish waiting for other active workers, explain the fallback and use sequential mode. Read the persisted plan in the existing worktree before resuming.
 
@@ -217,15 +233,17 @@ You are the sole writer for one plan. Run its pending tasks in order in the assi
 
 Plan path: {worktree_path}/specs/{folder}/plan.md
 Plan ID: {id}
+Plan mode: {execute_or_finalize_only}
+Selected completed commit for finalize_only: {completed_commit_or_none}
 Worktree path: {worktree_path}
 Branch: {branch}
 Main working tree (read-only source): {main_root}
 Branch created in this run: {yes_or_no}
 Discovery source and branch commit, if applicable: {plan_source_and_commit}
 
-Apply the shared protocol below in order. When a step requires a decision from the person, stop and report NEEDS_REVIEW, or PENDING_HUMAN for an @human task. Leave the task for the person. If the session cannot dispatch task agents, stop with NEEDS_REVIEW and the reason "task-agent dispatch is unavailable".
+Use the explicit mode. For finalize_only, verify Step 2a first and go straight to Step 5. Stop with NEEDS_REVIEW if the selected commit, plan, branch or worktree state differs. For execute, apply Steps 2b, 4 and 5 in order. When a step requires a decision from the person, stop and report NEEDS_REVIEW, or PENDING_HUMAN for an @human task. Leave the task for the person. If an execution-mode session cannot dispatch task agents, stop with NEEDS_REVIEW and the reason "task-agent dispatch is unavailable".
 
-{verbatim Steps 2b, 4 and 5 from this skill}
+{verbatim Steps 2a, 2b, 4 and 5 from this skill}
 
 Return the task IDs and their persisted states, the commit references for recorded results, the PR URL or the reason it was not created, and the worktree path and disposition.
 FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW | PENDING_HUMAN
@@ -235,7 +253,7 @@ FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW | PENDING_HUMAN
 
 ### Step 4 — Shared task loop
 
-> The writer for this plan runs this loop in the assigned worktree. Run Git commands and dispatch task agents from its absolute path.
+> The writer for an execution-mode plan runs this loop in the assigned worktree. Run Git commands and dispatch task agents from its absolute path.
 
 #### Recover a pending task result before dispatch
 
@@ -253,7 +271,7 @@ When stopping for review, report the worktree path, `git -C <W> status --short` 
 
 #### Select the next pending task
 
-After resolving any interrupted result, read `{worktree_path}/specs/<folder>/plan.md` again from the same worktree. Count only lines with a valid `Txx` ID and choose the first `[ ]` or `[blocked]` task in file order. Tell the user how many tasks there are in total and how many are completed. A recorded `[blocked]` remains pending on a new run and its `Reason` is part of the task context. If recovery just committed a `[blocked]` result, stop this run without dispatching it. If recovery completed the final task, proceed to finalization.
+After resolving any interrupted result, read `{worktree_path}/specs/<folder>/plan.md` again from the same worktree. Count only lines with a valid `Txx` ID and choose the first `[ ]` or `[blocked]` task in file order. Tell the user how many tasks there are in total and how many are completed. A recorded `[blocked]` remains pending on a new run and its `Reason` is part of the task context. If recovery just committed a `[blocked]` result, stop this run without dispatching it. If recovery completed the last pending task, proceed to finalization.
 
 Repeat the sub-steps for each pending task in order.
 
@@ -353,14 +371,11 @@ Validate the new plan against the v1 rules in Step 5a of `aisy-plan-feature`. Co
 
 **Commit and verify**
 
-Commit the result and changes from this task together. Confirm the branch and baseline still match and that the observed changes belong to the task. If you cannot distinguish changes made elsewhere from this task's work, stop without staging. The clean baseline from Step 4a applies across both attempts.
+Commit the result and changes from this task together. Confirm the branch and baseline still match. Record the approved snapshot as the exact path set changed by this task relative to the baseline, including the verified plan block and each intended blob, file mode or deletion. Inspect the worktree and index, using NUL-delimited paths and `--no-renames` when listing differences. Stop without staging if attribution is ambiguous, there are conflicts, or the index contains a path or version outside that snapshot. In recovery, accept prior staged entries only when they match the approved snapshot. The clean baseline from Step 4a applies across both attempts.
 
-```bash
-git -C <W> add -A
-git -C <W> commit -m "{type}: {id} {Txx} {title}"
-```
+Stage only the approved literal paths, including deletions, with `git --literal-pathspecs -C <W> add -A -- <approved-paths...>`. Run `git -C <W> write-tree` and check its full difference from the baseline. The staged path set, blobs and modes must match the approved snapshot. Check the plan block from the staged tree again. A new staged path, changed content or concurrent change stops the plan before any commit.
 
-Run the commit only after staging succeeds. Use the repository's commit type appropriate to the task, or `chore` if it only records progress. Use the task title before `:` and render any `#N` in it as `issue N` to avoid issue-closing syntax. If staging or commit fails, report Git's output, retain the worktree and index as they are, and stop before dispatching or finalizing. Do not retry the task to solve a commit failure.
+Use **Commit a validated tree** in Step 2b with the subject `{type}: {id} {Txx} {title}`. Use the repository's commit type appropriate to the task, or `chore` if it only records progress. Use the task title before `:` and render any `#N` in it as `issue N` to avoid issue-closing syntax. If staging or commit fails, report Git's output, retain the worktree and index as they are, and stop before dispatching or finalizing. Do not retry the task to solve a commit failure.
 
 After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block in `git -C <W> show HEAD:<P>/plan.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding. After a verified `[x]` commit, choose the next pending task from the active copy. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree.
 
@@ -368,13 +383,15 @@ After committing, confirm the subject with `git -C <W> log -1 --format=%s`, chec
 
 ### Step 5 — Finalization of each plan
 
-The plan's writer handles this step in both modes. Resolve the real plan from its worktree and compare the main-tree source with the snapshot from Step 2b. Report any divergence.
+The plan's writer handles this step in both modes. Resolve the real plan from its worktree. For an execution-mode plan, compare the main-tree source with the snapshot taken in Step 2b and report any divergence. For a finalization-only plan, recheck Step 2a before publishing.
 
 #### 5a. Check readiness and the delivery destination
 
 Only publish when the declared branch is checked out, the valid v1 plan in `HEAD` has at least one identified task and all identified tasks are `[x]` or `[-]`. The index and working tree must be clean according to `git -C <W> status --porcelain=v1 --untracked-files=all`. If a task or review is pending or blocked, a commit failed, or there are local changes, keep the worktree and report the condition without publishing.
 
 Resolve the push remote, target repository, PR base and allowed title prefixes from the repository's instructions and any base explicitly selected for this delivery under those rules. If the repository does not specify a base, verify the target remote's default branch. For example, on GitHub use `gh repo view <target-repo> --json defaultBranchRef --jq ".defaultBranchRef.name"`. Check that the selected base exists on the target remote and differs from the plan's `branch`. If any destination is ambiguous, ask in sequential mode or return `FINAL_STATUS: NEEDS_REVIEW` in parallel mode. Keep the worktree.
+
+For the discovery check in Step 0, use only read operations and skip any prompt. A verified delivery is an open PR with compliant title and body, the correct repository and base and the completed commit as its head, with the same commit at the published branch. A merged PR for the completed commit into that base also verifies delivery when the head branch has been removed. Otherwise leave delivery unverified.
 
 #### 5b. Publish the branch and open or reuse its PR
 
