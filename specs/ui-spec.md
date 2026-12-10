@@ -4,7 +4,7 @@
 > | **Status** | 🟢 Locked for F1.4 |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-08-02 |
+> | **Updated** | 2026-12-10 |
 > | **Version** | v0.1 |
 
 ---
@@ -33,14 +33,18 @@ Referencia de estilo: [FlorianBruniaux/claude-code-ultimate-guide](https://githu
 │ ## ⚡ Quick start                                │ ← sección principal, hace de instalación
 │  1. bloque de código: one-liner (fetch)         │    Y de primer uso a la vez
 │  2. alt. copy-paste (setup-ai.md)               │
-│  3. bloque de código: /constitution              │
+│  3. párrafo sobre Other (experimental)          │ ← enlaza setup-other.md
+│  4. bloque de código: /constitution              │
 ├────────────────────────────────────────────────┤
 │ ## 📚 Catalog — default profile                 │
 │  tabla Skills (12 filas, siempre visible)       │
 │  tabla Agents (6 filas, siempre visible)        │
 │  nota Codex CLI best-effort                     │
 ├────────────────────────────────────────────────┤
-│ ## 🗂️ Project structure                         │ ← árbol corto (solo lo instalable)
+│ ## 🔭 Optional local observability              │
+│  resumen, prompt de configuración y enlace     │
+├────────────────────────────────────────────────┤
+│ ## 🗂️ Project structure                         │ ← árbol corto
 ├────────────────────────────────────────────────┤
 │ ## 📝 Good to know                              │ ← reinstall/update + tabla de params
 └────────────────────────────────────────────────┘
@@ -50,7 +54,7 @@ Referencia de estilo: [FlorianBruniaux/claude-code-ultimate-guide](https://githu
 
 #### Quick start como sección principal (no como "Install" separado)
 
-Decisión explícita: no hay una sección "Installation" independiente antes del Quick start. El bloque de instalación (one-liner + copy-paste, ambos con igual peso) vive **dentro** de Quick start, seguido inmediatamente del primer comando a ejecutar (`/constitution`). Razón: instalar y arrancar es un único flujo de menos de 2 minutos, separarlo en dos secciones obligaba a repetir contexto.
+El bloque de instalación (one-liner y copy-paste) vive **dentro** de Quick start para que instalar y arrancar formen un único flujo de menos de 2 minutos. Antes del primer comando (`/constitution`), un párrafo presenta **Other (experimental)** y enlaza `setup-other.md`. El usuario elige Other e indica en texto libre el producto y, cuando haga falta, su variante o versión. El párrafo explica que el agente consulta la documentación oficial, muestra qué se copiará, adaptará u omitirá, y pide autorización antes de sustituir cada archivo distinto. La ruta es de ámbito de proyecto, deriva los agentes de Claude Code y solo los instala si el destino puede restringir sus herramientas al menos igual. El informe distingue escritura, detección y ejecución.
 
 ```
 ## ⚡ Quick start
@@ -65,6 +69,9 @@ Paste this into your AI agent's conversation, inside the repo you want to set up
 #### Option B — Copy-paste
 
 Open `setup-ai.md`, copy its full contents, and paste those into your agent instead.
+
+Choose **Other (experimental)** in the target question to install at project level
+for another product. See `setup-other.md` for the preview and verification steps.
 
 Your agent installs the catalog, then prints a short summary of what got written.
 Kick things off with:
@@ -128,18 +135,23 @@ Además de estos 3 badges estáticos `flat-square`, el README incluye un cuarto 
 
 ---
 
+#### Observabilidad local opcional
+
+La sección **Optional local observability** aparece justo antes de **Project structure**. Explica que la función está desactivada por defecto y que, al activarla en Windows, los hooks nativos escriben JSONL en el directorio Git del repositorio. Describe el alcance de las pruebas, muestra el prompt de `setup-observability.md` para activar, desactivar o eliminar la configuración y enlaza `ai-toolkit/observability/README.md`. La activación es independiente de `setup-ai`.
+
 #### Project structure — árbol reducido
 
-Solo lo que un lector necesita para entender qué se instala; se omiten `.claude/` y `specs/` del árbol (se mencionan en una nota aparte porque son internos de este repo, no parte de lo distribuible):
+El árbol muestra los artefactos distribuibles, incluida la observabilidad opcional. Una nota aparte identifica `.claude/` y `specs/` como directorios internos del repositorio.
 
 ```
 my-aisy-toolkit/
 ├── ai-toolkit/
-│   └── default/
-│       ├── commands/    # 12 skills
-│       └── agents/      # 6 subagents
+│   ├── skills/
+│   ├── agents/
+│   └── observability/   # hooks opcionales y script de activación
 ├── catalog.yaml
 ├── setup-ai.md
+├── setup-other.md       # ruta experimental para otras plataformas
 └── README.md
 ```
 
