@@ -242,46 +242,44 @@ Before deleting the folders, show the user the summary of what was done:
 - specs/tech-spec.md — ALIGNED
 - ...
 
-### Folders to delete
+### Folders eligible for cleanup
 - specs/{folder-A}/  ({N tasks completed)
 - specs/{folder-B}/  ({N tasks completed})
 ```
 
-List under "Folders to delete" only folders whose audit is `approved`. If there is none, show the summary and stop without asking.
+List under "Folders eligible for cleanup" only folders whose audit is `approved`. If there is none, show the summary and stop without asking.
 
 Use `AskUserQuestion` to ask for confirmation:
 
 ```
-Shall I proceed to delete the folders and make the commit?
+Shall I record the deliveries, close the associated issues where applicable, remove the eligible folders and make the commit?
 ```
 
 Options:
-- **Yes, delete and commit** — Delete the folders and push to dev
+- **Yes, proceed** — Close the applicable issues and record the deliveries before deleting the folders and committing
 - **Don't delete yet** — Close without deleting (the specs are already updated)
 
 If the user chooses not to delete, report that the specs are updated and stop.
 
 ---
 
-### Step 6 — Delete folders
+### Step 6 — Check which deliveries need a roadmap update
 
-For each confirmed folder (only those with `audit_status_{folder}` = `approved`), run in **PowerShell**:
+Only work on confirmed folders with an `approved` audit. Re-read `specs/roadmap.md` before closing issues. Record a roadmap outcome for each folder:
 
-```powershell
-Remove-Item -Recurse -Force "specs/{folder}"
-```
-
-Confirm with `Glob "specs/*/plan.md"` that the folders no longer exist.
+- `update_required`: the uniquely linked row has a writable `Status` cell and is eligible for recording a delivery.
+- `not_required`: there is no linked row, or the linked row is already `Done` or `Dropped`. Record the reason and preserve the row as written.
+- `deferred`: the association is ambiguous, a previously linked row can no longer be verified, or a linked row cannot be updated. Record the reason, preserve the folder and row, and skip its issue closure and deletion. Continue with the other folders.
 
 ---
 
 ### Step 6.5 — Close issues on GitHub
 
-For each deleted folder, record `issue_outcome_{folder}` for Step 6.7: `none` (no associated issue), `closed_now`, `already_closed` or `not_closed` (with the reason: alignment pending, state unreadable or close failed).
+For each confirmed folder that was not deferred, record `issue_outcome_{folder}` for Step 6.7: `none` (no associated issue), `closed_now`, `already_closed` or `not_closed` (with the reason: alignment pending, state unreadable or close failed).
 
-For each deleted folder where `issue_url_{folder}` is not `null`:
+For each of those folders where `issue_url_{folder}` is not `null`:
 
-0. **Alignment gate**: check `spec_status_product-spec_{folder}` and `spec_status_tech-spec_{folder}` for this folder. The issue may close only if **both** are in `{not_applicable, aligned, updated}`. If **either** is `failed`, skip steps 1-3 entirely for this folder, and instead append an entry to the `pending_alignment_folders` list (initialized empty once, before the per-folder loop) with the folder path, `issue_num_{folder}`, and the name(s) of the failed spec(s) (`product-spec.md` and/or `tech-spec.md`). This gate is evaluated independently per folder — a `failed` status in one folder does not affect the gate outcome for any other folder. This gate does not affect Step 6's folder deletion, which already ran and was already confirmed in Step 5; it only controls whether the issue is closed in the steps below. If no status was assigned for a spec, treat it as `not_applicable`.
+0. **Alignment gate**: check `spec_status_product-spec_{folder}` and `spec_status_tech-spec_{folder}` for this folder. The issue may close only if **both** are in `{not_applicable, aligned, updated}`. If **either** is `failed`, skip steps 1-3 entirely for this folder, and instead append an entry to the `pending_alignment_folders` list (initialized empty once, before the per-folder loop) with the folder path, `issue_num_{folder}`, and the name(s) of the failed spec(s) (`product-spec.md` and/or `tech-spec.md`). Evaluate this gate independently for each folder. Its `not_closed` outcome defers a required roadmap update in Step 6.7, so that folder stays available for retry. If no status was assigned for a spec, treat it as `not_applicable`.
 
 If the gate above passed for this folder, continue:
 
@@ -289,7 +287,7 @@ If the gate above passed for this folder, continue:
    ```bash
    gh issue view {issue_url} --json state --jq '.state'
    ```
-   If it returns `CLOSED`, set `already_closed` and skip it. If the command fails, set `not_closed`, report the error and skip it.
+   If it returns `CLOSED`, set `already_closed` and skip steps 2 and 3. This avoids repeating a link or close comment during a retry. If the command fails, set `not_closed`, report the error and skip it.
 
 2. If it is open, verify whether the development branch is linked to the issue. Check whether there is any PR that references it:
    ```bash
@@ -308,7 +306,7 @@ If the gate above passed for this folder, continue:
 
    {context_{folder} — the 3-5 bullets of the summary of changes}
 
-   Specs folder deleted: `specs/{folder}/`
+   Specs reviewed: `specs/{folder}/`
    Delivery:
    {delivery_ref_{folder}}
    EOF
@@ -322,12 +320,12 @@ If the alignment gate blocked a folder, set `not_closed`. If any issue fails to 
 
 ### Step 6.7 — Record the delivery in the roadmap
 
-Run this after Step 6.5, only for deleted folders (completed plan and `approved` audit) with a linked `roadmap_row_{folder}`. A row that is already `Done` or `Dropped` is left as it is.
+Run this after Step 6.5, before removing any folder with an `update_required` outcome. Each failure in this step sets the outcome to `deferred` with its cause. Keep the folder and its delivery evidence for a retry, and continue with other folders.
 
 **1. Check that the row can be marked**, according to `issue_outcome_{folder}`:
 
 - `closed_now`: yes.
-- `not_closed`: no. Leave the row untouched.
+- `not_closed`: defer the roadmap update and folder removal. Leave the row untouched.
 - `already_closed` or `none`: verify that the delivery is in the integration branch (the `{integration branch}` of Step 2, the one deliveries are merged into). First resolve a verified `{integration_tip}`:
   - For a remote integration branch, use the remote named by repository policy, the branch's verified upstream, or the sole configured remote if it is the integration repository. Fetch the exact branch with `git fetch {remote} refs/heads/{integration branch}` and resolve `git rev-parse --verify "FETCH_HEAD^{commit}"` immediately. A failed fetch or an unresolved remote leaves integration unverified. Do not substitute a local branch or a stale remote-tracking ref.
   - If the repo has no remotes and local integration is supported, or repository policy explicitly identifies a local integration branch, resolve its exact local ref with `git rev-parse --verify "refs/heads/{integration branch}^{commit}"`. Use that commit only if the ref exists and the repository's rules permit local integration.
@@ -339,9 +337,27 @@ Run this after Step 6.5, only for deleted folders (completed plan and `approved`
 
   If the check fails or cannot be run, leave the row untouched and report that integration is not verified.
 
-**2. Edit only the `Status` cell.** Re-read `specs/roadmap.md` and, with one minimal `Edit` per row, replace the content of that cell with `✅ Done YYYY-MM-DD` (today's date). Change nothing else: no other cell or row, no phase header, not the `Updated` metadata field. The same applies to a roadmap in the older format.
+**2. Edit and verify only the `Status` cell.** Re-read `specs/roadmap.md` and check that the same row still resolves uniquely and remains writable. If it is already `Done` or `Dropped`, record `not_required` and preserve its status and date. Otherwise replace the eligible cell with `✅ Done YYYY-MM-DD` (today's date), using one minimal `Edit` per row and leaving every other cell, row, phase header and the `Updated` field unchanged. The same applies to a roadmap in the older format. Re-read the file and verify the saved `Done` cell before setting the outcome to `recorded`. If the link cannot be reverified or the change cannot be saved and confirmed, defer deletion with the reason.
 
-**3. Ask about closing the phase**, once, after all the `Status` cells of this run are written. Ask only if a row marked in this run belongs to the phase whose `**Status**` is `🟢 Active` and that phase has no row left in `Planned` or `Specified`. This includes Phase 0 even though its heading uses `🧪`. Do not ask for a roadmap in the older format. Use `AskUserQuestion`:
+---
+
+### Step 6.8 — Remove folders whose delivery is recorded
+
+Only remove confirmed folders with an `approved` audit and an outcome of `recorded` or `not_required`. For a linked row, re-read it before removing its folder and verify that it still resolves uniquely as `Done` or `Dropped`. Keep the folder and report what to retry if this check fails or its required roadmap update is deferred.
+
+Before removing an eligible folder, verify that its resolved path is the selected feature directory under the repository's `specs/`. Keep a temporary copy of its audit inputs (`plan.md`, `requirements.md`, `design.md` and `verification.md` when present) until removal is confirmed. If the copy cannot be made, keep the folder and report the failure. Run in **PowerShell**:
+
+```powershell
+Remove-Item -Recurse -Force -LiteralPath "specs/{folder}" -ErrorAction Stop
+```
+
+Confirm that the directory itself no longer exists, then discard the temporary copy. If removal fails or is partial, record the failure, preserve the `Done` row, and restore only the missing audit inputs without overwriting existing files so the folder can be retried. If restoration fails, keep the temporary copy and report its path. On a retry, do not repeat a successful issue close or rewrite a `Done` row.
+
+---
+
+### Step 6.9 — Offer to close the phase
+
+Ask once, after recording deliveries and attempting to remove eligible folders. Ask only if a row marked in this run belongs to the phase whose `**Status**` is `🟢 Active` and that phase has no row left in `Planned` or `Specified`. This includes Phase 0 even though its heading uses `🧪`. A removal failure does not undo a verified `Done` write or suppress the question. If the phase closes, a retry treats an ID found only in `Closed phases` as having no linked row under Step 2. Carry on with removal after the usual audit and confirmation, preserving the history and skipping closure of an issue that is already closed. A retry without a newly marked row does not ask about closing the phase again. Do not ask for a roadmap in the older format. Use `AskUserQuestion`:
 
 ```
 {Phase name} has no pending deliveries. Do you want to close it?
@@ -357,7 +373,7 @@ If the user chooses to close it, run {invoke aisy-roadmap} in update mode with t
 
 ### Step 7 — Commit and push to dev
 
-Build the commit message listing the deleted folders and the modified specs (including `specs/roadmap.md` if Step 6.7 edited it, so that change is part of this commit):
+Build the commit message listing the deleted folders and the modified specs (including `specs/roadmap.md` if Step 6.7 edited it, even if a subsequent removal failed). If there are no cleanup changes, skip the commit and push.
 
 ```powershell
 git add -A
@@ -411,6 +427,9 @@ If the push fails due to divergence, inform the user with the exact error and st
 Folders deleted: {N}
 {list}
 
+Folders kept for retry: {N}
+{one line per folder with the deferred roadmap or removal reason, and recovery copy path if needed}
+
 Delivery audit:
 {one line per selected folder: "specs/{folder}/ — {approved | pending | failed} — {delivery_ref_{folder}, or what is missing}"}
 
@@ -424,7 +443,7 @@ Specs pending alignment: {N}
 {one line per entry: "specs/{folder}/ — issue #{issue_num} kept open — pending: {comma-separated failed spec names}"}
 
 Roadmap:
-{one line per selected folder: "specs/{folder}/ — {row ID} → ✅ Done YYYY-MM-DD" or "specs/{folder}/ — not marked — {audit not approved | no roadmap | no linked row | ambiguous row (IDs) | issue not closed | integration not verified | folder not deleted | row already Done or Dropped}"}
+{one line per selected folder: "specs/{folder}/ — {row ID} → ✅ Done YYYY-MM-DD" or "specs/{folder}/ — not marked — {audit not approved | no roadmap | no linked row | ambiguous row (IDs) | issue not closed | integration not verified | roadmap write not confirmed | row already Done or Dropped}"}
 Phase: {closed: name | kept open by choice | no closing question}
 
 Commit: {short hash} — {message}
@@ -462,4 +481,4 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 - **Issue not found**: if there is no `issue_url` for a folder, silently skip the closing step for that folder. Its roadmap row can still be marked through the integration check of Step 6.7.
 - **Roadmap edits**: this skill only changes the `Status` cell of the linked row (Step 6.7). Closing a phase belongs to the `roadmap` skill.
 - **`gh issue develop` optional**: if the `gh` version does not support the `develop` subcommand, skip it and note it in the final summary as "linked to branch: No (command not available)".
-- **Alignment gate scope**: the Step 6.5 gate only blocks issue closing on an explicit `failed` status for `product-spec.md`/`tech-spec.md` — it never blocks on `not_applicable` or `aligned`. It is scoped strictly to those two specs (FR-002) and never blocks folder deletion (Step 6), only issue closing (Step 6.5).
+- **Alignment gate scope**: the Step 6.5 gate only blocks issue closing on an explicit `failed` status for `product-spec.md`/`tech-spec.md`. When issue closure is needed to record a linked row as delivered, this also defers that folder's deletion in Step 6.8.
