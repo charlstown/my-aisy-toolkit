@@ -99,3 +99,10 @@ Comandos, desde el worktree. Resultado: PASS.
 2. Acentos en el slug (ambigüedad, severidad baja). `ai-toolkit/skills/specify-feature/SKILL.md` línea 89 no dice si `ó` se transliterará a `o` o se tratará como puntuación (`instalaci-n`). Con títulos en español el ID puede variar entre ejecuciones.
 3. Interpretación de la gramática (ambigüedad, severidad baja). El README no define dónde termina el preámbulo ni si un `Txx` bajo un `##` que no es lote (por ejemplo `## Dudas`) está "dentro de un lote". El oráculo asumió que un `##` no lote cierra el lote.
 4. Cobertura no ejecutada: el flujo real de `aisy-specify-feature` y `aisy-plan-feature` con un planner nativo, el flujo de `clean-feature` más allá del paso 0, y los recorridos en Codex quedan sin verificar.
+
+### Resolución tras T08
+
+- D1: el paso 3 de 1m en `clarify` y el paso 3 de la migración en `design.md` trasladan a `design.md` el texto conservado que supera los límites v1. La línea queda resumida con un enlace y la reescritura se muestra en la propuesta autorizada.
+- D2: el paso 3 de `specify-feature` translitera las letras no ASCII a su base ASCII antes de normalizar el slug (`ó` → `o`, `ñ` → `n`).
+- D3: el paso 5a de `plan-feature` y la gramática del README fijan que el preámbulo va del frontmatter al primer lote y que cualquier otro encabezado `## ` cierra el lote en curso. Coincide con lo que asumió el oráculo.
+- Estas correcciones son de texto y no se volvieron a ejecutar con el oráculo.

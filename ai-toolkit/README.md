@@ -138,7 +138,7 @@ El diseño y la evidencia ampliada pueden mantenerse junto al plan.
 ```
 
 - **Frontmatter:** `aisy_plan`, `id`, `title`, `requirements` (path relative to the repository root), `issue` (number or `null`), `roadmap` (ID or `null`), `branch` (existing Git branch name), `depends_on`. It stores no counters. A plan may keep a historical `branch` or `requirements` after migration.
-- **Batches:** `^## \S+ (\d+) · (.{1,80})$`, numbered from 1.
+- **Batches:** `^## \S+ (\d+) · (.{1,80})$`, numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch, so a `Txx` below it sits outside a batch.
 - **Tasks:** `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`. The `@agent` section is omitted when the repository defines no agents. Every task sits inside a batch.
 - **Sub-lines:** `^  - (Check|Evidence|Reason): (.{1,300})$`, at most one contiguous sub-line per label.
 - **States:** `[ ]` pending (admits `Check`), `[x]` done (requires `Evidence`), `[blocked]` blocked (requires `Reason`), `[-]` dropped (requires `Reason`). A reader normalizes `[X]` as `[x]`; written output always uses `[x]`.

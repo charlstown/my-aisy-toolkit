@@ -211,7 +211,7 @@ Write the plan.md to specs/{folder}/plan.md.
 Read the generated `plan.md` before reporting success. First validate the v1 contract:
 
 - Frontmatter has all fields with the Step 1 values (`aisy_plan: 1`, `id`, `title`, `requirements`, `issue`, `roadmap`, `branch`, `depends_on`) and no counters.
-- Batch headings match `^## \S+ (\d+) · (.{1,80})$` and are numbered from 1.
+- Batch headings match `^## \S+ (\d+) · (.{1,80})$` and are numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch.
 - Task lines match `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`, sub-lines match `^  - (Check|Evidence|Reason): (.{1,300})$` with at most one per label, and state rules hold (`[x]` has `Evidence`; `[blocked]` and `[-]` have `Reason`).
 - Every `Txx` is unique, no `Txx` sits outside a batch, there are at most 99 tasks, and the preamble has at most 8,000 characters. Move excess preamble to `design.md` (linked from the plan) and re-check.
 
