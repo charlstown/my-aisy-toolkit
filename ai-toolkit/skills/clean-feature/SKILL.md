@@ -328,15 +328,20 @@ Run this after Step 6.5, only for deleted folders (completed plan and `approved`
 
 - `closed_now`: yes.
 - `not_closed`: no. Leave the row untouched.
-- `already_closed` or `none`: only after verifying that the delivery is in the integration branch (the `{integration branch}` of Step 2, the one deliveries are merged into). A closed issue alone proves nothing. Run `git fetch origin {integration branch}`, then check `delivery_ref_{folder}`:
-  - With a PR: `gh pr view {pr} --json state,mergedAt,baseRefName,mergeCommit` shows it `MERGED` and either `baseRefName` is the integration branch or `git merge-base --is-ancestor {merge_commit} origin/{integration branch}` succeeds. Every delivery PR must pass.
-  - With base and head commits: `git merge-base --is-ancestor {head} origin/{integration branch}` succeeds.
+- `already_closed` or `none`: verify that the delivery is in the integration branch (the `{integration branch}` of Step 2, the one deliveries are merged into). First resolve a verified `{integration_tip}`:
+  - For a remote integration branch, use the remote named by repository policy, the branch's verified upstream, or the sole configured remote if it is the integration repository. Fetch the exact branch with `git fetch {remote} refs/heads/{integration branch}` and resolve `git rev-parse --verify "FETCH_HEAD^{commit}"` immediately. A failed fetch or an unresolved remote leaves integration unverified. Do not substitute a local branch or a stale remote-tracking ref.
+  - If the repo has no remotes and local integration is supported, or repository policy explicitly identifies a local integration branch, resolve its exact local ref with `git rev-parse --verify "refs/heads/{integration branch}^{commit}"`. Use that commit only if the ref exists and the repository's rules permit local integration.
+
+  Then check `delivery_ref_{folder}` using that tip:
+
+  - With a PR, `gh pr view {pr} --json state,mergedAt,baseRefName,mergeCommit` must show `MERGED`. Verify that it merged directly into the intended integration branch on the integration repository, or that `git merge-base --is-ancestor {merge_commit} {integration_tip}` succeeds. Every delivery PR must pass.
+  - With base and head commits, require `git merge-base --is-ancestor {head} {integration_tip}` to succeed.
 
   If the check fails or cannot be run, leave the row untouched and report that integration is not verified.
 
 **2. Edit only the `Status` cell.** Re-read `specs/roadmap.md` and, with one minimal `Edit` per row, replace the content of that cell with `✅ Done YYYY-MM-DD` (today's date). Change nothing else: no other cell or row, no phase header, not the `Updated` metadata field. The same applies to a roadmap in the older format.
 
-**3. Ask about closing the phase**, once, after all the `Status` cells of this run are written. Ask only if a row marked in this run belongs to the `🟢 Active` phase and that phase has no row left in `Planned` or `Specified`. Do not ask for a roadmap in the older format. Use `AskUserQuestion`:
+**3. Ask about closing the phase**, once, after all the `Status` cells of this run are written. Ask only if a row marked in this run belongs to the phase whose `**Status**` is `🟢 Active` and that phase has no row left in `Planned` or `Specified`. This includes Phase 0 even though its heading uses `🧪`. Do not ask for a roadmap in the older format. Use `AskUserQuestion`:
 
 ```
 {Phase name} has no pending deliveries. Do you want to close it?
@@ -346,7 +351,7 @@ Options:
 - **Close the phase** — Condense it into Closed phases
 - **Keep it open** — Leave the phase active
 
-If the user chooses to close it, run {invoke aisy-roadmap} in update mode with the `Close the active phase` action already chosen, following that skill's rules and confirmation. Then return here and continue with Step 7 without showing its next-step suggestion.
+If the user chooses to close it, run {invoke aisy-roadmap} in update mode with the user-selected `Close the active phase` action and the selected phase number. The roadmap skill skips action selection and presents its proposed file change for confirmation before writing. Then return here and continue with Step 7 without showing its next-step suggestion.
 
 ---
 

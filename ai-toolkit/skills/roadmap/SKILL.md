@@ -51,7 +51,8 @@ Interpret a status by its word, regardless of the emoji. Write the date in `Done
 
 ### Rules
 
-- At most one phase is `🟢 Active`. Every other open phase is `⏳ Planned`.
+- At most one phase is `🟢 Active`. Every other open phase is `⏳ Planned`. Use the `**Status**` line to tell them apart. Phase 0 keeps its `🧪` heading in either state.
+- Phase 0 contains only PoCs explicitly defined in the TechSpec. Ordinary features use phases numbered 1 or higher.
 - Only active and planned phases have an item table, a `Goal` and a `Gate` list. Closed phases appear only in `🗄️ Closed phases`.
 - The `Feature` cell has at most 12 words and is written once. Do not repeat it elsewhere in the roadmap.
 - Without an external tracker (or without GitHub), the `Issue` cell is `—`.
@@ -319,7 +320,7 @@ Update mode keeps everything it does not touch byte for byte: the metadata (exce
 ### Steps
 
 1. **Read the roadmap.** Identify the active phase (if any), the planned phases, the Phase 0 section, the `Closed phases` table, and every ID ever used (open rows, closed-phase `Items` cells and dropped rows).
-2. **Ask the lifecycle action.** Use `AskUserQuestion`, one question:
+2. **Resolve the lifecycle action.** If the caller passes an action the user already chose, use it when it still applies to the roadmap just read. For a close request that identifies the active phase, verify it is still the same phase. If the action no longer applies, report what changed and leave the file untouched. Otherwise skip the action question and continue to Step 3. Step 4 still confirms the proposed file change before writing. If the caller did not pass a user-selected action, use `AskUserQuestion`, one question:
 
    ```
    AskUserQuestion:
@@ -342,7 +343,7 @@ Update mode keeps everything it does not touch byte for byte: the metadata (exce
 ### Open the next phase
 
 - If a phase is `🟢 Active`, ask whether to close it first. Never leave two active phases.
-- Promote the first `⏳ Planned` phase (lowest phase number) to `🟢 Active`: change its header emoji and its `**Status**` line. Rows keep their statuses.
+- Promote the first `⏳ Planned` phase (lowest phase number) to `🟢 Active`: change its `**Status**` line and, for phases other than Phase 0, its header emoji. Rows keep their statuses.
 - If there is no planned phase, create `## 🟢 Phase N+1 — *TBD*` or, when the user gives a name, a defined phase, using the next phase number. Fill its Goal, Gate and rows from the specs or from open issues the user chooses (see Adding work).
 
 ### Close the active phase
@@ -368,13 +369,15 @@ In any action the user may add rows. Take new items from the ProductSpec and the
 - a `Feature` cell of at most 12 words, derived from the issue title or spec,
 - `⏳ Planned`, and the issue link in `Issue` (`—` when there is none).
 
+Use a `P0.n` ID in Phase 0 only for a PoC explicitly defined in the TechSpec. When Phase 0 is active, add ordinary work to the first planned ordinary phase by number. If none exists, create the next ordinary phase as `⏳ Planned`. Keep Phase 0 as the sole active phase. The new ordinary row gets an `F` ID for its target phase. Apply the same Phase 0 boundary when moving rows during replanning.
+
 Do not add a row for an issue or feature that already has one (same issue URL in the `Issue` column or same title). Point to the existing row instead.
 
 ### Consumer model
 
 Skills that write to the roadmap after this one rely on these rules:
 
-- `specify-feature` adds a row or changes `⏳ Planned` to `📝 Specified`. If there is no active phase it promotes the first `⏳ Planned` phase to `🟢 Active`, or creates `## 🟢 Phase N+1 — *TBD*` when none exists. It warns when the active phase exceeds 15 rows.
+- `specify-feature` adds ordinary work to an ordinary phase or changes an existing row, including a PoC, from `⏳ Planned` to `📝 Specified`. If Phase 0 is active, the target for new work stays planned under the rule in Adding work. When adding a row with no active phase, it promotes the first planned phase or creates an active ordinary phase when none exists. It warns when the active phase exceeds 15 rows.
 - `clean-feature` edits only the `Status` cell of the linked row to `✅ Done YYYY-MM-DD`, and asks once whether to close the phase when that delivery was the last pending one. Closing the phase is done by this skill's `Close the active phase` action.
 - Both skills resolve the row by its ID (`Roadmap Item:`) or its issue URL, never by title similarity.
 
