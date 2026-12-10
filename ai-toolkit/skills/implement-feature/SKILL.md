@@ -25,6 +25,31 @@ Each plan — even if there is only one — is always executed in an **isolated 
 
 ---
 
+### Unattended mode (explicit opt-in, one session)
+
+Use this mode only when the invocation explicitly asks for unattended mode and gives the path to one `plan.md`. Never infer it, for example from a non-interactive session. This section overrides the steps below where they differ.
+
+**No interaction.** Ask no questions and never wait for a reply. Whenever a step would ask, pause for confirmation, stop for review or report `NEEDS_REVIEW` or `PENDING_HUMAN`, preserve the current state and end with `blocked`. Do the same if task agents or the native judge cannot be dispatched, or a required permission is denied. For an `@human` task, leave it unchanged and put its exact pending steps in the reason.
+
+**Setup.** The given path must be `<W>/specs/<folder>/plan.md`, a valid v1 plan in a linked worktree `<W>` (not `<R>`) that has its declared `branch` checked out; otherwise end with `blocked`. Run Step 0a, check `depends_on` with the table in Step 1 (any dependency that is not complete means `blocked`), and run Step 2b as the sequential writer, treating `HEAD` at session start as the selected branch commit. Skip plan discovery and selection, the mode question and Steps 0d, 2 and 2a: never create, switch or remove a worktree.
+
+**At most one task per session.** Apply the recovery, selection, task and review rules of Step 4. The session's single task is whichever of these it dispatches first:
+
+- one plan task through Steps 4a–4d, including its single retry; or
+- the correction of one finding of the latest `CHANGES_REQUESTED` round, as routed in Step 4e. If the attempt leaves no change under the conditions in Step 4e, add `Corrección: sin cambios. <reason>` under that finding using **Commit review updates**, so later sessions do not dispatch it again.
+
+Recovery, record commits (including the blockers of an exhausted review) and judge reviews do not count as the task. After it, still run any lot review that is due, including the next round once every finding has its correction commit or no-change note. End the session before dispatching a second task or correction.
+
+**No delivery.** Skip Steps 5 and 6: do not push, open a PR or remove the worktree. A later interactive run can finalize the completed plan.
+
+**Final answer.** Return only a JSON object with exactly `status` and `reason` (a string):
+
+- `done`: every identified task in `HEAD` is `[x]` or `[-]`, Step 4e verifies every required approval at `HEAD`, and the worktree is clean. A plan that already meets this needs no task.
+- `continue`: the results of this session are committed, the worktree is clean, and a task, correction or review remains that can proceed without a person.
+- `blocked`: anything else, including a task or lot recorded as blocked in this session. `reason` must state what the person needs to resolve.
+
+---
+
 ### Step 0 — Verify worktree support and discover plans
 
 #### 0a. Verify worktree support
