@@ -38,6 +38,6 @@ Tras el último cambio a las skills, ejecutar una vez `powershell -NoProfile -Ex
 
 ## Lote 3 · Migración y comprobación
 
-- [ ] @code-developer · T07 Migrar el roadmap del toolkit: cotejar en la base integrada las PR #70 y #71, preservar el cierre y el gate originales de la fase 1, identificar F1.7/F1.8 como entregas posteriores bajo sus IDs y enlazar #70. Reservar la fase 2 para trabajo nuevo y conservar el historial sin reconstruir carpetas ni issues.
+- [x] @code-developer · T07 Migrar el roadmap del toolkit: cotejar en la base integrada las PR #70 y #71, preservar el cierre y el gate originales de la fase 1, identificar F1.7/F1.8 como entregas posteriores bajo sus IDs y enlazar #70. Reservar la fase 2 para trabajo nuevo y conservar el historial sin reconstruir carpetas ni issues.
 - [ ] @tester · T08 Verificar los flujos en repositorios desechables: comprobar un recorrido de creación y actualización con PoCs, otro de especificación con candidatos duplicados y transición de fase, y otro de limpieza con Git local. Cubrir pérdida de referencias, estado de bloqueo y verificación de entrega sin issue en casos representativos. Revisar la selección y cierre externo sin actuar sobre issues del proyecto.
 - [ ] @judge · T09 Revisar la integridad del cambio: cotejar el diff de T07 con la base y comprobar la trazabilidad de los requisitos, la conservación de cambios ajenos, el orden de auditoría y borrado, la cobertura de T08 y el uso de los checks de CI.
