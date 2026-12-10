@@ -27,7 +27,7 @@ Each plan — even if there is only one — is always executed in an **isolated 
 
 ### Unattended mode (explicit opt-in, one session)
 
-Use this mode only when the invocation explicitly asks for unattended mode and gives the path to one `plan.md`. Never infer it, for example from a non-interactive session. This section overrides the steps below where they differ.
+Use this mode only when the invocation explicitly asks for unattended mode and gives the path to one `plan.md`. Never infer it, for example from a non-interactive session. This section overrides the steps below where they differ. In particular, every commit and git command follows **Unattended commits** at the end of this section.
 
 **No interaction.** Ask no questions and never wait for a reply. Whenever a step would ask, pause for confirmation, stop for review or report `NEEDS_REVIEW` or `PENDING_HUMAN`, preserve the current state and end with `blocked`. Do the same if task agents or the native judge cannot be dispatched, or a required permission is denied. For an `@human` task, leave it unchanged and put its exact pending steps in the reason.
 
@@ -47,6 +47,29 @@ Recovery, record commits (including the blockers of an exhausted review) and jud
 - `done`: every identified task in `HEAD` is `[x]` or `[-]`, Step 4e verifies every required approval at `HEAD`, and the worktree is clean. A plan that already meets this needs no task.
 - `continue`: the results of this session are committed, the worktree is clean, and a task, correction or review remains that can proceed without a person.
 - `blocked`: anything else, including a task or lot recorded as blocked in this session. `reason` must state what the person needs to resolve.
+
+#### Unattended commits
+
+This protocol **replaces Commit a validated tree** (Step 2b) and every instruction in this skill that uses `GIT_INDEX_FILE`, `git write-tree` or `git --literal-pathspecs`; run none of those in this mode. It applies to every commit: import, task result, review correction, adoption mark, batch record, recovery and progress reconciliation. The other checks of those steps (attribution, approved content, subject, resulting records) still apply. Where they inspect a staged tree, inspect the index.
+
+**Command form**, for every git command in the session: one plain, literal `git` command per tool call, with `<W>` as the current directory (the session starts there). Where this skill writes `git -C <W> ...`, run `git ...`. Use no environment variables, `$VAR`, `$(...)`, `&&` or other chaining, pipes, redirections or heredocs. Only the read-only inspections of the source in `<R>` (Step 2b) keep `-C <R>`.
+
+Fix the approved branch, baseline commit, exact file paths with their intended content, and subject. The subject is a single line in double quotes that contains no `$`, backticks or double quotes; drop those characters from a task title, also when matching that subject during recovery.
+
+1. Verify that `git symbolic-ref --short HEAD` prints the branch and `git rev-parse HEAD` the baseline.
+2. Require `git ls-files --unmerged` and `git diff --cached --name-only --no-renames` to print nothing. The only exception is for entries staged by a recovered operation or by the `git rm` of an import: each must be an approved path whose staged content (`git diff --cached -- <path>`) matches the approved content. If anything else is staged or conflicted, abort without touching the index or files.
+3. Run `git add -A -- <approved paths>`, naming each file. Never run `git add -A` without paths or `git add .`, and never pass a directory. Double-quote each path and prefix it with `:(literal)` if it contains `*`, `?` or `[` or starts with `:`. A path containing `$`, a backtick or a double quote cannot be committed in this mode. Omit paths whose approved deletion is already staged.
+4. Require `git diff --cached --name-only --no-renames` to list exactly the approved paths, and `git diff --name-only -- <approved paths>` to print nothing.
+5. Commit without a pathspec or staging options and with hooks active (never `--no-verify`): `git commit -m "<subject>"`
+6. Verify the branch, the subject (`git log -1 --format=%s`), that the sole parent is the baseline (`git log -1 --format=%P`), that `git diff --name-only --no-renames <baseline> HEAD` lists exactly the approved paths, that their content in `HEAD` is the approved content, and that `git status --porcelain=v1 --untracked-files=all` is empty.
+
+On any mismatch, failed command or permission denial, preserve the index, files and any created commit, and end with `blocked`, naming the command and Git's output. Never retry with another command form to get around a denial.
+
+**Reduced guarantee.** The temporary index of the interactive protocol fixes the tree that gets committed. Here `git commit` records whatever the real index holds when it runs: a change staged by another process between step 4 and the commit is included, and step 6 can only detect it afterwards.
+
+**Required permissions.** The user must configure the Claude Code allow rules `Bash(git add *)` and `Bash(git commit *)`. This skill and the runner never create or edit permission settings. Any other command that a step or task runs and the session does not already allow (such as tests, builds or `git rm`) needs its own rule.
+
+**Codex CLI is not supported** in unattended mode: its `workspace-write` sandbox cannot create `index.lock` in `<repo>/.git/worktrees/<name>`, which is outside the worktree, so the session cannot commit.
 
 ---
 
@@ -213,7 +236,7 @@ A copy is **complete** when its `plan.md` is valid v1, declares the selected `id
 
 #### Commit a validated tree
 
-The import, task-result, batch-review and recovery paths use this protocol after validating the full indexed tree. Keep the approved branch, baseline commit, tree ID, subject and working snapshot for the operation.
+The import, task-result, batch-review and recovery paths use this protocol after validating the full indexed tree. In unattended mode, use **Unattended commits** instead. Keep the approved branch, baseline commit, tree ID, subject and working snapshot for the operation.
 
 1. Reserve a unique temporary index path outside the worktree, with no file at that path. Set `GIT_INDEX_FILE` only for `git -C <W> read-tree <tree>` and the commit command below.
 2. With the original Git environment, verify that the branch and baseline are unchanged, the real indexed tree is the approved tree, and the caller's working snapshot is unchanged. Stop if anything differs. With the temporary index environment, commit without a pathspec or staging options. Keep the normal Git hooks active.
@@ -453,7 +476,7 @@ Count the committed starts in the active cycle before dispatching. Only start ro
 
 **Route corrections and record exhausted reviews**
 
-Attribute a finding to a `Txx` only when its requested behavior, the task scope and the committed changes identify one owner. For an attributable finding, give that task's agent the finding and the context in Step 4a for the actual task. For a lot-level finding, route it to the agent responsible for the affected files or requirement and give it the lot context. Choose an available implementation agent when the responsible profile is read-only. Leave `@human` changes for the person, with the same handoff as Step 4a-bis. Require the status and evidence from Step 4c. Verify the resulting changes and record corrections in the same branch with the exact-path, validated-tree protocol from Step 4d. For review corrections use `fix: {id} batch {N} cycle {C} round {R} finding {i}` with the finding's ordinal in the recorded report. Verify that neither the plan nor progress was changed by the agent or included in the correction commit. On re-entry, use a verified correction commit for the same finding and current history to avoid redispatch. Where a correction attempt leaves no change, continue to the remaining review if the worktree is clean and the report gives a concrete reason. Preserve ambiguous or uncommitted changes for review.
+Attribute a finding to a `Txx` only when its requested behavior, the task scope and the committed changes identify one owner. For an attributable finding, give that task's agent the finding and the context in Step 4a for the actual task. For a lot-level finding, route it to the agent responsible for the affected files or requirement and give it the lot context. Choose an available implementation agent when the responsible profile is read-only. Leave `@human` changes for the person, with the same handoff as Step 4a-bis. Require the status and evidence from Step 4c. Verify the resulting changes and record corrections in the same branch with the exact-path, validated-tree protocol from Step 4d. For review corrections use `fix: {id} batch {N} cycle {C} round {R} finding {i}` with the finding's ordinal in the recorded report. Verify that neither the plan nor progress was changed by the agent or included in the correction commit. On re-entry, use a verified correction commit for the same finding and current history, or its committed `Corrección: sin cambios.` note from unattended mode, to avoid redispatch. Where a correction attempt leaves no change, continue to the remaining review if the worktree is clean and the report gives a concrete reason. Preserve ambiguous or uncommitted changes for review.
 
 If the second review still requests changes and every blocking finding has a verified task owner, record `[blocked]` and a concrete `Reason` for each responsible task through Step 4d, using the committed verdict as evidence for attribution. Each task's previous `Evidence` remains available in Git history. Do this one task at a time and use an already recorded matching blocker on re-entry. If any finding is at lot level, or the review ended without a usable verdict, the committed lot blocker suffices. Preserve the task blocks and their evidence in that case. Stop the plan, report the lot, cycle, last round and reason, and keep the worktree.
 

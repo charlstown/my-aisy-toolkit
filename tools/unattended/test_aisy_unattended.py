@@ -370,6 +370,42 @@ class ValidFinalResultTests(RunnerTestCase):
                 self.assertEqual(len(self.launches()), 1)
                 self.assertIn("falta una decision humana", stdout)
 
+    def test_reason_outside_the_stdout_encoding_keeps_the_blocked_exit(self):
+        # stdout redirigido en Windows: cp1252 estricto, sin representación para →.
+        self.set_replies(reply_for("claude", result_object("blocked", "paso A → paso B")))
+        raw, stderr = io.BytesIO(), io.StringIO()
+        stdout = io.TextIOWrapper(raw, encoding="cp1252")
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = runner.main(self.arguments())
+        stdout.flush()
+        self.assertEqual(code, 3, stderr.getvalue())
+        self.assertIn("paso A ? paso B", raw.getvalue().decode("cp1252"))
+
+
+class ReportingTests(RunnerTestCase):
+    def test_limit_reports_the_reason_of_the_last_continue(self):
+        self.set_replies(
+            reply_for("claude", result_object("continue", "queda T02")),
+            reply_for("claude", result_object("continue", "queda T03")),
+        )
+        code, stdout, stderr = self.run_main(self.arguments("claude", 2))
+        self.assertEqual(code, 4, stderr)
+        self.assertIn("queda T03", stdout)
+        self.assertNotIn("queda T02", stdout)
+
+    def test_codex_warns_on_stderr_that_it_is_not_supported(self):
+        for runtime in RUNTIMES:
+            with self.subTest(runtime=runtime):
+                self.set_replies(reply_for(runtime, result_object("done")))
+                code, stdout, stderr = self.run_main(self.arguments(runtime))
+                self.assertEqual(code, 0, stderr)
+                self.assertNotIn("no está soportado", stdout)
+                if runtime == "codex":
+                    self.assertIn("no está soportado", stderr)
+                    self.assertIn("commits", stderr)
+                else:
+                    self.assertEqual(stderr, "")
+
 
 class InvalidFinalResultTests(RunnerTestCase):
     def test_object_that_breaks_the_contract_exits_5(self):

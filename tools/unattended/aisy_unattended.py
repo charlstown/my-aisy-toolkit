@@ -186,8 +186,17 @@ def session(args):
 
 
 def main(argv=None):
+    # Un `reason` fuera de la página de códigos (stdout redirigido en Windows) no
+    # debe convertir un resultado válido en un fallo.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     args = parse_args(argv)
+    if args.runtime == "codex":
+        print("Aviso: el modo desatendido con Codex no está soportado. El sandbox workspace-write no puede "
+              "escribir el gitdir del worktree y la sesión no podrá hacer commits.", file=sys.stderr)
     count = 0
+    reason = ""
     try:
         while count < args.max_sessions:
             count += 1
@@ -201,10 +210,11 @@ def main(argv=None):
                 if result["status"] == "blocked":
                     print(f"Bloqueado; sesiones {count}/{args.max_sessions}. {result['reason']}")
                     return 3
+                reason = result["reason"].strip()
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 print(f"Sesión fallida o resultado inválido; sesiones {count}/{args.max_sessions}: {exc}", file=sys.stderr)
                 return 5
-        print(f"Límite alcanzado; sesiones {count}/{args.max_sessions}.")
+        print(f"Límite alcanzado; sesiones {count}/{args.max_sessions}." + (f" {reason}" if reason else ""))
         return 4
     except Exception as exc:
         print(f"Error interno; sesiones {count}/{args.max_sessions}: {exc}", file=sys.stderr)
