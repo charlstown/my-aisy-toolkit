@@ -25,7 +25,8 @@ Requisitos en [requirements.md](requirements.md). Implementar sobre la revisión
 
 ## Lote 2 · Ejecutor opcional
 
-- [ ] @architect · T05 Verificar las interfaces de los dos runtimes: Inspeccionar claude -p y codex exec con su ayuda y una ejecución inocua en un repo desechable. Elegir un ejecutor externo y documentar cómo se transmite el plan, se impide la interacción y se extrae de forma inequívoca el JSON final, con comando de ejecución, requisitos y limitaciones confirmadas.
+- [blocked] @architect · T05 Verificar las interfaces de los dos runtimes: Inspeccionar claude -p y codex exec con su ayuda y una ejecución inocua en un repo desechable. Elegir un ejecutor externo y documentar cómo se transmite el plan, se impide la interacción y se extrae de forma inequívoca el JSON final, con comando de ejecución, requisitos y limitaciones confirmadas.
+  - Reason: Claude Code returned rate_limit_error; retry did not yield a successful JSON response. Pending available quota.
 - [ ] @code-developer · T06 Implementar el recorrido desatendido: Añadir la entrada explícita a implement-feature y el ejecutor separado. Validar ruta al plan de un worktree, runtime y máximo entero positivo antes de iniciar sesiones. Limitar a una tarea por sesión. Leer continue, done o blocked con motivo, verificar que done tiene los PASS requeridos y terminar ante bloqueo humano, límite, fallo de sesión o resultado inválido. Conservar el worktree y respetar la reanudación de 005.
 - [ ] @test-developer · T07 Cubrir la lógica ejecutable del runner: Probar el ejecutor real con entradas de proceso controladas para validar que un argumento inválido evita el arranque, que el tope corta tras la última sesión permitida y que un objeto final inválido o engañoso impide lanzar otra. Usar el runner de pruebas del runtime elegido en T05 y documentar el comando.
 
