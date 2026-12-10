@@ -20,7 +20,8 @@ Requisitos en [requirements.md](requirements.md). Implementar sobre la revisión
   - Evidence: Registro progress.md por Txx y despacho de contexto verificables; git diff --check y comprobaciones estáticas correctas.
 - [x] @code-developer · T03 Incorporar el juez al cierre del lote: Invocar al juez nativo con el diff y los requisitos desde el worktree. Persistir PASS, enrutar hallazgos y contar dos rondas como máximo, incluidos resultados inválidos. Si se agotan, registrar el bloqueo del lote con las tareas intactas o marcar la tarea atribuible según 004 y 005. Reanudar la revisión pendiente antes de avanzar.
   - Evidence: Juez integrado por lote con rondas y veredictos vinculados al diff. git diff --check y comprobaciones estáticas y Git correctas.
-- [ ] @code-developer · T04 Exigir veredictos en la limpieza: Añadir al gate de clean-feature de 006 la lectura de los PASS versionados. Aplazar limpieza, actualización del roadmap y cierre del issue cuando un lote sujeto al juez espera aprobación o mantiene un bloqueo, incluso con todas las tareas completas. Mantener el comportamiento de los planes ajenos a este gate.
+- [x] @code-developer · T04 Exigir veredictos en la limpieza: Añadir al gate de clean-feature de 006 la lectura de los PASS versionados. Aplazar limpieza, actualización del roadmap y cierre del issue cuando un lote sujeto al juez espera aprobación o mantiene un bloqueo, incluso con todas las tareas completas. Mantener el comportamiento de los planes ajenos a este gate.
+  - Evidence: clean-feature verifica PASS por lote y revalida entrega antes de cerrar o borrar. git diff --check y comprobaciones estáticas y Git correctas.
 
 ## Lote 2 · Ejecutor opcional
 

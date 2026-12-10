@@ -77,7 +77,7 @@ For each selected folder:
    ```
    A candidate corresponds to this feature only if its diff contains the work described by the plan. Discard PRs closed without merging and PRs that only write or clean up spec documents when the plan required other changes. Never pick a PR because a number in the prose of the folder matches it. If several PRs delivered parts of the feature, audit all of them; if you cannot tell which ones correspond, ask the user. Then read it:
    ```bash
-   gh pr view {pr} --json number,url,state,baseRefName,baseRefOid,headRefOid,mergeCommit,files
+   gh pr view {pr} --json number,url,state,baseRefName,baseRefOid,headRefName,headRefOid,mergeCommit,files
    gh pr diff {pr} --name-only
    gh pr diff {pr}
    ```
@@ -94,7 +94,10 @@ For each selected folder:
 
    **c. Neither is available.** Ask the user once for the PR or the base and head commits. If they cannot provide evidence that passes the checks above, set `audit_status_{folder}` to `pending`, note what is missing, and skip the rest of this step and Steps 3-7 for this folder: keep the folder, edit no spec on its behalf, leave its roadmap row untouched and do not close its issue. Continue with the other folders.
 
-   Save as `delivery_ref_{folder}` a reproducible reference (PR number, URL, state, `baseRefOid`, `headRefOid` and merge commit; or the base and head SHAs), and as `delivery_diff_cmd_{folder}` the command that prints the diff.
+   Save as `delivery_ref_{folder}` a reproducible reference (PR repository, number, URL, state, `baseRefOid`, `headRefName`, `headRefOid` and merge commit; or the base and head SHAs), and as `delivery_diff_cmd_{folder}` the command that prints the diff.
+
+   **d. Verify batch approvals.** Apply the gate below to the verified delivery before using its context in the root spec audit. If `batch_review_{folder}` is `pending`, set `audit_status_{folder}` to `pending`, report the lot and missing or stale evidence, and continue with the other folders. Keep this folder, its issue and its roadmap row as they are.
+
 4. Read the delivery diff, starting with every changed file outside `specs/`, and extract a **summary of changes**: which files were touched, what new behavior was introduced, what was fixed. Where the diff and the folder documents disagree, the diff is what was delivered. Synthesize it into 3-5 bullets. Save it as `context_{folder}` for the following steps. If the diff cannot be read in full, set `audit_status_{folder}` to `pending` and treat the folder as in 3c.
 5. **Resolve the linked roadmap row** and save it as `roadmap_row_{folder}`. This only reads `specs/roadmap.md`; Step 6.7 is the only step that marks the row. The roadmap contract lives in the `roadmap` skill (`## Roadmap model`, `## Item identity` and `### Consumer model`).
    - If `requirements.md` has a `Roadmap Item:` header, look for the row with exactly that ID.
@@ -108,11 +111,18 @@ For each selected folder:
 
    If neither provides it, both are `null`. Any other issue number or link in `requirements.md`, `plan.md`, commits or PRs is context and never identifies the issue. The `issue` field of the plan frontmatter is a copy of `Source Issue:`: if they disagree, or the `Issue` cell of the linked row differs from `Source Issue:`, the requirements prevail; report the discrepancy.
 
+#### Batch review gate at the delivery revision
+
+1. **Detect adoption in the verified delivery.** For `P = specs/{folder}`, inspect `plan.md` and `progress.md` in each verified delivery head and check that history for adoption of the selected plan. Use the exact PR `headRefOid`. If its object is missing, fetch `pull/{pr}/head` from the verified PR repository and compare the fetched commit with `headRefOid`. Use `git ls-tree {head} -- {P}/plan.md {P}/progress.md` to distinguish an absent path in a verified tree from a failed Git inspection. A failed inspection leaves the gate `pending`. If the selected local plan is unmarked and the verified delivery and its history show neither the exact preamble line `Batch review: required` nor a batch record for this plan, set `batch_review_{folder}` to `legacy` and use the existing cleanup rules. A marked local plan or evidence of adoption requires the checks below.
+2. **Read the marked plan and progress at one verified feature tip.** Use the verified PR head whose `headRefName` matches the declared branch. Without a PR, use the feature tip established by the commit evidence in Step 2, source b. If that delivery diff comes from a merge commit, use the feature parent only when the evidence identifies it uniquely. Require the versions and modes of paths changed by the delivery merge, including deletions, to match the feature parent, excluding only the review record. When multiple PRs delivered the feature, use a verified feature tip that contains all audited delivery heads in its history. At that tip, read `git show {review_tip}:{P}/plan.md` and `git show {review_tip}:{P}/progress.md`. Require the plan's v1 `id` and declared `branch` to match the selected feature wherever known and its verified feature ref, require the committed plan itself to be complete under Step 0, and require the exact line `Batch review: required` in its preamble. Missing objects, an ambiguous tip, a missing marker after adoption or an unreadable review record leave the gate `pending`. Worktree files can provide audit context but cannot supply an approval.
+3. **Check the active record for every nonempty lot.** Use the read-only approval contract in Step 4e of `aisy-implement-feature`. Require `Plan: {id}` in the progress header and exactly one `### Lote N` under `## Lotes` for each lot with identified tasks, even if they are all `[-]`. Match `Tareas` to the ordered `Txx` list. Require a positive `Ciclo`, `Estado: approved` and a final `Resultado: PASS` in one or two consecutive rounds of that cycle. A pending round, blocker or missing or duplicate record cannot pass. Read the feature's Git history to verify that this winning round was committed first as `in_progress` and then as `PASS` for the same lot, IDs, `Base`, `Punta` and `Requisitos`. Validate those full object IDs, require `Base` to be an ancestor of `Punta` and `Punta` an ancestor of `review_tip`, and verify that the ordered task IDs and resolved states at `Punta` match the reviewed lot. Resolve the candidate plan's declared requirements path at `Punta` and compare its blob ID with `Requisitos`.
+4. **Verify diff coverage.** Reproduce each `Base` to `Punta` diff with `git diff --no-ext-diff --binary --full-index {base} {tip} -- . ":(top,literal,exclude){P}/progress.md"`. Verify the first base against the adoption or task-result history described in Step 4e of `aisy-implement-feature`. Walk the lots in plan order. Verify ancestry and that every intervening commit from an approved tip to the next base and from the last approved tip to `review_tip` changes only the literal progress path. Compare those intervals to the delivery ranges from Step 2. For each PR, use the merge base of the recorded base and head that defines its three-dot diff. For a merge-based fallback, check the feature-parent range from the verified common base in addition to the merge content check above. If the delivery range starts before the first reviewed base, inspect that prefix, allowing only the initial plan-folder preparation established by the import or adoption history. Implementation changes must be inside an approved interval. Later approved lots can change the same files again. Confirm every audited delivery is covered, then store `batch_review_{folder} = verified` with `review_tip` and the verified lot and round references. If any object, history, diff or identity check fails, set `pending` with its cause.
+
 ---
 
 ### Step 3 — Audit the alignment of the root specs
 
-Audit each folder that has a delivery diff. Decide which rows below apply from that diff, using `plan.md`, `requirements.md` and `spec_impact_{folder}` as context. Always audit a root spec named in `spec_impact_{folder}` (even if it is not in the table), and `specs/tech-spec.md` when `design_decisions_{folder}` is not empty. A spec missing from `Spec impact` is still audited if the diff affects it.
+Audit each folder that has a delivery diff and a `verified` or `legacy` batch review outcome. Decide which rows below apply from that diff, using `plan.md`, `requirements.md` and `spec_impact_{folder}` as context. Always audit a root spec named in `spec_impact_{folder}` (even if it is not in the table), and `specs/tech-spec.md` when `design_decisions_{folder}` is not empty. A spec missing from `Spec impact` is still audited if the diff affects it.
 
 `specs/roadmap.md` is not part of this audit or of the Step 4 updates, even if `spec_impact_{folder}` names it: its only change is the `Status` cell edit of Step 6.7.
 
@@ -214,13 +224,13 @@ For the two specs (`product-spec`, `tech-spec`) whose `spec_status_{spec}_{folde
 
 ### Step 4.5 — Record the audit result
 
-For each folder with a delivery diff, first check the design decisions: re-read `specs/tech-spec.md` and confirm that every applicable entry of `design_decisions_{folder}` is recorded there. `design.md` must not be deleted before this check passes.
+For each folder that entered Step 3, first check the design decisions: re-read `specs/tech-spec.md` and confirm that every applicable entry of `design_decisions_{folder}` is recorded there. `design.md` must not be deleted before this check passes. Preserve the `pending` status and reason set in Step 2 for deferred folders.
 
 Then set `audit_status_{folder}`:
 
 - `approved`: every relevant review in Step 3 completed against the delivery diff, and every applicable design decision is confirmed in `specs/tech-spec.md` (or there is none).
 - `failed`: a review in Step 3 is incomplete, or an applicable design decision could not be confirmed in `specs/tech-spec.md` (including when that file does not exist; suggest {invoke aisy-tech-spec}).
-- `pending`: no verifiable delivery diff (set in Step 2).
+- `pending`: no verifiable delivery diff or required batch approval (set in Step 2).
 
 Only `approved` folders continue to Steps 5-7. Keep every other folder and do not close its issue.
 
@@ -265,7 +275,7 @@ If the user chooses not to delete, report that the specs are updated and stop.
 
 ### Step 6 — Check which deliveries need a roadmap update
 
-Only work on confirmed folders with an `approved` audit. Re-read `specs/roadmap.md` before closing issues. Record a roadmap outcome for each folder:
+Only work on confirmed folders with an `approved` audit and a `verified` or `legacy` batch review outcome. After confirmation, verify that the delivery references still identify the same commits. If the review tip or audited delivery changed or cannot be reverified, mark the folder `deferred` and report the changed or missing evidence before closing any issue, marking the row or deleting the folder. Re-read `specs/roadmap.md` before closing issues. Record a roadmap outcome for each folder:
 
 - `update_required`: the uniquely linked row has a writable `Status` cell and is eligible for recording a delivery.
 - `not_required`: there is no linked row, or the linked row is already `Done` or `Dropped`. Record the reason and preserve the row as written.
@@ -320,7 +330,7 @@ If the alignment gate blocked a folder, set `not_closed`. If any issue fails to 
 
 ### Step 6.7 — Record the delivery in the roadmap
 
-Run this after Step 6.5, before removing any folder with an `update_required` outcome. Each failure in this step sets the outcome to `deferred` with its cause. Keep the folder and its delivery evidence for a retry, and continue with other folders.
+Run this after Step 6.5, only for folders with an `update_required` roadmap outcome from Step 6. Each failure in this step sets the outcome to `deferred` with its cause. Keep the folder and its delivery evidence for a retry, and continue with other folders.
 
 **1. Check that the row can be marked**, according to `issue_outcome_{folder}`:
 
@@ -345,7 +355,7 @@ Run this after Step 6.5, before removing any folder with an `update_required` ou
 
 Only remove confirmed folders with an `approved` audit and an outcome of `recorded` or `not_required`. For a linked row, re-read it before removing its folder and verify that it still resolves uniquely as `Done` or `Dropped`. Keep the folder and report what to retry if this check fails or its required roadmap update is deferred.
 
-Before removing an eligible folder, verify that its resolved path is the selected feature directory under the repository's `specs/`. Keep a temporary copy of its audit inputs (`plan.md`, `requirements.md`, `design.md` and `verification.md` when present) until removal is confirmed. If the copy cannot be made, keep the folder and report the failure. Run in **PowerShell**:
+Before removing an eligible folder, verify that its resolved path is the selected feature directory under the repository's `specs/`. Keep a temporary copy of its audit inputs (`plan.md`, `requirements.md`, `design.md`, `verification.md` and `progress.md` when present) until removal is confirmed. If the copy cannot be made, keep the folder and report the failure. Run in **PowerShell**:
 
 ```powershell
 Remove-Item -Recurse -Force -LiteralPath "specs/{folder}" -ErrorAction Stop
