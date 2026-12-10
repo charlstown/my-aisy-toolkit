@@ -78,7 +78,7 @@ Y el catálogo sigue creciendo a medida que se añaden nuevas skills y agentes.
 
 ## 🔁 Cómo funciona
 
-Apunta tu agente a la URL de instalación una sola vez, ese es el único paso de instalación. `/aisy-constitution` arranca las specs (product-spec, tech-spec, roadmap) y a partir de ahí cada feature pasa por el mismo ciclo cerrado: `/aisy-specify-feature` la acota, `/aisy-clarify-feature` cierra los huecos de decisión pendientes, `/aisy-plan-feature` la descompone, `/aisy-implement-feature` la construye y `/aisy-clean-feature` cierra el ciclo alineando de nuevo las specs antes de que empiece la siguiente feature.
+Apunta tu agente a la URL de instalación una sola vez, ese es el único paso de instalación. `/aisy-constitution` arranca las specs (product-spec, tech-spec, roadmap) y a partir de ahí cada feature pasa por el mismo ciclo cerrado: `/aisy-specify-feature` la acota, `/aisy-clarify` cierra los huecos de decisión pendientes, `/aisy-plan-feature` la descompone, `/aisy-implement-feature` la construye y `/aisy-clean-feature` cierra el ciclo alineando de nuevo las specs antes de que empiece la siguiente feature.
 
 ## 📚 Catálogo: perfil default
 
@@ -92,7 +92,7 @@ Apunta tu agente a la URL de instalación una sola vez, ese es el único paso de
 | `/aisy-roadmap` | Genera `specs/roadmap.md` a partir del product-spec y el tech-spec. |
 | `/aisy-new-issue` | Abre un issue de bug o feature en GitHub, investigando o clarificando según el tipo. |
 | `/aisy-specify-feature` | Detecta features a partir de varias fuentes (incluyendo issues abiertos de GitHub) y crea un `requirements.md` por cada una. |
-| `/aisy-clarify-feature` | Cierra los huecos de decisión pendientes en uno o varios `requirements.md`. |
+| `/aisy-clarify` | Encuentra los huecos, las incoherencias y las decisiones pendientes del archivo que le indiques, te pregunta por ellos y lo reescribe con tus respuestas. |
 | `/aisy-plan-feature` | Genera `plan.md` a partir de un `requirements.md`, asignando tareas a subagentes. |
 | `/aisy-implement-feature` | Orquesta la ejecución de uno o varios `plan.md` usando git worktrees. |
 | `/aisy-clean-feature` | Alinea las specs raíz con el trabajo completado y cierra el issue asociado. |
@@ -118,7 +118,7 @@ Todo lo del perfil `default`, más dos skills para una pasada dedicada de UI/UX 
 | Skill | Qué hace |
 |-------|----------|
 | `/aisy-ui-spec` | Entrevista de arriba a abajo (estructura de contenido → layout → interacción/estados → dispositivos/accesibilidad) para diseñar una pantalla, con mockups del concepto y una pasada de autocrítica, y escribe `specs/ui-spec.md`. |
-| `/aisy-clarify-uix` | La contraparte de UI/UX de `/aisy-clarify-feature`: lanza una ronda de arriba a abajo de preguntas de UI/UX (4, 8 o 12) y vuelca las respuestas en `requirements.md`. |
+| `/aisy-clarify-uix` | La contraparte de UI/UX de `/aisy-clarify`: lanza una ronda de arriba a abajo de preguntas de UI/UX (4, 8 o 12) y vuelca las respuestas en `requirements.md`. |
 
 ## 🧰 Pack automático: `utils`
 

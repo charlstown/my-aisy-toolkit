@@ -223,7 +223,7 @@ Then close with:
 ```
 ✅ Done. Suggested next step:
 
-❓ {invoke aisy-clarify-feature} (optional) to close the open gaps before planning. Skip it if the spec is already clear.
+❓ {invoke aisy-clarify} `specs/{NNN}-{slug}/requirements.md` (optional) to close the open gaps before planning. Skip it if the spec is already clear.
 📋 {invoke aisy-plan-feature} to break the feature into an ordered plan of tasks.
 ```
 
@@ -231,4 +231,4 @@ Write the block in the user's language, using the invocation format in `## Langu
 
 This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
 
-Do not invoke `/aisy-clarify-feature` or `/aisy-plan-feature` automatically: `specify-feature` always stops after generating the `requirements.md` files.
+Do not invoke `/aisy-clarify` or `/aisy-plan-feature` automatically: `specify-feature` always stops after generating the `requirements.md` files.

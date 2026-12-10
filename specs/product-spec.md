@@ -130,7 +130,7 @@ Running any of the methods above on a repo that already has the kit installed. I
 | `/aisy-roadmap` | Generates `specs/roadmap.md` from the product-spec and tech-spec. |
 | `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
 | `/aisy-specify-feature` | Detects features from various sources (including open GitHub issues) and scaffolds a `requirements.md` per feature. |
-| `/aisy-clarify-feature` | Closes the pending decision gaps in one or more `requirements.md` files. |
+| `/aisy-clarify` | Finds the gaps, inconsistencies, and open decisions in any file the user points to, asks about them, and rewrites the file with the answers. |
 | `/aisy-plan-feature` | Generates `plan.md` from a `requirements.md`, attributing tasks to subagents. |
 | `/aisy-implement-feature` | Orchestrates the execution of one or more `plan.md` files using git worktrees. |
 | `/aisy-clean-feature` | Aligns the root specs with completed work and closes the associated issue. |
@@ -155,7 +155,7 @@ Superset of `default`'s 10 skills and 6 agents, plus:
 | Skill | What it does |
 |-------|----------|
 | `/aisy-ui-spec` | Interviews the user top-down about a UI screen (content structure → layout → interaction/states → devices/accessibility) and writes/updates `specs/ui-spec.md` in the target repo. |
-| `/aisy-clarify-uix` | UI/UX counterpart to `/aisy-clarify-feature`; lets the user pick 4/8/12 questions (one marked "recommended") before running the interrogation in the same staged style as `/aisy-ui-spec`. |
+| `/aisy-clarify-uix` | UI/UX counterpart to `/aisy-clarify`; lets the user pick 4/8/12 questions (one marked "recommended") before running the interrogation in the same staged style as `/aisy-ui-spec`. |
 
 Agents: identical to `default`'s 6 agents — no new agent introduced.
 

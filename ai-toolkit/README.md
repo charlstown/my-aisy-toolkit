@@ -32,7 +32,7 @@ This is the complete spec-driven development workflow, from defining the product
 | `aisy-roadmap` | Turns the ProductSpec and TechSpec into phases, dependencies, and completion criteria in `specs/roadmap.md`. |
 | `aisy-new-issue` | Investigates a bug or feature request and opens a well-documented GitHub issue. |
 | `aisy-specify-feature` | Turns an idea, issue, URL, document, or roadmap into a numbered folder with `requirements.md`. |
-| `aisy-clarify-feature` | Resolves the *gaps* already identified in `requirements.md` and consolidates the decisions. |
+| `aisy-clarify` | Finds the *gaps*, inconsistencies, and open decisions in any document, resolves them with you, and consolidates the decisions in the file. |
 | `aisy-plan-feature` | Generates an actionable `plan.md` from requirements and assigns each task to the right agent. |
 | `aisy-implement-feature` | Executes pending plans and manages dependencies, retries, and task status. |
 | `aisy-clean-feature` | Aligns root specs with a completed feature, archives its folder, and closes the related issue. |

@@ -78,7 +78,7 @@ And the catalog keeps growing as new skills and agents are added.
 
 ## 🔁 How it works
 
-Point your agent at the setup URL once — that's the only install step. `/aisy-constitution` bootstraps the specs (product-spec, tech-spec, roadmap), then every feature goes through the same closed loop: `/aisy-specify-feature` scopes it, `/aisy-clarify-feature` closes any decision gaps, `/aisy-plan-feature` breaks it down, `/aisy-implement-feature` builds it, and `/aisy-clean-feature` closes the loop by aligning the specs again before the next feature starts.
+Point your agent at the setup URL once — that's the only install step. `/aisy-constitution` bootstraps the specs (product-spec, tech-spec, roadmap), then every feature goes through the same closed loop: `/aisy-specify-feature` scopes it, `/aisy-clarify` closes any decision gaps, `/aisy-plan-feature` breaks it down, `/aisy-implement-feature` builds it, and `/aisy-clean-feature` closes the loop by aligning the specs again before the next feature starts.
 
 <p align="center">
   <img src="assets/skill-cycle.svg" alt="Setup feeds into a repeating cycle: constitution, specify-feature, plan-feature, implement-feature, clean-feature, back to constitution" width="720">
@@ -96,7 +96,7 @@ Point your agent at the setup URL once — that's the only install step. `/aisy-
 | `/aisy-roadmap` | Generates `specs/roadmap.md` from the product-spec and tech-spec. |
 | `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
 | `/aisy-specify-feature` | Detects features from various sources (including open GitHub issues) and scaffolds a `requirements.md` per feature. |
-| `/aisy-clarify-feature` | Closes the pending decision gaps in one or more `requirements.md` files. |
+| `/aisy-clarify` | Finds the gaps, inconsistencies, and open decisions in any file you point it to, asks you about them, and rewrites it with your answers. |
 | `/aisy-plan-feature` | Generates `plan.md` from a `requirements.md`, attributing tasks to subagents. |
 | `/aisy-implement-feature` | Orchestrates the execution of one or more `plan.md` files using git worktrees. |
 | `/aisy-clean-feature` | Aligns the root specs with completed work and closes the associated issue. |
@@ -122,7 +122,7 @@ Everything in `default`, plus two skills for a dedicated UI/UX pass (12 skills t
 | Skill | What it does |
 |-------|----------|
 | `/aisy-ui-spec` | Interviews top-down (content structure → layout → interaction/states → devices/accessibility) to design a UI screen, with concept mockups and a self-critique pass, and writes `specs/ui-spec.md`. |
-| `/aisy-clarify-uix` | The UI/UX counterpart to `/aisy-clarify-feature`: runs a top-down round of UI/UX questions (4, 8, or 12) and folds the answers into `requirements.md`. |
+| `/aisy-clarify-uix` | The UI/UX counterpart to `/aisy-clarify`: runs a top-down round of UI/UX questions (4, 8, or 12) and folds the answers into `requirements.md`. |
 
 ## 🧰 Automatic pack: `utils`
 

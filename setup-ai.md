@@ -131,6 +131,7 @@ This launcher confirms Codex CLI as its only target. Do not inspect, ask for, or
 Earlier versions installed the toolkit with a dot (`aisy.<name>`). After Step 6, look only in the confirmed targets for these exact paths:
 
 - `.claude/skills/aisy.<name>/` for Claude Code, or `.agents/skills/aisy.<name>/` for Codex CLI, where `<name>` comes from a skill or util path declared anywhere in the validated catalog.
+- The folders of the renamed skill `clarify-feature`: `aisy-clarify-feature/` and `aisy.clarify-feature/`, under `.claude/skills/` for Claude Code or `.agents/skills/` for Codex CLI. Their replacement is `aisy-clarify`.
 - The old global launcher: `~/.claude/commands/aisy.setup-ai.md` for Claude Code, or `~/.codex/skills/aisy.setup-ai/` for Codex CLI (`~/.agents/skills/aisy.setup-ai/` under the Step 6 fallback rule).
 
 Leave out any item whose `aisy-` replacement failed in this run. If anything remains, list every path, mark those with no `aisy-` replacement installed, and ask once, using the native question facility or conversational fallback, whether to delete them. Only an explicit yes authorizes deleting the listed paths, including the global one; never delete anything else. On no, silence, or ambiguity, keep them and warn that they will remain as duplicates of the `aisy-` installation and that the old launcher would install the dotted names again.
