@@ -45,10 +45,14 @@ Look for `specs/*/plan.md` in every listed worktree and pick one effective copy 
 
 A task is only a line with a `Txx` ID that follows the v1 task grammar (the Step 5a contract of `aisy-plan-feature`). Any other checkbox, such as `- [ ] Doubt: ...`, is a note and never counts. Pending tasks are those in `[ ]` or `[blocked]`.
 
+For a valid v1 plan in its worktree, also check whether the plan file differs from its committed copy in `HEAD`. Check the index and the working file. A changed tracked plan needs recovery even if its final task already shows `[x]`. A complete-looking worktree plan with no committed copy does not establish a completed dependency.
+
 | Effective copy | Action |
 |----------------|--------|
 | Valid v1 with at least one pending task (even if all of them are `[blocked]`) | Selectable |
-| Valid v1 with no pending tasks | Not offered; still counts when evaluating dependencies |
+| Valid v1 worktree copy with a tracked plan changed relative to `HEAD` and no pending tasks | Selectable for recovery |
+| Valid v1 with no pending tasks, but no committed copy | Not offered. Report the missing committed copy. |
+| Valid v1 with no pending tasks and no unrecorded plan result | Not offered. Counts when evaluating dependencies if its completed state is committed. |
 | Invalid v1 | Report the violation and do not offer it; do not switch to another copy |
 | v0 (no frontmatter) with pending tasks | List it as "requires migration" and refer the user to {invoke aisy-clarify}; never execute or migrate it here. Its `Feature Branch:` only serves to locate the copy you cite |
 | `aisy_plan` greater than 1 | Skip it with a warning |
@@ -74,7 +78,7 @@ echo ".worktrees/" >> <R>/.gitignore
 - `question`: `"Which plan(s) do you want to develop?"`
 - `header`: `"Plans"`
 - `multiSelect: true`
-- Options: one option per selectable plan, with `label` = the plan folder name (e.g. `20261210-contrato-plan`) and `description` = `"{N} pending tasks ({B} blocked) — {relative path} — source: {worktree|branch|main}"`. Always add an extra option `"All"` with `description` = `"Run all listed plans"`.
+- Options: one option per selectable plan, with `label` = the plan folder name (e.g. `20261210-contrato-plan`) and `description` = `"{N} pending tasks ({B} blocked) — {relative path} — source: {worktree|branch|main}"`. Indicate when recovery is needed. Always add an extra option `"All"` with `description` = `"Run all listed plans"`.
 
 If the user selects none (empty response), inform them: `"You didn't select any plan. You can run {invoke aisy-implement-feature} again whenever you want."` and stop.
 
@@ -84,7 +88,8 @@ If the user selects none (empty response), inform them: `"You didn't select any 
 |-------------------------|----------------------------------------|
 | Part of a dependency cycle | No plan in the cycle starts, nor any plan that depends on them |
 | Absent: no valid v1 plan has that `id` | Does not start |
-| Complete: at least one task and only `[x]` or `[-]` | Can start |
+| Complete: at least one task, only `[x]` or `[-]`, and the completed state is committed in the effective copy | Can start |
+| Shows complete but its current result is uncommitted | Wait if that plan is selected for recovery. Otherwise report the missing recorded result and do not start its dependents. |
 | Incomplete, selected and still waiting to run | Runs after it; re-evaluate when it finishes |
 | Has a `[blocked]` task, or was stopped or could not start in this run | Does not start |
 | Incomplete and not selected | Does not start; suggest adding it to the selection |
@@ -232,9 +237,25 @@ FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW | PENDING_HUMAN
 
 > The writer for this plan runs this loop in the assigned worktree. Run Git commands and dispatch task agents from its absolute path.
 
-Read the worktree copy, `{worktree_path}/specs/<folder>/plan.md`, with `Read`. Extract the pending tasks: the lines with a `Txx` ID in `[ ]` or `[blocked]` (checkboxes without `Txx` are not tasks). Tell the user how many tasks there are in total and how many are already completed.
+#### Recover a pending task result before dispatch
 
-Repeat the sub-steps for each pending task in order:
+After import or reuse in Step 2b, verify that the worktree is still on the selected branch. Read the plan at `HEAD:<P>/plan.md` and the working copy. Inspect `git -C <W> status --porcelain=v1 -z --untracked-files=all`, `git -C <W> diff --unified=0 HEAD -- <P>/plan.md` and the staged changes. Stop for review on a branch mismatch, an unreadable or invalid copy, an unresolved conflict, an in-progress Git operation or a failed inspection.
+
+| What the writer can verify | Action |
+|---|---|
+| Worktree and index are clean and `HEAD` contains the current plan state | Read the recorded state and continue. If an earlier attempt may already have committed a particular task, its exact result subject in the plan's path history and its recorded block in `HEAD` confirm that result. Do not replay an already committed `[x]`. |
+| The working plan is valid v1, and its only differences from `HEAD` are a result checkbox and sublines in the first pending task's block | Verify the specific result and all remaining changes as described below. If verified, repeat the commit for that result without dispatching the task again. |
+| The plan is unchanged but the worktree or index is dirty, or anything else is ambiguous | Preserve the worktree and index and stop for review. |
+
+A pending result must be `[x]` with the evidence required in Step 4c or `[blocked]` with a concrete `Reason`. The ID, assignment, title, description and `Check` must match the block at `HEAD`. Inspect the staged and unstaged diffs and untracked paths. All changes must be attributable to that same task and consistent with its evidence or blocker. If a staged version differs from the intended working version of a file, or attribution cannot be established, stop for review. Otherwise reuse **Commit and verify** in Step 4d with the current `HEAD` as the baseline. Do not re-edit the checkbox or dispatch the task to recreate the result. If the commit fails again, preserve the current files and index and stop with Git's output.
+
+When stopping for review, report the worktree path, `git -C <W> status --short` and the plan diff that makes the case ambiguous. Ask the person to reconcile it before resuming in sequential mode. In parallel mode return `FINAL_STATUS: NEEDS_REVIEW` with that information and let the coordinator report it. No writer change, checkout, reset or overwrite is implicit in this handoff.
+
+#### Select the next pending task
+
+After resolving any interrupted result, read `{worktree_path}/specs/<folder>/plan.md` again from the same worktree. Count only lines with a valid `Txx` ID and choose the first `[ ]` or `[blocked]` task in file order. Tell the user how many tasks there are in total and how many are completed. A recorded `[blocked]` remains pending on a new run and its `Reason` is part of the task context. If recovery just committed a `[blocked]` result, stop this run without dispatching it. If recovery completed the final task, proceed to finalization.
+
+Repeat the sub-steps for each pending task in order.
 
 #### 4a. Build the context for the subagent
 
@@ -330,6 +351,8 @@ Only the writer edits `<W>/<P>/plan.md`. Change the checkbox and sublines of thi
 
 Validate the new plan against the v1 rules in Step 5a of `aisy-plan-feature`. Compare it with the baseline using `git -C <W> diff --unified=0 HEAD -- <P>/plan.md`. Only the target block's checkbox and sublines may differ. If either check fails, preserve the worktree and index and stop for review.
 
+**Commit and verify**
+
 Commit the result and changes from this task together. Confirm the branch and baseline still match and that the observed changes belong to the task. If you cannot distinguish changes made elsewhere from this task's work, stop without staging. The clean baseline from Step 4a applies across both attempts.
 
 ```bash
@@ -339,7 +362,7 @@ git -C <W> commit -m "{type}: {id} {Txx} {title}"
 
 Run the commit only after staging succeeds. Use the repository's commit type appropriate to the task, or `chore` if it only records progress. Use the task title before `:` and render any `#N` in it as `issue N` to avoid issue-closing syntax. If staging or commit fails, report Git's output, retain the worktree and index as they are, and stop before dispatching or finalizing. Do not retry the task to solve a commit failure.
 
-After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block in `git -C <W> show HEAD:<P>/plan.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding. Advance only after a verified `[x]` commit. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree.
+After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block in `git -C <W> show HEAD:<P>/plan.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding. After a verified `[x]` commit, choose the next pending task from the active copy. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree.
 
 ---
 

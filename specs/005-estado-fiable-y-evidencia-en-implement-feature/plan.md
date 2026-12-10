@@ -30,7 +30,8 @@ Este borrador usa el formato vigente. Antes de ejecutar, incorporar a su worktre
   - Evidence: Protocolo compartido, un escritor por plan y contexto mínimo por tarea. Fallback secuencial explícito. git diff --check y 15 aserciones estáticas correctas.
 - [x] @code-developer · T05 Registrar evidencia y confirmar por tarea: evaluar `STATUS:` y `EVIDENCE:`, incluida confirmación humana para `@human`. Usar el reintento disponible para completar informes insuficientes. Escribir solo el bloque afectado, registrar `[blocked]` y su motivo al agotarlo, y confirmar el plan y los cambios de la tarea con el mensaje requerido.
   - Evidence: STATUS/EVIDENCE, un reintento y commit por bloque revisados. git diff --check, 12 invariantes, 3 ejemplos y protección de índice y plan verificados.
-- [ ] @code-developer · T06 Resolver un commit pendiente antes de continuar: distinguir historial ya confirmado, resultado coherente aún sin commit y resultado ambiguo. Reintentar el mismo commit sin repetir la tarea si corresponde o pedir revisión. Luego reanudar por el primer `[ ]` o `[blocked]` de la copia del worktree.
+- [x] @code-developer · T06 Resolver un commit pendiente antes de continuar: distinguir historial ya confirmado, resultado coherente aún sin commit y resultado ambiguo. Reintentar el mismo commit sin repetir la tarea si corresponde o pedir revisión. Luego reanudar por el primer `[ ]` o `[blocked]` de la copia del worktree.
+  - Evidence: Recuperación antes del despacho. Git desechable verificó fallo de hook, conservación de índice y reintento; git diff --check correcto.
 - [ ] @code-developer · T07 Finalizar conservando la trazabilidad: aplicar en ambos modos la convención vigente de la PR y referenciar el issue sin cierre automático para reservarlo a `clean-feature`. Retirar el worktree solo cuando corresponda y Git lo permita sin `--force`. Preservar el directorio ante bloqueos, commits pendientes o rechazo de Git.
 
 ## Lote 3 · Verificación y revisión
