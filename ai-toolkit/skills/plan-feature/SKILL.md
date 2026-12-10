@@ -38,7 +38,7 @@ Then derive the plan metadata from it (the requirements prevail over any earlier
 - `roadmap`: the literal ID in `Roadmap Item:` (`^[FP]\d+\.\d+$`), or `null`.
 - `branch`: the value of `Feature Branch:`.
 - `id`: an existing v1 plan keeps its `id`. Otherwise, if the `specs/{folder}/` name is a valid v1 ID, use it. If it is not (for example an older numbered folder such as `005-estado-fiable-...`), propose `YYYYMMDD-slug` with the date from `Created:` in the requirements and the slug rules of Steps 2–3 of `aisy-specify-feature` (transliteration, collisions, at most 40 characters), keeping the historical folder path and branch. If `Created:` is missing, ask the person for the creation date before proposing the ID.
-- `title`: the text of the `# ` heading of `requirements.md`, quoted in the YAML frontmatter if it contains `: ` or starts with a YAML special character.
+- `title`: the text of the `# ` heading of `requirements.md`. Always write it as a single-quoted YAML string and double each apostrophe within the value. For example, `Owner's fix # later` becomes `title: 'Owner''s fix # later'`.
 - `depends_on`: a list of plan IDs, each verified by ID against existing plans before being recorded; `[]` if none.
 
 Check whether `specs/{folder}/plan.md` already exists:
@@ -126,7 +126,7 @@ The plan starts with this frontmatter (no counters), followed by a `# Plan · {t
 ---
 aisy_plan: 1
 id: {id}
-title: {title}
+title: '{title with each apostrophe doubled}'
 requirements: specs/{folder}/requirements.md
 issue: {number or null}
 roadmap: {ID or null}
@@ -212,6 +212,7 @@ Write the plan.md to specs/{folder}/plan.md.
 Read the generated `plan.md` before reporting success. First validate the v1 contract:
 
 - Frontmatter has all fields with the Step 1 values (`aisy_plan: 1`, `id`, `title`, `requirements`, `issue`, `roadmap`, `branch`, `depends_on`) and no counters. `id` matches `^\d{8}-[a-z0-9]+(-[a-z0-9]+)*$` and has at most 40 characters; `roadmap` is `null` or matches `^[FP]\d+\.\d+$`; `issue` is `null` or an integer; `depends_on` is a list of plan IDs.
+- For a generated or migrated plan, read back the serialized YAML frontmatter. Check that `title` decodes to a string exactly equal to the heading text derived in Step 1, including punctuation and whitespace within the title.
 - Batch headings match `^## \S+ (\d+) · (.{1,80})$` and are numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch.
 - Task lines match `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`, sub-lines match `^  - (Check|Evidence|Reason): (.{1,300})$` with at most one per label, and state rules hold (`[x]` has `Evidence`; `[blocked]` and `[-]` have `Reason`).
 - Every `Txx` is unique, no `Txx` sits outside a batch, there are at most 99 tasks, and the preamble has at most 8,000 characters. Move excess preamble to `design.md` (linked from the plan) and re-check.
