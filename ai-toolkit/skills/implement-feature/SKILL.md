@@ -138,7 +138,7 @@ Record the **absolute path** of the worktree (`{worktree_path}`) and the branch 
 
 Do this for each plan after Step 2 and before dispatching its first task. The orchestrator does it in sequential mode. The plan's worker does it in parallel mode. Pass the selected plan's source and, when read from a branch, the commit used for discovery.
 
-`<R>` is the main working tree, `<W>` is `{worktree_path}`, `<P>` is `specs/<folder>` and `{id}` is the `id` in the frontmatter. `git -C <W> symbolic-ref --short HEAD` must print `{branch}`; otherwise (it exits 1 on a detached HEAD or during a rebase) stop this plan.
+`<R>` is the main working tree, `<W>` is `{worktree_path}`, `<P>` is `specs/<folder>` and `{id}` is the `id` in the frontmatter. `git -C <W> symbolic-ref --short HEAD` must print `{branch}`; otherwise (it exits 1 on a detached HEAD or during a rebase) stop this plan. Record `git -C <W> rev-parse HEAD` as the import baseline.
 
 The source `<R>/<P>` is frozen. Never write, stage or delete anything there. Record its existence, `git -C <R> status --porcelain=v1 -z --untracked-files=all -- <P>`, and the paths and hashes of `O` before any import. Compare them again when the plan ends and report any difference. Before copying, check that the source still matches the snapshot. If it changed, stop and rediscover the plan.
 
@@ -161,25 +161,25 @@ A copy is **complete** when its `plan.md` is valid v1, declares the selected `id
 
 #### Import
 
-1. Preflight every path inside the relevant plan folder. Use literal paths and ensure they resolve within their respective checkouts. Stop if a destination would overwrite an ignored or untracked file, or if the worktree no longer matches the state classified above.
+1. Apply the index preflight below before copying or running `git rm`. Preflight every path inside the relevant plan folder. Use literal paths and ensure they resolve within their respective checkouts. Stop if a destination would overwrite an ignored or untracked file, or if the worktree no longer matches the state classified above.
 2. Copy every file of `O` from `<R>` to the same relative path in `<W>`. When importing over the clean inherited folder of a new branch, run `git -C <W> rm -- <f>` only for paths tracked in that inherited folder that the source removed.
 3. Check that the source still matches the snapshot and that `<W>/<P>` is complete and equals it. If a copy or Git operation failed, or equality cannot be verified, stop before committing and show the error. Preserve the current contents and never use `--force`.
 4. Commit the import.
 
 #### Commit the import
 
-```bash
-git -C <W> add -A -- <P>
-git -C <W> diff --cached --quiet -- <P>
-```
+1. **Preflight the index.** Check the branch, import baseline and source snapshot again. Inspect `git -C <W> diff --cached --name-only --no-renames -z HEAD --` for all staged paths and `git -C <W> ls-files --unmerged -z` for conflicts. Stop if there are conflicted index entries, any staged path outside `<P>`, or any staged change inside `<P>` whose blob or deletion differs from the intended source snapshot. Protect those existing staged changes as well as worktree files.
+2. **Stage and validate the snapshot.** Run `git -C <W> add -A -- <P>`, then obtain the immutable indexed tree with `git -C <W> write-tree`. Compare that tree to the baseline using `git -C <W> diff --name-only --no-renames -z <baseline> <tree> --`. Every changed path must be within `<P>`. Check `git -C <W> ls-tree -r -z <tree> -- <P>` against the source snapshot for the exact path set and blob hashes, and confirm the indexed plan and requirements are complete. If the tree equals the baseline tree, proceed only after verifying that the committed copy matches the snapshot.
+3. **Commit the validated tree.** For a nonempty import, reserve a unique temporary index path outside the worktree with no file at that path. Run the following commands with a process-local `GIT_INDEX_FILE` pointing to that path. Between the two commands, recheck the branch, baseline, source, worktree copy and real indexed tree with the original Git environment. If any differs from what was just validated, stop and retain the real index and files.
 
-Only if the second command exits 1:
+   ```bash
+   git -C <W> read-tree <tree>
+   git -C <W> commit -m "chore: {id} import <folder>"
+   ```
 
-```bash
-git -C <W> commit -m "chore: {id} import <folder>" -- <P>
-```
+   Use no pathspec or staging options on the commit. The temporary index holds the verified tree, independently of any later staged changes in the real index. Keep the normal Git hooks active.
 
-If the diff exits 0, proceed only if `HEAD` already contains the complete selected plan folder. An exit other than 0 or 1 stops the plan. After a successful commit, verify that `HEAD` has the complete copy and that its paths and blob hashes match the source snapshot. If staging, commit or verification fails, keep everything as it is, show Git's output and stop this plan.
+4. **Verify before dispatch.** Inspect the resulting commit's parent and tree against the recorded baseline and validated tree. Check that the real index, worktree plan files and source still match their verified state. A Git failure or any difference, including a hook changing the tree or a concurrent edit, stops the plan for review. Report the observed state and preserve the real index, files and any created commit. Remove only the temporary index you created and restore the original process environment.
 
 #### Reuse
 

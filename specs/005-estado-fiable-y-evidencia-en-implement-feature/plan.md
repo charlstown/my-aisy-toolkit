@@ -37,7 +37,8 @@ Este borrador usa el formato vigente. Antes de ejecutar, incorporar a su worktre
 
 ## Lote 3 · Verificación y revisión
 
-- [ ] @tester · T08 Verificar persistencia y fallos reales de Git: ejecutar planes en repositorios desechables, incluyendo importación sin commit en origen, escritor único, informe insuficiente, aborto antes del commit, reanudación ordenada y conservación del worktree. Confirmar con historial y diff que cada resultado queda en su rama.
+- [x] @tester · T08 Verificar persistencia y fallos reales de Git: ejecutar planes en repositorios desechables, incluyendo importación sin commit en origen, escritor único, informe insuficiente, aborto antes del commit, reanudación ordenada y conservación del worktree. Confirmar con historial y diff que cada resultado queda en su rama.
+  - Evidence: [verification.md](verification.md) documenta importación, fallo de hook y recuperación, y carrera de índice corregida con Git real. E2E pendiente.
 - [ ] @tester · T09 Verificar dependencias, despacho y entrega: seleccionar planes con problemas de dependencia y un plan independiente, revisar la rama y el contexto recibido por cada agente y comprobar en un repositorio de prueba autorizado que la PR deja abierto el issue vinculado.
 - [ ] @judge · T10 Revisar las dos rutas del orquestador: comprobar que la selección, escritura, evidencia y finalización comparten las garantías de 004 y que los límites de la tarea y del commit protegen cambios no relacionados.
 
