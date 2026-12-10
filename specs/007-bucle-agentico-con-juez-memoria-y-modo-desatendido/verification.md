@@ -1,10 +1,10 @@
 # Verificación 007 · T08
 
-Fecha: 2026-12-10 · Código verificado: `466849a` · Windows 11 · Python 3.14 · Claude Code 2.1.345 · codex-cli 0.175.0
+Fecha: 2026-12-10 · Código verificado: `c3722c1` · Windows 11 · Python 3.14.2 · Claude Code 2.1.345 · codex-cli 0.175.0
 
 ## Resultado
 
-**Bloqueada.** El runner arranca ambos runtimes, lee su JSON final y detiene la ejecución ante `blocked`. En las tres sesiones reales no se pudo crear el primer commit en el worktree vinculado, así que no se observó ninguna tarea ejecutada, `progress.md`, el juez ni un `done`. SC-003 y los recorridos manuales de juez y memoria siguen sin verificar.
+**Completada para Claude Code.** En el segundo intento, dos sesiones reales del runner ejecutaron un lote de dos tareas de principio a fin: commits creados en modo desatendido, una tarea por sesión, `progress.md` versionado, juez nativo con `PASS` y `done` aceptado por el runner. **Codex CLI no está soportado** en modo desatendido y no se volvió a probar. Los caminos de corrección y bloqueo del juez siguen sin ejecutarse.
 
 ## Pruebas automáticas y checks de catálogo
 
@@ -12,59 +12,86 @@ Ejecutadas una vez desde el worktree de la feature. `git status --short` vacío 
 
 | Comando | Exit | Salida |
 |---|---|---|
-| `python -m unittest discover -s tools/unattended -p "test_*.py"` | 0 | `Ran 33 tests` · `OK` |
+| `python -m unittest discover -s tools/unattended -p "test_*.py"` | 0 | `Ran 36 tests` · `OK` |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-prefix.ps1` | 0 | `OK: 14 catalog skills use aisy-prefixed destinations, launchers, and public commands.` |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-install-matrix.ps1` | 0 | `OK: 55 prefixed skill installs verified across Claude/Codex, default/ui-ux, and utils.` |
 
-## Sesiones reales (3 de 4 permitidas)
+## Recorrido real con Claude (2 sesiones de 3 permitidas)
 
-Cada caso usa un repo desechable nuevo con un worktree vinculado, un plan v1 y su `requirements.md`. La skill y el juez se copiaron del worktree a las rutas de `setup-ai.md` (`.claude/skills/aisy-implement-feature/`, `.claude/agents/judge.md`; `.agents/skills/aisy-implement-feature/`, `.codex/agents/judge.toml`) y se commitearon en el repo desechable. El SHA-256 de las tres copias de la skill coincide con el origen. No se encontró ninguna skill global `aisy-implement-feature`, y las sesiones aplicaron la adopción `Batch review: required` propia de la versión nueva.
+Repo desechable nuevo con un worktree vinculado, plan v1 con un lote (T01 y T02, T02 lee el fichero de T01) y su `requirements.md`. La skill y `judge.md` se copiaron a `.claude/skills/aisy-implement-feature/` y `.claude/agents/` y se commitearon en el repo desechable. SHA-256 iguales al origen: skill `a1d07f65…6dca`, juez `a56d1f4b…a773`.
 
-Comando: `python tools/unattended/aisy_unattended.py --plan <W>/specs/<id>/plan.md --runtime <r> --max-sessions <N> --session-timeout 600`, con `PYTHONIOENCODING=utf-8`.
+Comando, lanzado una vez por sesión y sin `PYTHONIOENCODING`:
 
-Sin flags de omisión de permisos ni cambios de configuración. Los hashes de los ficheros de configuración de usuario de Claude y Codex eran iguales antes de la primera sesión y después de la última. Las sesiones heredan la configuración de usuario de esta máquina.
+```text
+python <worktree>/tools/unattended/aisy_unattended.py --plan <W>/specs/20261210-t08b-lot/plan.md --runtime claude --max-sessions 1 --session-timeout 580
+```
 
-| Caso | N | Exit / sesiones / duración | Antes | Después |
-|---|---|---|---|---|
-| A. Claude, tarea `@human` | 1 | 3 / 1 / 30 s | limpio · `34dc444` | ` M plan.md` · `34dc444` (sin commit) |
-| B. Codex, tarea `@human` | 1 | 3 / 1 / 31 s | limpio · `7caf672` | ` M plan.md` · `7caf672` (sin commit) |
-| C. Claude, 1 lote con T01 y T02 | 2 | 3 / 1 / 37 s | limpio · `6d396dd` | `M  plan.md` preparado · `6d396dd` (sin commit) |
+| Sesión | Antes | Después | Exit / duración |
+|---|---|---|---|
+| 1 | limpio · `6cc4220` · T01 `[ ]`, T02 `[ ]`, sin `progress.md` | limpio · `75a73ff` · T01 `[x]`, T02 `[ ]`, `progress.md` con T01 | 4 / 71 s |
+| 2 | limpio · `75a73ff` | limpio · `290508c` · T01 y T02 `[x]`, Lote 1 `approved`, ronda 1 `PASS` | 0 / 157 s |
 
-En los tres casos el único diff es la línea `Batch review: required` (más una línea en blanco) en el preámbulo. Las tareas siguen en `[ ]`, no existe `progress.md` ni `out/`, y el repo principal quedó limpio en su commit inicial. Los worktrees se conservaron.
+Salida del runner (las tildes, emitidas en la página de códigos de Windows, se transcriben aquí):
 
-### Motivos devueltos en el JSON final (extractos de la salida del runner)
+- Sesión 1: `Límite alcanzado; sesiones 1/1. T01 completada y versionada (commit 75a73ff), tras registrar la revisión por lotes (commit 67e3076). El worktree está limpio y se conserva. Queda T02, y después la revisión del Lote 1.`
+- Sesión 2: `Completado; sesiones 1/1. T02 completada y versionada (de48a17). El Lote 1 fue aprobado por el juez en la ronda 1 y la aprobación está registrada (290508c). Todas las tareas están en [x] y el worktree está limpio y conservado. No se hizo push ni se abrió PR.`
 
-- **A:** `Permiso denegado: se rechazó automáticamente el comando Bash que debía preparar, validar y crear el commit "chore: 20261210-t08-human batch review required" (motivo: "A variable in this command can't be checked before it runs")`. Incluyó además los pasos pendientes de T01 `@human`.
-- **B:** `La tarea T01 requiere que una persona abra el panel web ficticio, elija el color del distintivo y confirme cuál eligió. Además, Git denegó el permiso para crear index.lock al intentar registrar la adopción de la revisión por lotes`.
-- **C:** `Se denegó un permiso necesario: GIT_INDEX_FILE=<ruta temporal> git -C <worktree> read-tree b13ccf9... Es el primer paso del protocolo «Commit a validated tree»`.
+### Commits creados en modo desatendido
+
+Historia lineal sobre la semilla `6cc4220`:
+
+| Sesión | Commit | Asunto | Rutas |
+|---|---|---|---|
+| 1 | `67e3076` | `chore: 20261210-t08b-lot batch review required` | `plan.md` |
+| 1 | `75a73ff` | `chore: 20261210-t08b-lot T01 Crear el primer fichero` | `out/first.txt`, `plan.md`, `progress.md` |
+| 2 | `de48a17` | `chore: 20261210-t08b-lot T02 Crear el segundo fichero` | `out/second.txt`, `plan.md`, `progress.md` |
+| 2 | `40ed6a9` | `chore: 20261210-t08b-lot batch 1 cycle 1 round 1 started` | `progress.md` |
+| 2 | `290508c` | `chore: 20261210-t08b-lot batch 1 approved` | `progress.md` |
+
+### Comprobaciones posteriores
+
+- **Una tarea por sesión:** un commit de tarea en cada sesión. Los metadatos de subagentes de Claude muestran en la sesión 1 un solo agente (`general-purpose`, "T01: crear out/first.txt") y en la sesión 2 uno de tarea ("T02 Crear el segundo fichero") y uno `judge`.
+- **Memoria:** las líneas 3 en adelante de `out/second.txt` (copia del "Progress context" recibido por el agente de T02) son idénticas a `progress.md` en `75a73ff`. Las dos primeras son `alfa` y `beta`.
+- **Juez:** invocado como `agentType: "judge"`, `isBuiltIn: false`, modelo `claude-opus-5-5`, "Revisión Lote 1 ronda 1", `finished: true`. La ronda se versionó `in_progress` (`40ed6a9`) antes del resultado. Registro final: `Base` `6cc4220`, `Punta` `de48a17`, `Requisitos` `34a7d4f` (coincide con el blob en la punta), `Resultado: PASS`. El informe textual del juez no se conservó (`--no-session-persistence`); el veredicto se conoce por lo que registró la sesión.
+- **`done`:** el runner lo aceptó (exit 0) tras su comprobación en `HEAD`. Después de la punta revisada solo cambia `progress.md`.
+- **Aislamiento:** worktree conservado y limpio (también sin ficheros ignorados). Repo principal limpio en `6cc4220`, sin `out/` ni `progress.md`. El repo desechable no tiene remoto.
+
+## Permisos
+
+- No se usaron flags de omisión de permisos ni se creó o editó configuración. Los hashes de `~/.claude/settings.json` y `~/.codex/config.toml` son iguales antes y después, y no existe `~/.claude/settings.local.json`. `~/.claude.json`, fichero de estado que escribe el propio runtime, sí cambió.
+- La configuración de usuario de esta máquina **ya permitía `Bash(git *)`**, que cubre `git add` y `git commit`. **No se probó un conjunto mínimo de reglas**: no está verificado que baste con `Bash(git add *)` y `Bash(git commit *)`, los requisitos que documenta la skill.
+- Las tareas de prueba solo leen y editan ficheros. Una tarea que ejecute pruebas, builds u otros comandos necesita sus propias reglas, y ese caso no se probó.
+- Ninguna sesión terminó bloqueada y todos los commits esperados se crearon. El runner descarta `permission_denials` de la envoltura y las sesiones no se persisten, así que **no se puede afirmar que no hubiera ninguna denegación intermedia**.
 
 ## Resultado por escenario
 
 | Escenario | Método | Resultado |
 |---|---|---|
-| `@human` bloquea sin interacción (Claude) | Ejecutado (A) | Correcto: `blocked`, exit 3, T01 intacta. El commit de adopción falló por permisos. |
-| `@human` bloquea sin interacción (Codex) | Ejecutado (B) | Correcto: `blocked`, exit 3, T01 intacta. El commit de adopción falló por sandbox. |
-| Lectura del JSON final real | Ejecutado (A, B, C) | Correcto en ambos runtimes. |
-| Parada tras `blocked` con margen restante | Ejecutado (C) | Correcto: 1/2, no se lanzó la segunda sesión. |
-| `--permission-mode acceptEdits` permite editar en el worktree | Ejecutado (A, C) | Edita `plan.md`; no basta para el protocolo de commit. |
-| Una tarea por sesión, `progress.md` versionado, contexto de la tarea anterior, juez al cierre, `done` verificado | Intentado (C) | **No verificado**: bloqueo antes de despachar T01. |
-| Hallazgo corregido en 2ª ronda y avance tras PASS | Revisión documental, no ejecutado | El texto lo cubre: Step 4e (juez, paso 4; correcciones) mantiene `Base`, revisa el intervalo completo en la ronda 2 y solo `PASS` avanza. En modo desatendido cada corrección cuenta como la tarea de la sesión. |
-| Bloqueo de lote persistente y aplazamiento de `clean-feature` | Revisión documental, no ejecutado | El texto lo cubre: tras dos rondas se registra `Estado: blocked` con motivo y las tareas se conservan en un hallazgo de lote. El gate de `clean-feature` (Step 2.3d y puntos 1-4) exige `approved` y `PASS`; si no, deja `pending` y conserva carpeta, issue y roadmap. |
-| Llamada inválida consume ronda y no aprueba | Revisión documental, no ejecutado | El texto lo cubre: Step 4e registra `invalid`, cuenta rondas por inicios persistidos (incluido un `in_progress` interrumpido) y solo marca `approved` con `PASS`. |
+| Commit desatendido en worktree vinculado (Claude) | Ejecutado | Correcto: 5 commits. |
+| Una tarea por sesión y parada al agotar el límite, con su `reason` | Ejecutado (sesión 1) | Correcto: exit 4. |
+| `progress.md` versionado y entregado al siguiente agente tras retomar el worktree | Ejecutado (sesiones 1 y 2) | Correcto. |
+| Juez nativo al cierre del lote, `PASS` persistido y `done` verificado | Ejecutado (sesión 2) | Correcto: exit 0. |
+| `@human` bloquea sin interacción (Claude y Codex) | Ejecutado en el primer intento, con `466849a`; no repetido | `blocked`, exit 3, tarea intacta. |
+| Hallazgo corregido en 2ª ronda y avance tras `PASS` | Revisado documentalmente en el primer intento; no ejecutado | El texto de Step 4e lo cubre. |
+| Bloqueo de lote persistente y aplazamiento de `clean-feature` | Revisado documentalmente en el primer intento; no ejecutado | El texto de Step 4e y el gate de `clean-feature` lo cubren. |
+| Llamada inválida al juez consume ronda y no aprueba | Revisado documentalmente en el primer intento; no ejecutado | El texto de Step 4e lo cubre. |
 
-## Defectos encontrados
+## Historial: primer intento (código `466849a`, bloqueado)
 
-1. **Claude no puede commitear con el protocolo de la skill (bloqueante).** `ai-toolkit/skills/implement-feature/SKILL.md`, "Commit a validated tree" (Step 2b), exige `GIT_INDEX_FILE`; el runner (`tools/unattended/aisy_unattended.py:180`) lanza con `acceptEdits` y `--permission-prompts none`, y la sesión deniega esos comandos (2 de 2 sesiones Claude), aun con `Bash(git *)` permitido en la configuración de usuario. Corrección propuesta, a decidir por el responsable: ofrecer el protocolo como un comando literal único que pueda cubrir una regla de permiso concreta y documentarla como requisito previo, o redefinir el commit desatendido sin variables de entorno. Cualquier ampliación de permisos requiere decisión explícita.
-2. **Codex no puede escribir el gitdir del worktree vinculado (bloqueante).** Con `-s workspace-write` (`aisy_unattended.py:176`) falla la creación de `index.lock`, que está en `<repo>/.git/worktrees/<nombre>`. Como el runner exige un worktree vinculado, en este entorno ninguna sesión Codex puede persistir resultados. Candidato no probado: `--add-dir <git-common-dir>` (la opción existe en `codex exec --help`). Amplía la escritura a `.git`, incluidos hooks y configuración, por lo que requiere decisión explícita y verificación.
-3. **El runner convierte un resultado válido en fallo si `reason` tiene caracteres fuera de la página de códigos.** Con stdout redirigido en Windows (cp1252), el `print` de `aisy_unattended.py:199` o `:202` lanza `UnicodeEncodeError`, subclase de `ValueError`, capturada en `:204`. Reproducido sin sesiones reales sustituyendo `parse_args` y `session` y devolviendo `blocked` con `reason` que contiene `→`: exit **5** y `'charmap' codec can't encode character '→'`; con `PYTHONIOENCODING=utf-8`, exit 3. Corrección propuesta: al inicio de `main`, `reconfigure(errors="replace")` en stdout y stderr, y una prueba con salida cp1252.
+Tres sesiones reales (Claude `@human`, Codex `@human`, Claude con un lote de dos tareas). El runner leyó el JSON final de ambos runtimes y paró ante `blocked`, pero ninguna sesión consiguió commitear: repos en su commit inicial (`34dc444`, `7caf672`, `6d396dd`) con la marca `Batch review: required` sin registrar.
 
-## No verificado
+| Defecto encontrado | Estado tras `c3722c1` |
+|---|---|
+| 1. Claude denegaba los comandos del protocolo con `GIT_INDEX_FILE` ("A variable in this command can't be checked before it runs"). | **Corregido y verificado** en las sesiones reales de arriba con el protocolo "Unattended commits". |
+| 2. Codex, con `-s workspace-write`, no puede crear `index.lock` en `<repo>/.git/worktrees/<nombre>`. | **Sin corregir por decisión**: Codex se declara no soportado y el runner avisa por stderr. No se amplió el sandbox ni se volvió a probar con sesiones reales. El aviso lo cubre un test unitario. |
+| 3. Un `reason` con caracteres fuera de cp1252 convertía un resultado válido en exit 5. | **Corregido, cubierto por test unitario.** Las sesiones reales corrieron sin `PYTHONIOENCODING` y sin fallo, pero sus `reason` no contenían caracteres fuera de cp1252. |
 
-- Ejecución de cualquier tarea no `@human` desde el runner, con Claude o Codex, y por tanto el límite de una tarea por sesión.
-- Creación y versionado de `progress.md`, y contexto recibido por el segundo agente tras retomar el worktree.
-- Invocación del juez nativo en cualquiera de los dos runtimes, incluida la carga de `.codex/agents/judge.toml`.
-- Rondas, corrección, bloqueo de lote, llamada inválida y gate de `clean-feature` (solo revisión documental). No se usó issue ficticio.
-- `continue`, `done` y su comprobación en `HEAD` con sesiones reales (solo tests con procesos falsos).
-- Recuperación en una sesión posterior del cambio de adopción sin commit.
+## Limitaciones y no verificado
+
+- **Codex CLI:** modo desatendido no soportado. No se verificó la carga de `.codex/agents/judge.toml` ni la invocación del juez en Codex.
+- Conjunto mínimo de reglas de permiso en Claude.
+- `CHANGES_REQUESTED`, corrección, segunda ronda, bloqueo de lote, llamada inválida y gate de `clean-feature` con ejecución real. No se usó issue ficticio.
+- Planes con más de un lote, recuperación de una sesión interrumpida y reintento de tarea.
 - Límite temporal y terminación del árbol de procesos con un runtime real.
 - Sistemas distintos de Windows.
+- `design.md` aún indica que el protocolo "Commit desatendido" no se ha probado y que T08 no creó commits ni verificó el límite de una tarea; esas frases quedan desactualizadas con este resultado.

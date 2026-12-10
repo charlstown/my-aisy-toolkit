@@ -119,7 +119,7 @@ La extracción acepta la salida solo si el código es 0, todo stdout se analiza 
 
 ### Commit desatendido
 
-En T08, las sesiones de Claude denegaron los comandos del protocolo de árbol validado, que usa `GIT_INDEX_FILE`, aun con `Bash(git *)` permitido. Se decidió simplificar el commit sin ampliar permisos. El modo interactivo conserva el protocolo de 005. El texto normativo está en «Unattended commits» de la skill `implement-feature`. Este protocolo todavía no se ha probado con sesiones reales.
+En T08, las sesiones de Claude denegaron los comandos del protocolo de árbol validado, que usa `GIT_INDEX_FILE`, aun con `Bash(git *)` permitido. Se decidió simplificar el commit sin ampliar permisos. El modo interactivo conserva el protocolo de 005. El texto normativo está en «Unattended commits» de la skill `implement-feature`. El segundo recorrido de T08 lo ejercitó con Claude en dos sesiones reales ([verification.md](verification.md)), en una máquina cuya configuración de usuario ya permitía `Bash(git *)`: no se probó que basten las dos reglas mínimas.
 
 - Cada comando Git es literal y va solo en su llamada, con el worktree como directorio actual: sin `-C`, variables de entorno, `$VAR`, `$(...)`, `&&`, pipes, redirecciones ni heredocs. Solo las lecturas del origen en el checkout principal durante la importación conservan `-C`. El asunto es una línea entre comillas dobles, sin `$`, backticks ni comillas dobles.
 - Antes de preparar: verificar rama y `HEAD` base, que no haya conflictos y que `git diff --cached --name-only --no-renames` esté vacío. En una recuperación, o tras el `git rm` de una importación, solo se admiten rutas aprobadas cuyo contenido preparado coincida con el aprobado. Ante cambios ajenos preparados se aborta sin tocar nada.
@@ -138,8 +138,8 @@ En T08, las sesiones de Claude denegaron los comandos del protocolo de árbol va
 - `-p` y `codex exec` omiten el diálogo de confianza y cargan hooks, `CLAUDE.md`, skills y la configuración del usuario y del proyecto. Solo se ejecutan en repos confiables. Esa configuración es un requisito del entorno y una posible fuente de fallo.
 - Las reglas de permiso para Bash, como `Bash(git add *)`, `Bash(git commit *)` o las de las pruebas del proyecto, las aporta la configuración del usuario y el runner no las amplía. Una denegación debe acabar en `blocked`, sin interacción.
 - **Codex no está soportado en modo desatendido.** En un worktree vinculado, el gitdir está en `<repo>/.git/worktrees/<nombre>`, fuera del worktree, y T08 verificó que con `workspace-write` Codex no puede crear allí `index.lock`. No se amplía el sandbox. El runner mantiene el adaptador y avisa por stderr.
-- Con Claude, T08 no llegó a crear ningún commit. Queda por verificar con el protocolo de [Commit desatendido](#commit-desatendido).
-- Que la sesión no sea interactiva no garantiza que complete la tarea ni que respete el límite de una tarea. El prompt fija ese límite. T08 no llegó a verificarlo. Ante una solicitud humana, un fallo, el límite o un contrato inválido, el runner termina y conserva el worktree.
+- Con Claude, T08 observó commits de tarea creados con el protocolo de [Commit desatendido](#commit-desatendido), el `PASS` del juez y `done` en un lote de dos tareas.
+- Que la sesión no sea interactiva no garantiza que complete la tarea ni que respete el límite de una tarea. El prompt fija ese límite. T08 observó una tarea por sesión en dos sesiones de Claude, lo que no lo garantiza en general. Ante una solicitud humana, un fallo, el límite o un contrato inválido, el runner termina y conserva el worktree.
 - Al vencer el límite temporal hay que terminar el árbol de procesos de la sesión. `subprocess.run(timeout=...)` solo termina al hijo directo.
 
 ### Interfaz del runner (T06 y T07)

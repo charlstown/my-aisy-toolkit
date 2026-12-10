@@ -34,7 +34,8 @@ Requisitos en [requirements.md](requirements.md). Implementar sobre la revisión
 
 ## Lote 3 · Verificación y revisión
 
-- [ ] @tester · T08 Verificar los flujos desde los runtimes: Ejecutar una vez las pruebas enfocadas de T07 y la comprobación manual de la tabla. Usar repos desechables, registrar el estado y los commits antes y después de cada transición, y ejecutar los checks de catálogo pertinentes. Registrar cualquier runtime que no se haya podido probar.
+- [x] @tester · T08 Verificar los flujos desde los runtimes: Ejecutar una vez las pruebas enfocadas de T07 y la comprobación manual de la tabla. Usar repos desechables, registrar el estado y los commits antes y después de cada transición, y ejecutar los checks de catálogo pertinentes. Registrar cualquier runtime que no se haya podido probar.
+  - Evidence: [verification.md](verification.md#recorrido-real-con-claude-2-sesiones-de-3-permitidas): Claude creó commits T01 y T02 desatendidos, juez PASS y done. 36 tests y 2 checks OK. Codex no soportado.
 - [ ] @judge · T09 Revisar el contrato antes de entregar: Comprobar la equivalencia del juez nativo, el orden de persistencia y reanudación, la imposibilidad de limpiar sin PASS y la separación del ejecutor respecto del instalador. Revisar la evidencia contra los requisitos y devolver los hallazgos bloqueantes a su responsable.
 
 ## Decisiones de cobertura
