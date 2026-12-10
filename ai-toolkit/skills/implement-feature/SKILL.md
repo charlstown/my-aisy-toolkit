@@ -368,72 +368,60 @@ After committing, confirm the subject with `git -C <W> log -1 --format=%s`, chec
 
 ### Step 5 — Finalization of each plan
 
-> Always run from the **worktree path**, not from the main repo.
+The plan's writer handles this step in both modes. Resolve the real plan from its worktree and compare the main-tree source with the snapshot from Step 2b. Report any divergence.
 
-#### 5a. Clean up development ports
+#### 5a. Check readiness and the delivery destination
 
-```powershell
-# Windows
-foreach ($port in @(3000, 3001, 4000, 4321, 5173, 8080)) {
-  $conn = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
-  if ($conn) { Stop-Process -Id $conn.OwningProcess -Force -ErrorAction SilentlyContinue }
-}
-```
+Only publish when the declared branch is checked out, the valid v1 plan in `HEAD` has at least one identified task and all identified tasks are `[x]` or `[-]`. The index and working tree must be clean according to `git -C <W> status --porcelain=v1 --untracked-files=all`. If a task or review is pending or blocked, a commit failed, or there are local changes, keep the worktree and report the condition without publishing.
 
-#### 5b. Push, PR and worktree cleanup
+Resolve the push remote, target repository, PR base and allowed title prefixes from the repository's instructions and any base explicitly selected for this delivery under those rules. If the repository does not specify a base, verify the target remote's default branch. For example, on GitHub use `gh repo view <target-repo> --json defaultBranchRef --jq ".defaultBranchRef.name"`. Check that the selected base exists on the target remote and differs from the plan's `branch`. If any destination is ambiguous, ask in sequential mode or return `FINAL_STATUS: NEEDS_REVIEW` in parallel mode. Keep the worktree.
 
-**If the plan is 100% completed** (all tasks in `[x]`):
+#### 5b. Publish the branch and open or reuse its PR
 
-1. Push from the worktree:
+Take the PR title from the plan's `title` with the prefix required by the repository for this change. In My AIsy Toolkit the prefixes are `release:`, `feature:`, `fix:` and `chore:`, and changes go to the integration branch through a PR. Prepare the body with the completed lots and a link or path to `<P>/plan.md`. When the plan's frontmatter has a non-null `issue`, cite it as `Refs #N` if it belongs to the target repository. Use its verified canonical `Source Issue:` URL for a cross-repository reference. If the issue's repository cannot be verified, report the missing linkage. Keep the issue open for `aisy-clean-feature`. Avoid closing keywords in the title or body and avoid any PR association that would close the issue on merge. If the outgoing commits or an existing PR contain a closing reference to that issue, flag it for review and preserve the branch as it is.
+
+1. Check for an existing PR for this exact head repository and branch against the resolved base. For GitHub use `gh pr list --repo <target-repo> --head <branch> --state all --json number,state,headRefName,headRepository,headRepositoryOwner,headRefOid,baseRefName,closingIssuesReferences,title,body,url` and compare the returned repositories and refs. Reuse an open PR with the correct base and a compliant title and body, after checking that its closing issue references exclude this issue. If a PR for the completed commit is already merged into that base, report its URL, keep the worktree and stop without recreating a deleted branch. If the existing PR has a conflicting base or the PR for this commit was closed without merging, report it and keep the worktree for review.
+2. Push only the declared feature branch and record its upstream. Verify that `git -C <W> rev-list --count "@{u}..HEAD"` returns `0` and that the remote branch points to the completed commit. Use a push without force.
+
    ```bash
-   cd {worktree_path} && git push -u origin {branch}
+   git -C <W> push --set-upstream <push-remote> "refs/heads/<branch>:refs/heads/<branch>"
+   git -C <W> ls-remote --exit-code <push-remote> "refs/heads/<branch>"
    ```
 
-2. Create a PR against `dev`:
+3. If there is no matching PR, open one with the explicit head and base. Use the already pushed branch as the head. Verify the resulting PR's URL, head, base, head commit and closing issue references before recording delivery.
+
    ```bash
-   gh pr create --base dev --title "{type}: {clean plan title}" --body "$(cat <<'EOF'
-   ## Changes
-   {list of completed batches as bullet points}
-
-   ## Plan
-   Generated from `{plan.md path}`
-
-   🤖 Generated with [Claude Code](https://claude.com/claude-code)
-   EOF
-   )"
+   gh pr create --repo <target-repo> --head <head> --base <base> --title "<type>: <title>" --body-file <pr-body-file>
    ```
 
-3. Show the PR URL to the user.
+4. Report the PR URL. If push, PR lookup, creation or verification fails, stop before the next operation. Report the exact failure and leave the worktree available.
 
-4. Close the linked issue (if `requirements.md` contains `> GitHub: #{number}`):
-   ```bash
-   gh issue comment {number} --body "Implemented in PR {url}. Closing."
-   gh issue close {number}
-   ```
+#### 5c. Retire only a clean, published worktree
 
-5. **Remove the worktree** (from the main repo):
-   ```bash
-   git worktree remove {worktree_path} --force
-   ```
+After verified publication and after the task agents have ended, confirm that `<W>` is still the expected registered worktree for the plan's branch. Resolve its absolute path and compare it with the path selected in Step 2 and the current `git -C <R> worktree list --porcelain`. Preserve the worktree if the path differs, it is locked, its branch or commit has changed, or inspection fails.
 
-**If the plan ended with blocks**: do not create a PR. Remove the worktree anyway:
+Immediately before removal, check `git -C <W> status --porcelain=v1 --untracked-files=all --ignored`. Preserve and report the worktree whenever that command lists any changes or files, including ignored files. When the result is empty, invoke removal from the main repository so that no command runs with the worktree itself as its current directory:
+
 ```bash
-git worktree remove {worktree_path} --force
+git -C <R> worktree remove "<W>"
 ```
 
-#### 5c. Final summary (per plan)
+If Git rejects removal, report its output and the observed directory and registration state. Verify successful removal through the worktree list and retain the published branch. Development processes are outside this Git cleanup step.
+
+#### 5d. Final summary (per plan)
 
 ```
 ## Result: {folder}
 
 - Tasks completed in this session: N
 - Tasks already completed previously: N
-- Blocked tasks: N  ← with reason if applicable
+- Blocked tasks: N (with the reason)
 - Remaining pending tasks: N
-- PR: {url or "Not created — plan with blocks"}
+- PR: {url or the reason it is pending}
+- Worktree: {removed or retained path and reason}
 ```
 
-If this was the only plan in the run, close with the next-step block described at the end of Step 6 (print it once, and only if this plan finished with all its tasks done).
+If this was the only plan in the run, close with the next-step block described at the end of Step 6. Print it once, after the plan is complete and its PR is verified.
 
 ---
 
@@ -450,13 +438,12 @@ After processing all the selected plans, show a consolidated summary:
 | {folder-B} | N/M | N | {url or —} |
 
 Worktrees removed: {list}
+Worktrees retained: {paths and reasons}
 ```
 
 If any plan remained blocked: `"Review the blocks and run {invoke aisy-implement-feature} again to continue."`
 
-Show the block below exactly once per run, never once per plan (D-07): print it here, right after this Step 6 global summary, when several plans were run. When only one plan was run and Step 6 is skipped, print it right after that plan's 5c final summary instead, still only once, not after every 5c in a multi-plan run.
-
-Show it only when every plan in the run finished successfully, meaning every plan completed with all its tasks done. If any plan ended with blocked, failed or still pending tasks, show nothing: the "Review the blocks and run {invoke aisy-implement-feature} again to continue." line above is what the user sees instead, not this block.
+Show the block below exactly once per run after the global summary for multiple plans, or after the Step 5d summary for a single plan. Show it when every selected plan is complete and has a verified PR. If a plan is blocked, failed or still pending, use the continuation line above.
 
 Then close with:
 

@@ -32,7 +32,8 @@ Este borrador usa el formato vigente. Antes de ejecutar, incorporar a su worktre
   - Evidence: STATUS/EVIDENCE, un reintento y commit por bloque revisados. git diff --check, 12 invariantes, 3 ejemplos y protección de índice y plan verificados.
 - [x] @code-developer · T06 Resolver un commit pendiente antes de continuar: distinguir historial ya confirmado, resultado coherente aún sin commit y resultado ambiguo. Reintentar el mismo commit sin repetir la tarea si corresponde o pedir revisión. Luego reanudar por el primer `[ ]` o `[blocked]` de la copia del worktree.
   - Evidence: Recuperación antes del despacho. Git desechable verificó fallo de hook, conservación de índice y reintento; git diff --check correcto.
-- [ ] @code-developer · T07 Finalizar conservando la trazabilidad: aplicar en ambos modos la convención vigente de la PR y referenciar el issue sin cierre automático para reservarlo a `clean-feature`. Retirar el worktree solo cuando corresponda y Git lo permita sin `--force`. Preservar el directorio ante bloqueos, commits pendientes o rechazo de Git.
+- [x] @code-developer · T07 Finalizar conservando la trazabilidad: aplicar en ambos modos la convención vigente de la PR y referenciar el issue sin cierre automático para reservarlo a `clean-feature`. Retirar el worktree solo cuando corresponda y Git lo permita sin `--force`. Preservar el directorio ante bloqueos, commits pendientes o rechazo de Git.
+  - Evidence: Finalización compartida, PR verificable, issue abierto y retirada sin force. git diff --check y 13 reglas estáticas correctas.
 
 ## Lote 3 · Verificación y revisión
 
