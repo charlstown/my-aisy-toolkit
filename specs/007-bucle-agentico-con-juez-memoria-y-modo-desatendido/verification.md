@@ -94,3 +94,7 @@ Tres sesiones reales (Claude `@human`, Codex `@human`, Claude con un lote de dos
 - Planes con más de un lote, recuperación de una sesión interrumpida y reintento de tarea.
 - Límite temporal y terminación del árbol de procesos con un runtime real.
 - Sistemas distintos de Windows.
+
+## Después de la revisión (T09, código `d419489`)
+
+Tras corregir los hallazgos del juez: `python -B -m unittest discover -s tools/unattended -p "test_*.py"`, 38 tests OK, incluidos el fin del árbol de procesos ante interrupción y ante timeout con un runtime falso; `verify-aisy-prefix.ps1`, `verify-aisy-install-matrix.ps1` y `git diff --check`, exit 0. No se repitieron sesiones reales con este código.
