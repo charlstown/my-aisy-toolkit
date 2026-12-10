@@ -31,6 +31,22 @@ The user may pass the path to the `requirements.md` as an argument to the skill,
 
 Read the selected `requirements.md` with `Read`.
 
+Then derive the plan metadata from it (the requirements prevail over any earlier plan):
+
+- `requirements`: the path relative to the repository root.
+- `issue`: the number taken from the URL in `Source Issue:`, or `null` if the field is missing. Numbers cited in prose are context, not identity.
+- `roadmap`: the literal ID in `Roadmap Item:` (`^[FP]\d+\.\d+$`), or `null`.
+- `branch`: the value of `Feature Branch:`.
+- `id`: for a new feature, the name of the `specs/{id}/` folder (`YYYYMMDD-slug`). An existing plan keeps its `id`.
+- `depends_on`: a list of plan IDs, each verified by ID against existing plans before being recorded; `[]` if none.
+
+Check whether `specs/{folder}/plan.md` already exists:
+
+- **v1 (frontmatter `aisy_plan: 1`) with any task in a state other than `[ ]`**: keep it, do not overwrite it, and refer the user to {invoke aisy-clarify} to edit it. Stop and show no success block.
+- **v0 (no frontmatter)**: read it on a best-effort, read-only basis. If any checkbox is already marked, do not overwrite it and refer the user to {invoke aisy-clarify}; explicit v0 to v1 migration is not done here.
+- **`aisy_plan` greater than 1**: skip it with a warning and do not modify it.
+- **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements.
+
 ### Step 2 — Evaluate critical gaps
 
 Read the requirements carefully. Evaluate whether there are ambiguities or missing information that the planner agent **cannot resolve on its own by reading the code**. Consider it a critical gap only if it prevents writing a concrete task in the plan:
@@ -97,27 +113,46 @@ Invoke the `planner` subagent with a prompt that includes:
 2. The **full content** of the `requirements.md` (so the agent does not need to request it again)
 3. If there were questions in Step 3: the **user's answers** as additional context, clearly marked as "User clarifications:" before the answers
 4. The **agent catalog** from Step 4 (or the note that there are no agents)
-5. The mandatory **task format** (see below)
+5. The mandatory **plan v1 format** (see below) and the metadata derived in Step 1
 6. The instruction to write the `plan.md` in **the same folder** as the `requirements.md`
 7. The **coverage findings, decision table and validation rules** from Step 4a. Require a concise coverage decision table and validation scope in `plan.md`, with tasks derived from the uncovered behavior and risks rather than from the number of requirements
 
-#### Format of each plan.md task
+#### Plan v1 format
 
-Each task is a `- [ ]` checkbox (essential: `implement-feature` and `agentic-loop` use `- [ ]` / `- [x]` for progress tracking).
+The plan starts with this frontmatter (no counters), followed by a `# Plan · {title}` heading and the preamble (coverage decision table, validation scope, notes):
 
-- **With agents available** — cite the agent that will develop it right after the checkbox, separated by `·`:
+```
+---
+aisy_plan: 1
+id: {id}
+title: {title}
+requirements: specs/{folder}/requirements.md
+issue: {number or null}
+roadmap: {ID or null}
+branch: {branch}
+depends_on: []
+---
+```
+
+Batches are numbered from 1 and match `^## \S+ (\d+) · (.{1,80})$`, for example `## Lote 1 · Contract`.
+
+Each task is a `- [ ]` checkbox (essential: `implement-feature` and `agentic-loop` use `- [ ]` / `- [x]` for progress tracking). Every new task starts in `[ ]`, has a unique `Txx` ID assigned from `T01` in file order, and sits inside a batch. The name has at most 80 characters and no `:`; the description has at most 500.
+
+- **With agents available** — cite the agent that will develop it after the ID, separated by `·`:
 
   ```
-  - [ ] @agent-name · Short task name: detailed description.
+  - [ ] T01 · @agent-name · Short task name: detailed description.
   ```
 
   `@agent-name` is the `name` from the catalog (Step 4) that best fits the task. `implement-feature` routes the task to that subagent via the `@tag`.
 
-- **Without agents available** — the `@agent-name ·` section is omitted and the task is written directly:
+- **Without agents available** — the `@agent-name ·` section is omitted:
 
   ```
-  - [ ] Short task name: detailed description.
+  - [ ] T01 · Short task name: detailed description.
   ```
+
+A task may have at most one contiguous sub-line per label, indented two spaces: `  - Check: ...`, `  - Evidence: ...`, `  - Reason: ...` (up to 300 characters each). A new `[ ]` task admits `Check` (how to confirm it). `[x]` requires `Evidence`; `[blocked]` and `[-]` require `Reason`. Open doubts go in a `## Dudas`-style section as checkboxes without `Txx`; they do not count toward progress. The plan has at most 99 tasks and a preamble of at most 8,000 characters; put detail beyond that in `design.md` in the same folder and link it from the plan. `verification.md` (commands, versions, results and limitations) is an optional recognized artifact; `Evidence` may link to it or to `design.md`.
 
 Example prompt to the planner:
 
@@ -142,13 +177,19 @@ Agents available in this repository (attribute each task to the one that best fi
 - @{agent 2}: {description of agent 2}
 - @{…}
 
+Plan v1 frontmatter (exact values):
+{frontmatter block from "Plan v1 format" filled with the Step 1 metadata}
+
+Batches: `## Lote N · Title`, numbered from 1. Every task starts in `[ ]` with a unique ID from T01 in file order.
 Format of EACH plan.md task:
-- [ ] @agent-name · Short task name: detailed description.
+- [ ] T01 · @agent-name · Short task name: detailed description.
 Use only the @names from the agent list above, choosing for each task the one that best fits its nature.
 
 {if there are NO agents in the repo:}
 This repository does not define its own subagents. Write each task WITHOUT agent attribution, using this format:
-- [ ] Short task name: detailed description.
+- [ ] T01 · Short task name: detailed description.
+
+Optional `  - Check:` sub-line per task; no Evidence or Reason on new tasks. Doubts are checkboxes without Txx. Maximum 99 tasks and 8,000 characters of preamble; put any excess detail in design.md in the same folder.
 
 Coverage findings and decision table:
 {scoped findings and table from Step 4a, including inspection limitations}
@@ -165,9 +206,16 @@ translate each requirement into a separate test or rerun the suite per task.
 Write the plan.md to specs/{folder}/plan.md.
 ```
 
-### Step 5a — Validate the proposed test work
+### Step 5a — Validate the plan and the proposed test work
 
-Read the generated `plan.md` before reporting success. Check that the coverage decisions cite inspected evidence or explicit limitations, that every acceptance outcome is accounted for (groups may share evidence), and that each new/extended test addresses an actual gap or distinct risk. Check for duplicate cases across stories, batches or test levels, unsupported test quotas, and repeated execution with no relevant intervening change or mandatory gate. Confirm that commands/selectors match the repository's runner and mandatory checks are retained.
+Read the generated `plan.md` before reporting success. First validate the v1 contract:
+
+- Frontmatter has all fields with the Step 1 values (`aisy_plan: 1`, `id`, `title`, `requirements`, `issue`, `roadmap`, `branch`, `depends_on`) and no counters.
+- Batch headings match `^## \S+ (\d+) · (.{1,80})$` and are numbered from 1.
+- Task lines match `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`, sub-lines match `^  - (Check|Evidence|Reason): (.{1,300})$` with at most one per label, and state rules hold (`[x]` has `Evidence`; `[blocked]` and `[-]` have `Reason`).
+- Every `Txx` is unique, no `Txx` sits outside a batch, there are at most 99 tasks, and the preamble has at most 8,000 characters. Move excess preamble to `design.md` (linked from the plan) and re-check.
+
+If any check fails, identify the violation and correct the plan or return it to the planner. Do not report the plan as valid or communicate success until it passes. Then check that the coverage decisions cite inspected evidence or explicit limitations, that every acceptance outcome is accounted for (groups may share evidence), and that each new/extended test addresses an actual gap or distinct risk. Check for duplicate cases across stories, batches or test levels, unsupported test quotas, and repeated execution with no relevant intervening change or mandatory gate. Confirm that commands/selectors match the repository's runner and mandatory checks are retained.
 
 Explicitly reject Cartesian case expansion without an interaction risk, repeated assertions of a unit-covered rule in integration/E2E, copied constant/configuration/document equality checks, checks that only exercise doubles, and editorial-style tests. For every proposed new test, confirm that an existing test cannot cover the behavior unchanged or with a focused extension. Apply these checks to all test tasks, including proposals inherited from older requirements.
 
@@ -182,7 +230,7 @@ When the planner agent finishes, inform the user of:
 - If there were clarifications incorporated into the plan, mention them briefly
 - Summarize which coverage is reused, which tests need extending/adding and why, and the execution scope (including any required broader suite or unverified coverage). Zero new tests is a valid outcome; do not invent counts that were not established.
 
-Show this block only when the run finished successfully, meaning the planner agent finished and `plan.md` was written. If the run ended any other way (no `requirements.md` exists under `specs/` and the skill stopped at Step 1), show nothing: no block, no next step line.
+Show this block only when the run finished successfully, meaning the planner agent finished and `plan.md` was written. If the run ended any other way (no `requirements.md` exists under `specs/`, or an existing plan with progress was kept and the skill stopped at Step 1), show nothing: no block, no next step line.
 
 Then close with:
 
