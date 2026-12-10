@@ -401,6 +401,8 @@ Before committing, make sure that only the cleanup will be published. With a rem
 - **Pull request**: create a working branch before committing, named as the repository's rules require (for example `chore/clean-specs-{YYYYMMDD}`): `git switch -c {cleanup_branch}`.
 - **Direct push** or **local commit**: the current branch must be `{integration branch}`. If it is not, ask the user how to proceed before committing.
 
+Add a `Co-Authored-By` trailer, as the last line after a blank line, only if the current session provides verifiable attribution for this execution (the exact name and email) and the repository's policy permits it. Otherwise omit it. Never guess a model name or email, or copy them from earlier commits.
+
 ```powershell
 git add -A
 git commit -m "$(cat <<'EOF'
@@ -411,8 +413,6 @@ Deleted folders:
 
 Updated specs:
 {list of modified specs, one per line with a dash; omit if none}
-
-Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>
 EOF
 )"
 ```
@@ -430,8 +430,6 @@ Deleted folders:
 Updated specs:
 - specs/tech-spec.md
 - specs/infra-spec.md
-
-Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>
 '@
 ```
 
