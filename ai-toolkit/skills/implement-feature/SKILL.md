@@ -47,14 +47,15 @@ A task is only a line with a `Txx` ID that follows the v1 task grammar (the Step
 
 For a valid v1 plan in its worktree, also check whether the plan file differs from its committed copy in `HEAD`. Check the index and the working file. A changed tracked plan needs recovery even if its final task already shows `[x]`. A complete-looking worktree plan with no committed copy does not establish a completed dependency.
 
-For a complete plan recorded on its declared branch, use the read-only delivery checks in Step 5 before classifying it. Check the effective commit against the target base, PR and remote branch. If a target is ambiguous, a push or PR is missing, or a read fails, delivery is unverified. Keep that plan selectable for finalization when its worktree is clean or its existing branch can be checked out in a worktree. Record the exact completed commit for a finalization-only selection.
+For a complete plan recorded on its declared branch, check the batch review gate in Step 4e against that commit. If a marked plan still needs a review or a recorded batch is blocked, offer it in execution mode for review or recovery, even when all tasks are resolved. Report inconsistent review records for intervention. Once the gate passes, use the read-only checks in Step 5 against the target base, PR and remote branch. If delivery is unverified, keep the plan selectable for finalization when its worktree is clean or its existing branch can be checked out in a worktree. Record the exact completed commit for a finalization-only selection.
 
 | Effective copy | Action |
 |----------------|--------|
 | Valid v1 with at least one pending task (even if all of them are `[blocked]`) | Selectable |
 | Valid v1 worktree copy with a tracked plan changed relative to `HEAD` and no pending tasks | Selectable for recovery |
 | Valid v1 with no pending tasks, but no committed copy | Not offered. Report the missing committed copy. |
-| Complete v1 with verified delivery | Not offered. Counts when evaluating dependencies. |
+| Complete v1 requiring batch review or recovery | Selectable in execution mode. Resume review before any publication. |
+| Complete v1 with verified batch gate and delivery | Not offered. Counts when evaluating dependencies. |
 | Complete v1 clean on its existing declared branch, with delivery unverified | Selectable for finalization only. Use its recorded result to resume push and PR checks. |
 | Other valid v1 with no pending tasks | Not offered. Report why it cannot start or finalize. |
 | Invalid v1 | Report the violation and do not offer it; do not switch to another copy |
@@ -92,8 +93,9 @@ If the user selects none (empty response), inform them: `"You didn't select any 
 |-------------------------|----------------------------------------|
 | Part of a dependency cycle | No plan in the cycle starts, nor any plan that depends on them |
 | Absent: no valid v1 plan has that `id` | Does not start |
-| Has a `[blocked]` task, or was stopped or could not start in this run | Does not start |
-| Complete: at least one task, only `[x]` or `[-]`, and the completed state is committed in the effective copy | Can start |
+| Has a `[blocked]` task, a recorded batch blocker, or was stopped or could not start in this run | Does not start |
+| Complete: at least one task, only `[x]` or `[-]`, and the completed state and any required reviews are committed and verified in the effective copy | Can start |
+| Tasks complete and required batch reviews pending | Wait if that plan is selected for execution. Otherwise report the missing review and do not start its dependents. |
 | Shows complete but its current result is uncommitted | Wait if that plan is selected for recovery. Otherwise report the missing recorded result and do not start its dependents. |
 | Incomplete, selected and still waiting to run | Runs after it; re-evaluate when it finishes |
 | Incomplete and not selected | Does not start; suggest adding it to the selection |
@@ -162,7 +164,7 @@ The source set `O` is the union from `git -C <R> ls-files -z -co --exclude-stand
 
 #### State of the copy
 
-A copy is **complete** when its `plan.md` is valid v1, declares the selected `id` and `branch`, and its declared requirements file is present in the same copy. For a committed copy, check both files in the tree of the commit. There is a **protocol commit** when `git -C <W> log --format=%s -- <P>` includes the import subject `chore: {id} import <folder>` or a task result subject `{type}: {id} Txx {title}` for this plan. A mention of the ID elsewhere in a commit message is insufficient. Apply the first row that matches:
+A copy is **complete** when its `plan.md` is valid v1, declares the selected `id` and `branch`, and its declared requirements file is present in the same copy. For a committed copy, check both files in the tree of the commit. There is a **protocol commit** when `git -C <W> log --format=%s -- <P>` includes the import subject `chore: {id} import <folder>`, a task result subject `{type}: {id} Txx {title}`, or the adoption subject `chore: {id} batch review required` with its verified preamble change for this plan. A mention of the ID elsewhere in a commit message is insufficient. Apply the first row that matches:
 
 | State | Observed | Action |
 |-------|----------|--------|
@@ -186,7 +188,7 @@ A copy is **complete** when its `plan.md` is valid v1, declares the selected `id
 
 #### Commit a validated tree
 
-The import, task-result and recovery paths use this protocol after validating the full indexed tree. Keep the approved branch, baseline commit, tree ID, subject and working snapshot for the operation.
+The import, task-result, batch-review and recovery paths use this protocol after validating the full indexed tree. Keep the approved branch, baseline commit, tree ID, subject and working snapshot for the operation.
 
 1. Reserve a unique temporary index path outside the worktree, with no file at that path. Set `GIT_INDEX_FILE` only for `git -C <W> read-tree <tree>` and the commit command below.
 2. With the original Git environment, verify that the branch and baseline are unchanged, the real indexed tree is the approved tree, and the caller's working snapshot is unchanged. Stop if anything differs. With the temporary index environment, commit without a pathspec or staging options. Keep the normal Git hooks active.
@@ -217,7 +219,7 @@ The orchestrator is the writer. Re-evaluate the plan's dependencies (Step 1) and
 
 #### PARALLEL mode (up to 2 simultaneous workers)
 
-Only use parallel mode when the active runtime exposes background plan workers and lets those workers dispatch task agents. Check the actual capabilities of the session. If either capability is unavailable or cannot be verified, explain the limitation and use sequential mode on the same isolated worktrees.
+Only use parallel mode when the active runtime exposes background plan workers and lets those workers dispatch task agents and the native judge. Check the actual capabilities of the session. If worker dispatch is unavailable or cannot be verified, explain the limitation and use sequential mode on the same isolated worktrees.
 
 For up to two eligible plans at a time:
 
@@ -257,7 +259,7 @@ FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW | PENDING_HUMAN
 
 #### Recover a pending task result before dispatch
 
-After import or reuse in Step 2b, verify that the worktree is still on the selected branch. Read the plan and, if present, its progress record, both at `HEAD` and in the working copy. Inspect `git -C <W> status --porcelain=v1 -z --untracked-files=all`, `git -C <W> diff --unified=0 HEAD -- <P>/plan.md` and the staged changes. Check the literal progress path separately for ignored content or an unexpected file type. Stop for review on either of those findings or on a branch mismatch, an unreadable or invalid copy, an unresolved conflict, an in-progress Git operation or a failed inspection.
+After import or reuse in Step 2b, verify that the worktree is still on the selected branch. Read the plan and, if present, its progress record, both at `HEAD` and in the working copy. Inspect `git -C <W> status --porcelain=v1 -z --untracked-files=all`, `git -C <W> diff --unified=0 HEAD -- <P>/plan.md` and the staged changes. Check the literal progress path separately for ignored content or an unexpected file type. Stop for review on either of those findings or on a branch mismatch, an unreadable or invalid copy, an unresolved conflict, an in-progress Git operation or a failed inspection. Apply the review-specific recovery rules in Step 4e when the changes are the adoption mark, a batch record or a task blocker derived from a committed review.
 
 | What the writer can verify | Action |
 |---|---|
@@ -273,9 +275,9 @@ When stopping for review, report the worktree path, `git -C <W> status --short` 
 
 #### Select the next pending task
 
-After resolving any interrupted result, read `{worktree_path}/specs/<folder>/plan.md` again from the same worktree. Count only lines with a valid `Txx` ID and choose the first `[ ]` or `[blocked]` task in file order. Tell the user how many tasks there are in total and how many are completed. A recorded `[blocked]` remains pending on a new run and its `Reason` is part of the task context. If recovery just committed a `[blocked]` result, stop this run without dispatching it. If recovery completed the last pending task, proceed to finalization.
+After resolving any interrupted result, read `{worktree_path}/specs/<folder>/plan.md` again from the same worktree and adopt it for batch review using Step 4e. Count only lines with a valid `Txx` ID. Tell the user how many tasks there are in total and how many are completed. Use Step 4e to select the first lot in file order that still needs work or approval. Within it, choose the first `[ ]` or ordinary `[blocked]` task. A recorded `[blocked]` remains pending on a new run and its `Reason` is part of the task context. For a judge blocker, follow the reopening rules in Step 4e first. If recovery just committed a `[blocked]` result, stop this run without dispatching it. If there are no pending tasks, complete any pending reviews before finalization.
 
-Repeat the sub-steps for each pending task in order.
+Repeat Steps 4a–4d for each pending task in the selected lot. After each result, return to lot selection so a completed lot is reviewed before starting another.
 
 #### 4a. Build the context for the subagent
 
@@ -397,7 +399,50 @@ Stage only the approved literal paths, including deletions, with `git --literal-
 
 Use **Commit a validated tree** in Step 2b with the subject `{type}: {id} {Txx} {title}`. Use the repository's commit type appropriate to the task, or `chore` if it only records progress. Use the task title before `:` and render any `#N` in it as `issue N` to avoid issue-closing syntax. If staging or commit fails, report Git's output, retain the worktree and index as they are, and stop before dispatching or finalizing. Do not retry the task to solve a commit failure.
 
-After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block and matching progress entry with `git -C <W> show HEAD:<P>/plan.md` and `git -C <W> show HEAD:<P>/progress.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding. After a verified `[x]` commit, choose the next pending task from the active copy. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree.
+After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block and matching progress entry with `git -C <W> show HEAD:<P>/plan.md` and `git -C <W> show HEAD:<P>/progress.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding. After a verified `[x]` commit, return to lot selection. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree. When Step 4e needs to record blockers for several tasks from the same committed verdict, finish those records one task per commit before returning the blocked result.
+
+#### 4e. Review each lot before advancing
+
+**Adopt the plan and resolve the review range**
+
+After recovery and before the first task dispatch, add the exact line `Batch review: required` to the v1 plan preamble if this is its first execution under this protocol. Preserve the plan's frontmatter and task blocks. Commit the preamble change alone with the validated-tree protocol below. A missing mark is an inconsistency if the plan's branch history already contains the mark or a batch record for this plan. Leave an older plan unmarked when only inspecting a dependency or finalizing a delivery.
+
+Identify each nonempty lot by the number in its v1 heading and its ordered list of `Txx` IDs. A lot with identified tasks all marked `[-]` still requires review. Start with the first lot whose approval is pending, invalid or blocked. Keep its tasks in file order. Once they are all `[x]` or `[-]`, review the lot before dispatching any task in a later lot. Resume an existing review or block before selecting another lot.
+
+Use the persisted `Base` when resuming. For the first new lot, use the parent of the adoption commit if the plan has no earlier results. For a plan with results already present at adoption, before recording the mark identify the parent of the earliest verifiable task-result commit in the first lot with prior work. Check the task IDs, result blocks and ancestry in the 005 history. Account for all existing results and their lot boundaries. For each later lot use the last approved lot's tip as its base so that any intervening changes outside `progress.md` are included. If an earlier lot must be reviewed after later lots have already committed results, use its historical tip only when that boundary is verifiable and all later changes can be assigned to their own lots. Stop for review when the history or a correction cannot be separated this way.
+
+**Commit review updates**
+
+Only the writer updates the marker or a review record. Start from the verified branch and clean baseline. For a marker change validate the exact preamble edit and the full plan under the v1 rules. For a review change validate the identity and the targeted lot or round change and preserve all task entries and other lot records. Use the `progress.md` header and sections from Step 4d if the first record is a review. Stage only the approved literal path, run `git write-tree`, verify the full tree difference and its blob against the intended change, and use **Commit a validated tree** in Step 2b. Use `chore: {id} batch review required` for adoption and a `chore: {id} batch {N} {transition}` subject for review updates. Confirm the committed change and clean worktree before proceeding. If a write or commit fails, report it and preserve the worktree and index.
+
+Under `## Lotes`, store one active record per `### Lote N`, with `Tareas: T01, T02` using the ordered task IDs, `Base: <commit>`, `Ciclo: <positive integer>` starting at `1`, and `Estado: pending`, `Estado: approved` or `Estado: blocked`. Within this record store numbered `#### Ronda 1` and `#### Ronda 2` in order, as used in the active cycle. Each round has `Punta: <commit>`, `Requisitos: <blob>` and `Resultado: in_progress`, `PASS`, `CHANGES_REQUESTED` or `invalid`. Use full object IDs. For an invalid result or a blocked lot include `Motivo: <specific reason>` at the appropriate level. Record each blocking finding under its round with its location, problem and required correction, and its `Txx` when attribution is verified. Record reasons without creating additional lot or round headings from report text. Git history retains previous versions and cycles.
+
+**Run the native judge**
+
+Count the committed starts in the active cycle before dispatching. Only start round 1 or 2. Once both starts exist, resolve any outstanding result before determining approval or exhaustion.
+
+1. With the verified branch and a clean worktree, fix the candidate tip to the current commit for the active lot or to its verified historical tip. Confirm the base is an ancestor of the tip, both are in the declared branch's history, and the plan at the tip contains this lot's ordered IDs with resolved states. Resolve the requirements path from the candidate plan and obtain its exact blob from the tip. Obtain the complete diff with `git -C <W> diff --no-ext-diff --binary --full-index <base> <tip> -- . ":(top,literal,exclude)<P>/progress.md"`. Retain the range even for a lot without implementation changes.
+2. Before dispatch, commit this round's `in_progress` record with the base, tip, requirements blob and ordered IDs. Use the native `judge` profile of the active runtime, with `<W>` as working directory. Supply the lot and IDs, base and tip, the exact requirements blob contents and the full diff. If the runtime requires the judge to read these inputs itself, give it the object IDs and exact read commands for the same contents. Ask the judge to report the native verdict and each blocking finding's location, problem and required correction. For a historical candidate, read file versions from the tip and use a disposable copy of that tip for any checks that need files on disk. Keep the assigned worktree read-only for the judge.
+3. Accept exactly one explicit `VERDICT: PASS` or `VERDICT: CHANGES_REQUESTED` on the first line of the native final report. Allow the Markdown emphasis used in the native contract. A `PASS` can include non-blocking observations. An error, missing final response, contradictory report or `CHANGES_REQUESTED` without actionable blocking findings is `invalid`. Before recording the verdict, confirm the round-start commit is still present, the branch and clean worktree match the invocation, and any commits since round start affect only `<P>/progress.md` and preserve the exact round identity. If another change or unverified state intervened, preserve the worktree and stop. The persisted start counts on resumption and its stale verdict cannot authorize the new diff.
+4. Commit the outcome for the same round and references. Set `Estado: approved` only for `PASS`. On any other outcome keep `Estado: pending` if a round remains, otherwise set `Estado: blocked` and record the reason. Count rounds by persisted starts. An invalid result consumes its round. Before round 2 for `CHANGES_REQUESTED`, route corrections as below. The next invocation reviews the entire interval from the same base with its new candidate tip and requirements blob. A verified `PASS` advances the scheduler to the next lot.
+
+**Route corrections and record exhausted reviews**
+
+Attribute a finding to a `Txx` only when its requested behavior, the task scope and the committed changes identify one owner. For an attributable finding, give that task's agent the finding and the context in Step 4a for the actual task. For a lot-level finding, route it to the agent responsible for the affected files or requirement and give it the lot context. Choose an available implementation agent when the responsible profile is read-only. Leave `@human` changes for the person, with the same handoff as Step 4a-bis. Require the status and evidence from Step 4c. Verify the resulting changes and record corrections in the same branch with the exact-path, validated-tree protocol from Step 4d. For review corrections use `fix: {id} batch {N} cycle {C} round {R} finding {i}` with the finding's ordinal in the recorded report. Verify that neither the plan nor progress was changed by the agent or included in the correction commit. On re-entry, use a verified correction commit for the same finding and current history to avoid redispatch. Where a correction attempt leaves no change, continue to the remaining review if the worktree is clean and the report gives a concrete reason. Preserve ambiguous or uncommitted changes for review.
+
+If the second review still requests changes and every blocking finding has a verified task owner, record `[blocked]` and a concrete `Reason` for each responsible task through Step 4d, using the committed verdict as evidence for attribution. Each task's previous `Evidence` remains available in Git history. Do this one task at a time and use an already recorded matching blocker on re-entry. If any finding is at lot level, or the review ended without a usable verdict, the committed lot blocker suffices. Preserve the task blocks and their evidence in that case. Stop the plan, report the lot, cycle, last round and reason, and keep the worktree.
+
+**Resume review**
+
+Check the committed lot record before dispatching anything. An interrupted `in_progress` consumes that round. Recover its verdict only from a completed native response tied to the exact invocation and unchanged reviewed input. Otherwise write `invalid` and its reason and use the remaining round, or register the exhausted lot blocker. If a review-only update failed before its commit, recover it only when the exact edit and attribution can be verified against `HEAD` and the saved invocation, committed review record or verified first adoption. Use **Commit review updates** with the approved paths and preserve a differing staged version. If Step 4d was interrupted while recording a judge-attributed blocker, the committed exhausted review identifies the affected task even when it was previously `[x]`. Verify that only its block and matching progress entry changed and reuse Step 4d's commit protocol. Keep all other uncommitted states for review under Step 4.
+
+To reopen an exhausted lot, require an identifiable committed correction that addresses its blocker or the person's explicit approval to retry after resolving a transient failure. Without either, return the recorded blocker. A parallel worker reports a required decision to the coordinator. Record a new cycle on the same base and preserve the prior cycle in Git. For judge-attributed blocked tasks, resolve the recorded blockers through Steps 4a–4d before the new review. A lot-level blocker with resolved tasks returns directly to review. If committed changes after the last approved lot belong to that lot, start a new cycle on its verified base to review the updated range. When a change invalidates an earlier lot, re-review it only if its range and all later boundaries can still be established.
+
+**Verify approvals at a commit**
+
+Use this read-only check for discovery, dependencies and publication. Read the plan and progress from the same commit on the declared branch. An unmarked plan with no evidence of adoption keeps its legacy behavior. A missing mark after adoption, malformed or missing required record, or unverifiable history is insufficient to pass. In the active cycle of each nonempty lot, require `Estado: approved`, one or two consecutive rounds and a final `Resultado: PASS` with no blocker. Verify the exact ordered IDs against the plan and confirm in branch history that the winning round began as `in_progress` and was committed as `PASS` in order with identical base, tip, requirements blob and IDs. Check that the base and tip are reachable ancestors of the checked commit in the expected order, the plan at the tip has the same lot composition with resolved states, and that its requirements path resolves to the recorded blob.
+
+Walk the approvals in lot order. The first base must be the verified pre-work baseline described above. For each subsequent base, the previous approved tip must be an ancestor with no changes outside `<P>/progress.md` in between. Require the same condition from the last approved tip to the checked delivery commit. Compare each gap using the same literal exclusion as the judge diff, checking both ancestry and the paths changed by intervening commits. This admits later lots that modify files touched in an earlier lot while requiring review coverage for every delivery change after the first base. Report the affected lot and missing or stale evidence whenever the gate cannot pass. Resume review when the range and its remaining rounds are verifiable, or leave the plan for review when they are ambiguous.
 
 ---
 
@@ -407,7 +452,7 @@ The plan's writer handles this step in both modes. Resolve the real plan from it
 
 #### 5a. Check readiness and the delivery destination
 
-Only publish when the declared branch is checked out, the valid v1 plan in `HEAD` has at least one identified task and all identified tasks are `[x]` or `[-]`. The index and working tree must be clean according to `git -C <W> status --porcelain=v1 --untracked-files=all`. If a task or review is pending or blocked, a commit failed, or there are local changes, keep the worktree and report the condition without publishing.
+Only publish when the declared branch is checked out, the valid v1 plan in `HEAD` has at least one identified task, all identified tasks are `[x]` or `[-]`, and Step 4e verifies any required approvals at `HEAD`. The index and working tree must be clean according to `git -C <W> status --porcelain=v1 --untracked-files=all`. If a task or review is pending or blocked, a commit failed, or there are local changes, keep the worktree and report the condition without publishing.
 
 Resolve the push remote, target repository, PR base and allowed title prefixes from the repository's instructions and any base explicitly selected for this delivery under those rules. If the repository does not specify a base, verify the target remote's default branch. For example, on GitHub use `gh repo view <target-repo> --json defaultBranchRef --jq ".defaultBranchRef.name"`. Check that the selected base exists on the target remote and differs from the plan's `branch`. If any destination is ambiguous, ask in sequential mode or return `FINAL_STATUS: NEEDS_REVIEW` in parallel mode. Keep the worktree.
 
