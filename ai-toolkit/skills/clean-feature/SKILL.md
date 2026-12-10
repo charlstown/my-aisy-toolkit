@@ -201,7 +201,7 @@ Collect the results. If the subagent responds "ALIGNED", mark it and move on to 
 
 ### Step 4 — Update misaligned specs
 
-For each spec where the subagent detected misalignments, launch an `implementation-agent` subagent with:
+For each spec where the subagent detected misalignments, launch an available general-purpose subagent that can read and edit files with the prompt below. If the session cannot launch one, apply the same instructions yourself; the confirmation criteria after the prompt apply to your own result.
 
 ```
 Update the spec {spec_path} to align it with the changes introduced by the completed plan.

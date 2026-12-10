@@ -39,7 +39,8 @@ Al finalizar los cambios, ejecutar una vez `powershell -NoProfile -ExecutionPoli
 
 - [x] T01 · @code-developer · Resolver agentes activos al planificar: leer Markdown y TOML de las carpetas nativas, usar el nombre y la descripción que corresponden al cliente y etiquetar solo con agentes invocables. Resolver los homónimos por runtime activo, dejar la tarea sin agente si no puede verificarse una asignación y recurrir a una alternativa genérica disponible cuando falte `planner`.
   - Evidence: verify-aisy-prefix.ps1 exit 0, verify-aisy-install-matrix.ps1 exit 0 y git diff --check limpio. Escenarios de ejecución pendientes de T06.
-- [ ] T02 · @code-developer · Reparar delegaciones y referencias: resolver un agente disponible para el worker paralelo y la actualización de specs donde aún aparezca `implementation-agent`. Retirar las referencias rotas a `agentic-loop` y a la sección inexistente de `CLAUDE.md`, preservando la pausa y la intervención exclusiva de la persona en `@human`.
+- [x] T02 · @code-developer · Reparar delegaciones y referencias: resolver un agente disponible para el worker paralelo y la actualización de specs donde aún aparezca `implementation-agent`. Retirar las referencias rotas a `agentic-loop` y a la sección inexistente de `CLAUDE.md`, preservando la pausa y la intervención exclusiva de la persona en `@human`.
+  - Evidence: git grep de implementation-agent, agentic-loop, Production data safety y CLAUDE.md en ai-toolkit sin coincidencias; verify-aisy-prefix.ps1 exit 0.
 
 ## Lote 2 · Integración y finalización
 

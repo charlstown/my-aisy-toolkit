@@ -271,7 +271,7 @@ Only use parallel mode when the active runtime exposes background plan workers a
 
 For up to two eligible plans at a time:
 
-1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Choose an available worker capable of dispatching task agents. Use `implementation-agent` if that profile is available, otherwise the available general-purpose worker.
+1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Use an available general-purpose worker of the active runtime that can dispatch task agents and the native judge.
 2. The worker is the sole writer for its plan. Pass the explicit mode and recorded completed commit when applicable. It applies Steps 2b, 4 and 5 for execution, or verifies Step 2a and goes directly to Step 5 for finalization only. Each execution-mode worker dispatches one task agent at a time.
 3. Wait for the workers to finish. The coordinator reads the reports and, when needed, the plan's persisted state. It never uses the reports to rewrite `plan.md` or `progress.md`, stage or commit a worker's changes, or publish a worker's branch.
 4. Re-evaluate dependencies before launching another worker. If a worker reports that task-agent dispatch is unavailable, wait until the worker has ended before transferring ownership. Finish waiting for other active workers, explain the fallback and use sequential mode. Read the persisted plan in the existing worktree before resuming.

@@ -148,7 +148,7 @@ depends_on: []
 
 Batches are numbered from 1 and match `^## \S+ (\d+) · (.{1,80})$`, for example `## Lote 1 · Contract`.
 
-Each task is a `- [ ]` checkbox (essential: `implement-feature` and `agentic-loop` use `- [ ]` / `- [x]` for progress tracking). Every new task starts in `[ ]`, has a unique `Txx` ID assigned from `T01` in file order, and sits inside a batch. The name has at most 80 characters and no `:`; the description has at most 500.
+Each task is a `- [ ]` checkbox (essential: `implement-feature` uses `- [ ]` / `- [x]` for progress tracking). Every new task starts in `[ ]`, has a unique `Txx` ID assigned from `T01` in file order, and sits inside a batch. The name has at most 80 characters and no `:`; the description has at most 500.
 
 - **With agents available** — cite the agent that will develop it after the ID, separated by `·`:
 
