@@ -32,7 +32,6 @@ This is the complete spec-driven development workflow, from defining the product
 | `aisy-roadmap` | Turns the ProductSpec and TechSpec into phases, dependencies, and completion criteria in `specs/roadmap.md`. |
 | `aisy-new-issue` | Investigates a bug or feature request and opens a well-documented GitHub issue. |
 | `aisy-specify-feature` | Turns an idea, issue, URL, document, or roadmap into a numbered folder with `requirements.md`. |
-| `aisy-clarify-feature` | Resolves the *gaps* already identified in `requirements.md` and consolidates the decisions. |
 | `aisy-plan-feature` | Generates an actionable `plan.md` from requirements and assigns each task to the right agent. |
 | `aisy-implement-feature` | Executes pending plans and manages dependencies, retries, and task status. |
 | `aisy-clean-feature` | Aligns root specs with a completed feature, archives its folder, and closes the related issue. |
@@ -52,8 +51,8 @@ This pack belongs to neither profile. When `catalog.yaml` declares `packs.utils`
 
 | Skill | What it does |
 |---|---|
+| `aisy-clarify` | Finds the *gaps*, inconsistencies, and open decisions in any document, resolves them with you, and consolidates the decisions in the file. |
 | `aisy-digest` | Researches an uncertain question or decision, asks only the necessary questions, and concludes with a reasoned recommendation and alternative. |
-| `aisy-grill-me` | Critically questions a document to find inconsistencies and gaps, then rewrites it using the resulting decisions. |
 | `aisy-for-dummies` | Explains concepts, links, or documents in a teaching-oriented way, with examples and optional resources. |
 
 ## Native agents

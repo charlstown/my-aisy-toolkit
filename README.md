@@ -67,10 +67,10 @@ codex "Fetch and follow the setup instructions at https://raw.githubusercontent.
 
 ## 📦 What will you find here?
 
-- **15 skills** in total: 10 covering the full spec-driven workflow (`default` profile), +2 for a dedicated UI/UX pass (`ui-ux` profile), +3 standalone ones (`utils` pack)
+- **14 skills** in total: 9 covering the spec-driven workflow (`default` profile), +2 for a dedicated UI/UX pass (`ui-ux` profile), +3 installed with any profile (`utils` pack)
 - **6 subagents** for architecture, implementation, testing, UI, and review
 - **2 catalog profiles**: `default` and `ui-ux` (adds `/aisy-ui-spec` and `/aisy-clarify-uix`)
-- **1 automatic skill pack**: `utils` (`/aisy-digest`, `/aisy-grill-me`, `/aisy-for-dummies`), installed with either profile
+- **1 automatic skill pack**: `utils` (`/aisy-clarify`, `/aisy-digest`, `/aisy-for-dummies`), installed with either profile
 - **1 install method**: one URL or one pasted file, nothing to download
 - **2 AI coding agents** supported: Claude Code and Codex CLI, each with its native agent artifacts
 
@@ -78,7 +78,7 @@ And the catalog keeps growing as new skills and agents are added.
 
 ## 🔁 How it works
 
-Point your agent at the setup URL once — that's the only install step. `/aisy-constitution` bootstraps the specs (product-spec, tech-spec, roadmap), then every feature goes through the same closed loop: `/aisy-specify-feature` scopes it, `/aisy-clarify-feature` closes any decision gaps, `/aisy-plan-feature` breaks it down, `/aisy-implement-feature` builds it, and `/aisy-clean-feature` closes the loop by aligning the specs again before the next feature starts.
+Point your agent at the setup URL once — that's the only install step. `/aisy-constitution` bootstraps the specs (product-spec, tech-spec, roadmap), then every feature goes through the same closed loop: `/aisy-specify-feature` scopes it, `/aisy-clarify` closes any decision gaps, `/aisy-plan-feature` breaks it down, `/aisy-implement-feature` builds it, and `/aisy-clean-feature` closes the loop by aligning the specs again before the next feature starts.
 
 <p align="center">
   <img src="assets/skill-cycle.svg" alt="Setup feeds into a repeating cycle: constitution, specify-feature, plan-feature, implement-feature, clean-feature, back to constitution" width="720">
@@ -96,7 +96,6 @@ Point your agent at the setup URL once — that's the only install step. `/aisy-
 | `/aisy-roadmap` | Generates `specs/roadmap.md` from the product-spec and tech-spec. |
 | `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
 | `/aisy-specify-feature` | Detects features from various sources (including open GitHub issues) and scaffolds a `requirements.md` per feature. |
-| `/aisy-clarify-feature` | Closes the pending decision gaps in one or more `requirements.md` files. |
 | `/aisy-plan-feature` | Generates `plan.md` from a `requirements.md`, attributing tasks to subagents. |
 | `/aisy-implement-feature` | Orchestrates the execution of one or more `plan.md` files using git worktrees. |
 | `/aisy-clean-feature` | Aligns the root specs with completed work and closes the associated issue. |
@@ -117,12 +116,12 @@ Point your agent at the setup URL once — that's the only install step. `/aisy-
 
 ## 🎨 Catalog: `ui-ux` profile
 
-Everything in `default`, plus two skills for a dedicated UI/UX pass (12 skills total, same 6 agents):
+Everything in `default`, plus two skills for a dedicated UI/UX pass (11 skills total, same 6 agents):
 
 | Skill | What it does |
 |-------|----------|
 | `/aisy-ui-spec` | Interviews top-down (content structure → layout → interaction/states → devices/accessibility) to design a UI screen, with concept mockups and a self-critique pass, and writes `specs/ui-spec.md`. |
-| `/aisy-clarify-uix` | The UI/UX counterpart to `/aisy-clarify-feature`: runs a top-down round of UI/UX questions (4, 8, or 12) and folds the answers into `requirements.md`. |
+| `/aisy-clarify-uix` | The UI/UX counterpart to `/aisy-clarify`: runs a top-down round of UI/UX questions (4, 8, or 12) and folds the answers into `requirements.md`. |
 
 ## 🧰 Automatic pack: `utils`
 
@@ -130,8 +129,8 @@ Standalone skills that don't belong to any profile. Every `packs.utils` entry is
 
 | Skill | What it does |
 |-------|----------|
+| `/aisy-clarify` | Finds the gaps, inconsistencies, and open decisions in any file you point it to, asks you about them, and rewrites it with your answers. |
 | `/aisy-digest` | Turns a vague doubt into a short interrogation, a brief web research pass, and a recommendation with an alternative. |
-| `/aisy-grill-me` | Critically interrogates a document to close gaps and inconsistencies, then rewrites it with what it learned. |
 | `/aisy-for-dummies` | Explains one or more concepts from a prompt, link, or document like an expert teacher, with examples and optional resources. |
 
 ## 🔭 Optional local observability

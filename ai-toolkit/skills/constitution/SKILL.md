@@ -79,10 +79,13 @@ Then close with:
 ✓ specs/tech-spec.md
 ✓ specs/roadmap.md
 
-✅ Done. Suggested next step:
+✅ Done. Suggested next step, pick one:
 
-🎯 {invoke aisy-specify-feature} to turn what you want to build next into a feature spec.
+A) ❓ {invoke aisy-clarify} specs/product-spec.md specs/tech-spec.md specs/roadmap.md to close gaps and sharpen the definition.
+B) 🎯 {invoke aisy-specify-feature} to turn what you want to build next into a feature spec.
 ```
+
+In option A, list only the files this run wrote.
 
 Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
 

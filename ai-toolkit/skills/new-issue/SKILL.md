@@ -276,8 +276,14 @@ Evidence collected:
 - Console errors: {n}
 - Failed requests: {n}
 
-To work on the fix: {invoke aisy-specify-feature} → select #{number}
+✅ Done. Suggested next step:
+
+🎯 {invoke aisy-specify-feature} → select #{number} to turn the fix into a feature spec.
 ```
+
+Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
+
+This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
 
 ---
 
@@ -417,5 +423,11 @@ EOF
 Issue created: #{number} — {title}
 URL: {url}
 
-To plan the implementation: {invoke aisy-specify-feature} → select #{number}
+✅ Done. Suggested next step:
+
+🎯 {invoke aisy-specify-feature} → select #{number} to plan the implementation.
 ```
+
+Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
+
+This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.

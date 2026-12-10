@@ -221,14 +221,16 @@ Show this block only when the run finished successfully, meaning at least one `r
 Then close with:
 
 ```
-✅ Done. Suggested next step:
+✅ Done. Suggested next step, pick one:
 
-❓ {invoke aisy-clarify-feature} (optional) to close the open gaps before planning. Skip it if the spec is already clear.
-📋 {invoke aisy-plan-feature} to break the feature into an ordered plan of tasks.
+A) ❓ {invoke aisy-clarify} specs/{NNN}-{slug}/requirements.md to close gaps and sharpen the definition.
+B) 📋 {invoke aisy-plan-feature} specs/{NNN}-{slug}/requirements.md to break the feature into an ordered plan of tasks.
 ```
+
+Replace the placeholders with the real paths generated in this run. With several features, list every path in A and the first one in B.
 
 Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
 
 This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
 
-Do not invoke `/aisy-clarify-feature` or `/aisy-plan-feature` automatically: `specify-feature` always stops after generating the `requirements.md` files.
+Do not invoke `/aisy-clarify` or `/aisy-plan-feature` automatically: `specify-feature` always stops after generating the `requirements.md` files.
