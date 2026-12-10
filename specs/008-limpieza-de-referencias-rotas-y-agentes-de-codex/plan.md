@@ -53,5 +53,6 @@ Al finalizar los cambios, ejecutar una vez `powershell -NoProfile -ExecutionPoli
 
 ## Lote 3 · Comprobación integrada
 
-- [ ] T06 · @tester · Verificar los recorridos afectados: ejecutar planificación en ambos runtimes con agentes nativos, homónimos y sin `planner`. Comprobar delegación y pausa humana, las tres reglas de rama en repos locales, la PR `chore:` propuesta hacia `main` y que un proceso de ensayo siga activo tras finalizar.
+- [x] T06 · @tester · Verificar los recorridos afectados: ejecutar planificación en ambos runtimes con agentes nativos, homónimos y sin `planner`. Comprobar delegación y pausa humana, las tres reglas de rama en repos locales, la PR `chore:` propuesta hacia `main` y que un proceso de ensayo siga activo tras finalizar.
+  - Evidence: [Recorridos en Claude Code y Codex CLI, reglas de rama, PR propuesta y proceso activo](verification.md)
 - [ ] T07 · @judge · Revisar referencias y documentación: comprobar que el diff preserva los contratos ya integrados, usa atribución condicionada y evita rutas de publicación fijas. Cotejar el badge, el texto y las tablas bilingües con el catálogo y la secuencia de `constitution`.
