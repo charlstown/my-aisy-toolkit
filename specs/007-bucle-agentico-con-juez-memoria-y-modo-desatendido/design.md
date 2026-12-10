@@ -87,12 +87,65 @@ Si falta el registro o una referencia, hay una aprobación caducada, un bloqueo 
 
 Se elige **Python 3 y `subprocess`** para el ejecutor separado: permite argumentos sin shell, validación JSON estricta, límites de tiempo y pruebas con procesos simulados en Windows y Unix, sin añadir dependencias al instalador. Se descartan PowerShell por su menor portabilidad y un script de shell por la variabilidad de quoting y herramientas. La elección del ejecutor no implica elegir un único runtime: se mantienen adaptadores Claude y Codex.
 
-Cada sesión recibe por stdin un prompt completo, incluyendo la ruta absoluta validada de `plan.md` dentro del worktree, la instrucción de procesar como máximo una tarea y el contrato de resultado. La ruta viaja como dato en el prompt, no como código de shell. Lanzar desde el worktree con lista de argumentos, stdin cerrado tras el prompt y sin heredarlo de una terminal. No registrar credenciales ni depender de stdout de herramientas para extraer el veredicto. Configurar un límite temporal y rechazar salida ausente, proceso fallido, JSON con texto adicional, claves inesperadas o tipos y valores inválidos. El esquema mínimo es un objeto con `status` en `continue`, `done`, `blocked` y `reason` de tipo string; para `blocked` exigir motivo no vacío. `done` exige además verificar los PASS persistidos antes de aceptarse.
+Cada sesión recibe por stdin un prompt completo, incluyendo la ruta absoluta validada de `plan.md` dentro del worktree, la instrucción de procesar como máximo una tarea y el contrato de resultado. La ruta viaja como dato en el prompt, no como código de shell. Lanzar desde el worktree con lista de argumentos, stdin cerrado tras el prompt y sin heredarlo de una terminal, con un límite temporal por sesión. No registrar credenciales ni volcar la envoltura completa del runtime, ni depender de stdout de herramientas para extraer el veredicto. El runner no fija modelo.
 
-En Codex CLI 0.175.0, ejecutar desde el worktree con argumentos equivalentes a `codex exec -c 'approval_policy="never"' --ephemeral -s workspace-write -C <worktree> --output-schema <schema.json> -o <resultado.json> -`, escribiendo el prompt por stdin. La ayuda describe `-` como entrada de instrucciones, `--output-schema` y `-o` como archivo del último mensaje; usar un archivo nuevo por sesión, comprobar código de salida y analizar estrictamente su contenido, no el log ni un objeto encontrado por búsqueda. `approval_policy="never"` se comprobó en la cabecera de ejecución. La prueba inocua con sandbox `read-only` y esquema devolvió código 0 y `{"status":"blocked","reason":"prueba"}` en el archivo final. Una prueba adicional confirmó `approval: never`. La opción global `-a never` anterior a `exec` apareció como `approval: on-request` en este entorno; no confiar en ella. `workspace-write` es necesario para la implementación real y debe funcionar con el sandbox de la plataforma; accesos o aprobaciones denegadas terminan en bloqueo, no habilitan permisos peligrosos.
+### Contrato de resultado
 
-En Claude Code 2.1.341, la ayuda describe `claude -p --permission-prompts none --output-format json --json-schema <esquema>`: `-p` termina sin interacción, `none` deniega permisos que requerirían respuesta y `json` emite un único resultado. La prueba inocua en repo temporal llegó a la API, pero terminó con código 1, `is_error: true` y `rate_limit_error` por límite de uso. Por tanto **no se ha confirmado un resultado estructurado exitoso ni su campo de salida**, y el adaptador Claude debe permanecer deshabilitado hasta verificarlo en T08 o una sesión con cuota disponible. No asumir que el texto de `result` contenga el JSON ni ignorar `is_error`. La ayuda advierte que `-p` omite el diálogo de confianza del workspace; ejecutar solo en repositorios confiables. No emplear bypass de permisos.
+Ambos adaptadores usan el mismo esquema:
 
-Las pruebas se realizaron en repositorios Git temporales sin modificaciones del proyecto. Los runtimes pueden cargar hooks, configuración y credenciales del usuario; son requisitos del entorno y posibles fuentes de fallo. Una ejecución no interactiva no garantiza que el modelo complete su tarea: ante solicitud humana, fallo, límite o contrato inválido debe devolverse bloqueo y conservarse el worktree.
+```json
+{"type":"object","properties":{"status":{"type":"string","enum":["continue","done","blocked"]},"reason":{"type":"string"}},"required":["status","reason"],"additionalProperties":false}
+```
 
-Reintento posterior de T05: en un repositorio Git temporal se ejecutó Claude 2.1.341 con `-p`, `--permission-prompts none`, `--output-format json` y `--json-schema`, stdin cerrado y tiempo máximo de 50 segundos. Terminó con código 1, `is_error: true`, `api_error_status: 429`, `api_error_type: rate_limit_error` y `api_error: usage_limit_reached`. La respuesta informó que el límite de cinco horas se restablece a las 23:20 Europe/Madrid. El hook SessionEnd informó cancelación. Sigue pendiente verificar una salida estructurada satisfactoria y la extracción inequívoca de su objeto.
+Aunque el runtime aplique el esquema, el runner vuelve a validar el objeto extraído. Debe ser un objeto JSON sin claves duplicadas, con exactamente `status` y `reason`. `status` debe pertenecer a la enumeración y `reason` debe ser un string, no vacío tras recortar si `status` es `blocked`. `done` solo se acepta si supera además la comprobación persistida de la interfaz del runner. Cualquier otra salida es un resultado inválido.
+
+### Codex CLI 0.175.0
+
+Ejecutar desde el worktree con argumentos equivalentes a `codex exec -c 'approval_policy="never"' --ephemeral -s workspace-write -C <worktree> --output-schema <schema.json> -o <resultado.json> -`, escribiendo el prompt por stdin. La ayuda describe `-` como entrada de instrucciones, `--output-schema` y `-o` como archivo del último mensaje; usar un archivo nuevo por sesión, comprobar código de salida y analizar estrictamente su contenido, no el log ni un objeto encontrado por búsqueda. `approval_policy="never"` se comprobó en la cabecera de ejecución. La prueba inocua con sandbox `read-only` y esquema devolvió código 0 y `{"status":"blocked","reason":"prueba"}` en el archivo final. Una prueba adicional confirmó `approval: never`. La opción global `-a never` anterior a `exec` apareció como `approval: on-request` en este entorno; no confiar en ella. `workspace-write` es necesario para la implementación real y debe funcionar con el sandbox de la plataforma; accesos o aprobaciones denegadas terminan en bloqueo, no habilitan permisos peligrosos.
+
+### Claude Code 2.1.345
+
+Comando de sesión, lanzado con el worktree como directorio de trabajo y el prompt por stdin:
+
+```text
+claude -p --permission-prompts none --permission-mode acceptEdits --output-format json --json-schema <esquema> --no-session-persistence
+```
+
+El esquema viaja en línea como un único elemento de la lista de argumentos. La ayuda no documenta otra forma de pasarlo. `-p` termina sin interacción y, sin un prompt posicional, lee el prompt de stdin. `--permission-prompts none` deniega lo que requeriría respuesta y retira las herramientas que preguntan a una persona. `json` emite un único resultado. `--no-session-persistence` equivale al `--ephemeral` de Codex. `--permission-mode acceptEdits` permite editar dentro del worktree sin preguntar y es el análogo de `workspace-write`. La ayuda lo lista, pero la prueba no lo ejercitó; T08 debe confirmarlo. No usar `--dangerously-skip-permissions`, `bypassPermissions` ni `--bare`. Este último exige `ANTHROPIC_API_KEY`, ignora el login de suscripción y omite `CLAUDE.md`.
+
+Prueba confirmada el 2026-12-10 en un repo Git temporal. Se lanzó con Python `subprocess.run`, una lista de argumentos, `claude.exe` resuelto con `shutil.which`, el prompt por stdin y un límite de 120 s. No se pasó `--permission-mode`, y `--model haiku` se usó solo para abaratar la prueba. Terminó con código 0 en 7,7 s y stderr vacío. Stdout contenía un único objeto JSON en una línea con `type: "result"`, `subtype: "success"`, `is_error: false`, `terminal_reason: "completed"`, `permission_denials: []`, `structured_output: {"status":"blocked","reason":"prueba"}` y `result` con ese mismo objeto serializado como texto. El repo quedó sin cambios.
+
+La extracción acepta la salida solo si el código es 0, todo stdout se analiza como un objeto JSON, `type` es `"result"`, `subtype` es `"success"`, `is_error` es `false` y `structured_output` existe y supera el contrato de resultado. No se lee `result` ni se busca JSON en texto. Según la [documentación de `claude -p`](https://code.claude.com/docs/en/headless), si la sesión termina sin salida estructurada válida falta `structured_output`, y los fallos internos se informan en stdout con un código distinto de 0. Un intento anterior con 2.1.341 terminó con código 1, `is_error: true` y `api_error_status: 429` por cuota agotada. Es un fallo de sesión.
+
+### Requisitos y limitaciones
+
+- `claude` o `codex` en `PATH`, autenticados con su login habitual. En Windows ambos se resolvieron como `.exe`. Se rechaza un lanzador `.cmd` o `.bat`, porque `cmd.exe` reinterpretaría el esquema y los argumentos.
+- Python 3 con solo la biblioteca estándar. En esta máquina, `python` y `py` resuelven a 3.14.2, y `python3` es el alias de Microsoft Store y falla. En Unix suele ser `python3`.
+- `-p` y `codex exec` omiten el diálogo de confianza y cargan hooks, `CLAUDE.md`, skills y la configuración del usuario y del proyecto. Solo se ejecutan en repos confiables. Esa configuración es un requisito del entorno y una posible fuente de fallo.
+- Las reglas de permiso para Bash, como `git commit` o las pruebas del proyecto, las aporta la configuración del usuario y el runner no las amplía. Una denegación debe acabar en `blocked`, sin interacción.
+- En un worktree vinculado, el gitdir está en `<repo>/.git/worktrees/<nombre>`, fuera del worktree. No se comprobó si `workspace-write` de Codex o el sandbox de Claude permiten hacer commits allí. T08 debe verificarlo. Si no lo permiten, la sesión se bloquea y los permisos solo se amplían con una decisión explícita.
+- Que la sesión no sea interactiva no garantiza que complete la tarea ni que respete el límite de una tarea. El prompt fija ese límite y T08 lo comprueba. Ante una solicitud humana, un fallo, el límite o un contrato inválido, el runner termina y conserva el worktree.
+- Al vencer el límite temporal hay que terminar el árbol de procesos de la sesión. `subprocess.run(timeout=...)` solo termina al hijo directo.
+
+### Interfaz del runner (T06 y T07)
+
+El runner vive en `tools/unattended/aisy_unattended.py` y sus pruebas en `tools/unattended/test_aisy_unattended.py`. Al quedar fuera de `ai-toolkit/` y de `catalog.yaml`, `setup-ai` no lo copia y el ADR de cero runtimes del instalador se mantiene (FR-007 y Assumptions). Se descartan `ai-toolkit/`, que es el árbol distribuible, y `.github/scripts/`, que pertenece a la CI.
+
+```text
+python tools/unattended/aisy_unattended.py --plan <ruta a plan.md> --runtime claude|codex --max-sessions <N> [--session-timeout <segundos>]
+```
+
+- `--plan` se resuelve a una ruta absoluta existente llamada `plan.md`, bajo `specs/<carpeta>/` en la raíz de un worktree Git vinculado, es decir, con `--git-dir` distinto de `--git-common-dir`.
+- `--runtime` debe ser exactamente `claude` o `codex`, con su ejecutable en `PATH`.
+- `--max-sessions` es un entero decimal ≥ 1. `--session-timeout` es un entero ≥ 1, con 3600 por defecto.
+- Si falta una opción obligatoria, se repite una opción o un valor es inválido, el error nombra el argumento antes de lanzar ninguna sesión.
+- El runner cuenta cada sesión iniciada y continúa solo tras un `continue` aceptado y mientras quede margen. Ante `done`, exige un worktree limpio y comprueba en las versiones de `HEAD` de `plan.md` y `progress.md` que todas las tareas están completadas. Si el plan declara `Batch review: required`, cada `### Lote N` con tareas debe estar `approved` y su última ronda debe ser `PASS`. Si no puede comprobarlo, el resultado es inválido. El gate completo del diff sigue en las skills.
+- Códigos de salida:
+  - `0`: `done` aceptado.
+  - `2`: invocación inválida, sin sesiones ni cambios.
+  - `3`: se recibió `blocked`.
+  - `4`: se agotó el máximo tras un `continue`.
+  - `5`: fallo de sesión o resultado inválido, por un código distinto de 0, un timeout, una envoltura o un esquema inválidos o un `done` sin verificar.
+  - `1`: error interno inesperado.
+- Al terminar imprime una línea con el motivo, las sesiones usadas frente al máximo y `reason` si existe.
+- Las pruebas usan `unittest`: `python -m unittest discover -s tools/unattended -p "test_*.py"`. En Windows también sirve `py -3`. Sustituyen el lanzamiento del runtime por un mock o por `[sys.executable, <falso>.py]`, sin añadir una opción pública.
