@@ -1,6 +1,6 @@
 ---
-name: aisy.specify-feature
-description: Detects features from a file, a URL, a repo's roadmap.md, GitHub issues, or a vague prompt, lets the user pick which ones to develop, and scaffolds a numbered specs/ folder with a spec-kit-style requirements.md per feature — evidencing gaps instead of resolving them. Trigger when the user says "specify-feature", "especifica", "define los requirements", or invokes /aisy.specify-feature.
+name: aisy-specify-feature
+description: Detects features from a file, a URL, a repo's roadmap.md, GitHub issues, or a vague prompt, lets the user pick which ones to develop, and scaffolds a numbered specs/ folder with a spec-kit-style requirements.md per feature — evidencing gaps instead of resolving them. Trigger when the user says "specify-feature", "especifica", "define los requirements", or invokes /aisy-specify-feature.
 ---
 
 ## Codex question fallback
@@ -12,6 +12,8 @@ Present exactly one pending question at a time, with identifiable options and an
 Do not change Claude Code's existing question mechanism or behavior.
 
 ## Language
+
+Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active session: `/aisy-<name>` in Claude Code, `$aisy-<name>` in Codex CLI, and, when the runtime is unknown, the skill name and its `SKILL.md` path. Keep the skill name and phrase the surrounding instruction in the user's language.
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
@@ -27,7 +29,7 @@ Follow these steps in order.
 
 Determine where the feature(s) come from, in this priority order:
 
-**1a. Explicit input** — the user passed an argument to `/aisy.specify-feature` or referenced one in their message: a file path, a URL, or free text.
+**1a. Explicit input** — the user passed an argument to `/aisy-specify-feature` or referenced one in their message: a file path, a URL, or free text.
 
 Classify it:
 
@@ -219,14 +221,16 @@ Show this block only when the run finished successfully, meaning at least one `r
 Then close with:
 
 ```
-✅ Done. Suggested next step:
+✅ Done. Suggested next step, pick one:
 
-❓ /aisy.clarify-feature (optional) to close the open gaps before planning. Skip it if the spec is already clear.
-📋 /aisy.plan-feature to break the feature into an ordered plan of tasks.
+A) ❓ {invoke aisy-clarify} specs/{NNN}-{slug}/requirements.md to close gaps and sharpen the definition.
+B) 📋 {invoke aisy-plan-feature} specs/{NNN}-{slug}/requirements.md to break the feature into an ordered plan of tasks.
 ```
 
-Write the block in the user's language, following the `## Language` section at the top of this file. Keep the skill names (`/aisy.clarify-feature`, `/aisy.plan-feature`) and the emojis exactly as they are, only the words around them get translated.
+Replace the placeholders with the real paths generated in this run. With several features, list every path in A and the first one in B.
+
+Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
 
 This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
 
-Do not invoke `/aisy.clarify-feature` or `/aisy.plan-feature` automatically: `specify-feature` always stops after generating the `requirements.md` files.
+Do not invoke `/aisy-clarify` or `/aisy-plan-feature` automatically: `specify-feature` always stops after generating the `requirements.md` files.

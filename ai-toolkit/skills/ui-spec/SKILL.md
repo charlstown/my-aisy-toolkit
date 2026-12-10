@@ -1,6 +1,6 @@
 ---
-name: aisy.ui-spec
-description: Interviews the user top-down (content structure → layout → interaction/states → devices/accessibility) to design a UI screen, presents an initial concept and ASCII mockups before each question round, runs a self-critique pass, and writes/updates specs/ui-spec.md. Trigger when the user says "design the screen", "define the UI for...", "ui spec", or invokes /aisy.ui-spec.
+name: aisy-ui-spec
+description: Interviews the user top-down (content structure → layout → interaction/states → devices/accessibility) to design a UI screen, presents an initial concept and ASCII mockups before each question round, runs a self-critique pass, and writes/updates specs/ui-spec.md. Trigger when the user says "design the screen", "define the UI for...", "ui spec", or invokes /aisy-ui-spec.
 ---
 
 ## Codex question fallback
@@ -12,6 +12,8 @@ Present exactly one pending question at a time, with identifiable options and an
 Do not change Claude Code's existing question mechanism or behavior.
 
 ## Language
+
+Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active session: `/aisy-<name>` in Claude Code, `$aisy-<name>` in Codex CLI, and, when the runtime is unknown, the skill name and its `SKILL.md` path. Keep the skill name and phrase the surrounding instruction in the user's language.
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
@@ -45,7 +47,7 @@ Note down:
 
 ### 2. Identify the screen to design
 
-If the user passed an argument (e.g. `/aisy.ui-spec home`, `/aisy.ui-spec onboarding`), use that name. If not, ask in **a single line of text** before continuing:
+If the user passed an argument (e.g. `/aisy-ui-spec home`, `/aisy-ui-spec onboarding`), use that name. If not, ask in **a single line of text** before continuing:
 
 > "Which screen do you want to design? (e.g. home, onboarding step 1, entry sheet, settings…)"
 
@@ -208,6 +210,21 @@ If the screen has meaningful transitions between states or to other screens (not
 
 Update the `**Updated**` date and bump the version (`v0.x → v0.x+1`) when writing.
 
+### 9. Next step
+
+Show this block only when `specs/ui-spec.md` was actually written. If the run ended any other way, show nothing.
+
+```
+✅ Done. Suggested next step, pick one:
+
+A) ❓ {invoke aisy-clarify} specs/ui-spec.md to close gaps and sharpen the definition.
+B) 🎯 {invoke aisy-specify-feature} to turn the designed screen into a feature spec.
+```
+
+Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
+
+This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
+
 ---
 
 ## Screen types and their specific questions
@@ -254,4 +271,4 @@ Adapt each round's questions based on the detected type:
 - Every state described (empty, loading, error, confirmation) must include the actual copy shown to the user, not a placeholder
 - Every screen must consider basic accessibility (keyboard focus order, contrast, `aria-*` labeling, reduced motion) before being marked complete
 - Keep diagrams within 80 characters of width so they're readable in any editor
-- One screen per invocation — if the user asks for several, prioritize the first and suggest invoking `/aisy.ui-spec` again for the rest
+- One screen per invocation — if the user asks for several, prioritize the first and suggest invoking {invoke aisy-ui-spec} again for the rest

@@ -1,0 +1,734 @@
+# Exercises the real observability writer (normalization, sanitization, storage) and activation script
+# (Set-Observability.ps1) in isolated directories. Needs git.
+# Each event runs ai-toolkit/observability/Observe.ps1 as a child process with synthetic stdin, like a hook.
+# Per-session invocation by Claude Code / Codex and runtime failure isolation are verified manually.
+# Run with: powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-observability.ps1
+
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$source = Join-Path $root 'ai-toolkit/observability/Observe.ps1'
+$installer = Join-Path $root 'ai-toolkit/observability/Set-Observability.ps1'
+$powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('aisy-obs-' + [guid]::NewGuid().ToString('N'))
+$utf8 = [Text.UTF8Encoding]::new($false)
+$failures = [Collections.Generic.List[string]]::new()
+$processes = [Collections.Generic.List[Diagnostics.Process]]::new()
+$repoCount = 0
+$cases = 0
+# Present in every sensitive synthetic value: it must never reach a log.
+$marker = 'SENSITIVE'
+$envelope = @('schema_version', 'observed_at', 'runtime', 'level', 'event')
+
+function Assert-True([bool] $Condition, [string] $Message) {
+  if (-not $Condition) { throw $Message }
+}
+
+function Assert-Equal($Expected, $Actual, [string] $Message) {
+  if ($Expected -cne $Actual) { throw "$Message (expected '$Expected', got '$Actual')" }
+}
+
+# Exact property set: catches both a lost field and an unexpected (possibly leaked or estimated) one.
+function Assert-Fields($Object, [string[]] $Expected, [string] $Message) {
+  $actual = @($Object.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+  Assert-Equal (@($Expected | Sort-Object) -join ',') $actual $Message
+}
+
+function Test-Case([string] $Name, [scriptblock] $Body) {
+  $script:cases++
+  try {
+    & $Body
+    Write-Host "PASS: $Name"
+  } catch {
+    $script:failures.Add($Name)
+    Write-Host "FAIL: $Name -- $($_.Exception.Message)"
+  }
+}
+
+# A throwaway target repository with the production layout <repo>/.git/aisy/observability/.
+function New-Repo($Config = @{ enabled = $true }) {
+  $script:repoCount++
+  $path = Join-Path $tempRoot "r$script:repoCount"
+  $directory = Join-Path $path '.git\aisy\observability'
+  [void] [IO.Directory]::CreateDirectory($directory)
+  $copy = Join-Path $directory 'Observe.ps1'
+  [IO.File]::WriteAllBytes($copy, [IO.File]::ReadAllBytes($source))
+  if ($null -ne $Config) {
+    [IO.File]::WriteAllText((Join-Path $directory 'config.local.json'), ($Config | ConvertTo-Json -Compress), $utf8)
+  }
+  return [pscustomobject]@{ Root = $path; Script = $copy; Logs = (Join-Path $directory 'logs') }
+}
+
+function Start-Observer($Repo, [string] $Runtime) {
+  $info = [Diagnostics.ProcessStartInfo]::new()
+  $info.FileName = $powershell
+  $info.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$($Repo.Script)`" -Runtime $Runtime"
+  if ($Runtime -eq 'claude') { $info.Arguments += " -Project `"$($Repo.Root)`"" }
+  $info.WorkingDirectory = $Repo.Root
+  return Start-Hook $info
+}
+
+# Starts a process with redirected streams, as a runtime starts a hook.
+function Start-Hook([Diagnostics.ProcessStartInfo] $info) {
+  $info.UseShellExecute = $false
+  $info.CreateNoWindow = $true
+  $info.RedirectStandardInput = $true
+  $info.RedirectStandardOutput = $true
+  $info.RedirectStandardError = $true
+  $process = [Diagnostics.Process]::Start($info)
+  $script:processes.Add($process)
+  return [pscustomobject]@{
+    Process = $process
+    Output = $process.StandardOutput.ReadToEndAsync()
+    Errors = $process.StandardError.ReadToEndAsync()
+  }
+}
+
+# A string payload is sent verbatim; anything else is serialized to JSON.
+function Send-Payload($Observer, $Payload) {
+  $json = if ($Payload -is [string]) { $Payload } else { $Payload | ConvertTo-Json -Depth 6 -Compress }
+  $bytes = $utf8.GetBytes($json)
+  try {
+    $Observer.Process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+    $Observer.Process.StandardInput.Close()
+  } catch [IO.IOException] {
+    # A disabled writer can exit without reading stdin.
+  }
+}
+
+# Every invocation must exit 0 with empty stdout and stderr: runtimes can feed hook output to the model.
+function Wait-Observer($Observer) {
+  if (-not $Observer.Process.WaitForExit(60000)) {
+    $Observer.Process.Kill()
+    throw 'Observe.ps1 did not finish within 60 s'
+  }
+  Assert-Equal 0 $Observer.Process.ExitCode 'exit code'
+  Assert-Equal '' $Observer.Output.Result 'stdout must stay empty'
+  Assert-Equal '' $Observer.Errors.Result 'stderr must stay empty'
+}
+
+function Invoke-Observer($Repo, [string] $Runtime, $Payload) {
+  $observer = Start-Observer $Repo $Runtime
+  Send-Payload $observer $Payload
+  Wait-Observer $observer
+}
+
+function Get-LogFiles($Repo) {
+  if (Test-Path -LiteralPath $Repo.Logs -PathType Container) {
+    Get-ChildItem -LiteralPath $Repo.Logs -File | Sort-Object Name
+  }
+}
+
+function Get-LogText($Repo) {
+  return (@(Get-LogFiles $Repo | ForEach-Object { [IO.File]::ReadAllText($_.FullName, $utf8) }) -join '')
+}
+
+function Read-Records([string] $Path) {
+  foreach ($line in [IO.File]::ReadAllLines($Path, $utf8)) { $line | ConvertFrom-Json }
+}
+
+# Runs one event in its own repository and returns the single record it must produce.
+function Get-SingleRecord($Repo, [string] $Runtime, $Payload) {
+  Invoke-Observer $Repo $Runtime $Payload
+  $files = @(Get-LogFiles $Repo)
+  Assert-Equal 1 $files.Count 'log file count'
+  $records = @(Read-Records $files[0].FullName)
+  Assert-Equal 1 $records.Count 'record count'
+  return $records[0]
+}
+
+# 64 lowercase hex characters, as Observe.ps1 names its files. The key also names a machine-wide mutex,
+# so a fixed one would let parallel runs of this script block each other's cleanup.
+function New-WriterKey {
+  return [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+}
+
+function New-AgedFile($Repo, [string] $Name, [int] $AgeDays) {
+  [void] [IO.Directory]::CreateDirectory($Repo.Logs)
+  $path = Join-Path $Repo.Logs $Name
+  [IO.File]::WriteAllText($path, "{}`n", $utf8)
+  [IO.File]::SetLastWriteTimeUtc($path, [DateTime]::UtcNow.AddDays(-$AgeDays))
+  return $path
+}
+
+# --- Activation helpers ---
+
+function Invoke-TestGit([string] $Directory, [string[]] $Arguments) {
+  $ErrorActionPreference = 'Continue'
+  $output = & git -C $Directory @Arguments 2>$null
+  if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed in $Directory" }
+  return $output
+}
+
+function New-GitRepo([string] $Name) {
+  $path = Join-Path $tempRoot $Name
+  [void] [IO.Directory]::CreateDirectory($path)
+  [void] (Invoke-TestGit $path @('init', '-q'))
+  return $path
+}
+
+function Write-Text([string] $Path, [string] $Text) {
+  [void] [IO.Directory]::CreateDirectory((Split-Path -Parent $Path))
+  [IO.File]::WriteAllText($Path, $Text, $utf8)
+}
+
+# Runs Set-Observability.ps1 in a repository and checks its exit code. Returns its output.
+function Invoke-Installer([string] $Directory, [string] $Action, [string] $Runtime, [int] $ExitCode = 0) {
+  $info = [Diagnostics.ProcessStartInfo]::new()
+  $info.FileName = $powershell
+  $info.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$installer`" -Action $Action -Runtime $Runtime"
+  $info.WorkingDirectory = $Directory
+  $info.CreateNoWindow = $true
+  $run = Start-Hook $info
+  $run.Process.StandardInput.Close()
+  if (-not $run.Process.WaitForExit(120000)) { throw "$Action $Runtime did not finish within 120 s" }
+  Assert-Equal $ExitCode $run.Process.ExitCode "$Action $Runtime exit code. Output: $($run.Output.Result) $($run.Errors.Result)"
+  return $run.Output.Result
+}
+
+# Not ConvertFrom-Json: the fixtures have keys that differ only in case.
+function Read-JsonFile([string] $Path) {
+  Add-Type -AssemblyName System.Web.Extensions
+  return [Web.Script.Serialization.JavaScriptSerializer]::new().DeserializeObject([IO.File]::ReadAllText($Path))
+}
+
+# JSON text without the whitespace outside strings: equal text means same keys, order and literal values.
+function Get-CompactJson([string] $Text) {
+  return [regex]::Replace($Text, '("(?:[^"\\]|\\.)*")|\s+', '$1')
+}
+
+function Get-Bytes([string] $Path) {
+  if (-not [IO.File]::Exists($Path)) { return '<absent>' }
+  return [Convert]::ToBase64String([IO.File]::ReadAllBytes($Path))
+}
+
+function Get-ToolkitHandlers($Document, [string] $EventName) {
+  foreach ($group in $Document['hooks'][$EventName]) {
+    foreach ($handler in $group['hooks']) {
+      if ((@($handler['command']) + @($handler['args']) -join ' ') -match 'aisy[\\/]observability[\\/]Observe\.ps1') { $handler }
+    }
+  }
+}
+
+$claudeEvents = @('SessionStart', 'UserPromptSubmit', 'UserPromptExpansion', 'PostToolUse', 'PostToolUseFailure',
+  'SubagentStart', 'SubagentStop', 'Stop', 'StopFailure')
+$codexEvents = @('SessionStart', 'UserPromptSubmit', 'PostToolUse', 'PostModelRequest', 'SubagentStart',
+  'SubagentStop', 'Stop')
+$claudeUserHooks = @'
+{
+  "permissions": { "allow": ["Bash(ls:*)"], "deny": [] },
+  "env": { "Name": "upper", "name": "lower" },
+  "number": 1.50,
+  "hooks": {
+    "PreToolUse": [ { "matcher": "Bash", "hooks": [ { "type": "command", "command": "python guard.py & echo <done>" } ] } ],
+    "Stop": [ { "hooks": [ { "type": "command", "command": "echo user-stop" } ] } ]
+  }
+}
+'@
+$codexUserHooks = @'
+{
+  "description": "my hooks",
+  "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "echo user-codex" } ] } ] }
+}
+'@
+
+function New-ActivationRepo([string] $Name) {
+  $path = New-GitRepo $Name
+  Write-Text (Join-Path $path '.claude\settings.local.json') $claudeUserHooks
+  Write-Text (Join-Path $path '.codex\hooks.json') $codexUserHooks
+  return [pscustomobject]@{
+    Root = $path
+    Claude = Join-Path $path '.claude\settings.local.json'
+    Codex = Join-Path $path '.codex\hooks.json'
+    Exclude = Join-Path $path '.git\info\exclude'
+    Installed = Join-Path $path '.git\aisy\observability'
+  }
+}
+
+try {
+  [void] [IO.Directory]::CreateDirectory($tempRoot)
+
+  # --- Normalization ---
+
+  Test-Case 'capture is off without a config and unless enabled is the boolean true' {
+    foreach ($config in @($null, @{ enabled = 'true' })) {
+      $repo = New-Repo $config
+      Invoke-Observer $repo 'claude' @{ hook_event_name = 'SessionStart'; session_id = 's-off' }
+      Assert-True (-not (Test-Path -LiteralPath $repo.Logs)) 'a disabled writer must not create the log directory'
+    }
+  }
+
+  Test-Case 'Claude Agent result: provided data is copied, omitted or invalid data is not filled in' {
+    $repo = New-Repo
+    $record = Get-SingleRecord $repo 'claude' @{
+      hook_event_name = 'PostToolUse'; session_id = 's-agent'; prompt_id = 'p-1'; turn_id = 'not-for-claude'
+      tool_name = 'Agent'; tool_use_id = 'toolu_1'; duration_ms = 1234; total_cost_usd = 0.5; cost_usd = 0.5
+      tool_response = @{
+        agentId = 'agent-7'; resolvedModel = 'claude-test-model'; totalTokens = 999
+        usage = @{ input_tokens = 120; output_tokens = 0; cache_creation_input_tokens = '15'
+          cache_read_input_tokens = -1; total_tokens = 135 }
+      }
+    }
+    Assert-Fields $record ($envelope + @('session_id', 'execution_id', 'tool', 'tool_call_id', 'model',
+        'agent_id', 'outcome', 'duration_ms', 'tokens')) 'record fields'
+    Assert-Equal 1 $record.schema_version 'schema_version'
+    Assert-Equal 'claude' $record.runtime 'runtime'
+    Assert-Equal 'basic' $record.level 'default level'
+    Assert-Equal 'PostToolUse' $record.event 'event'
+    Assert-Equal 's-agent' $record.session_id 'session_id'
+    Assert-Equal 'p-1' $record.execution_id 'execution_id comes from prompt_id'
+    Assert-Equal 'toolu_1' $record.tool_call_id 'tool_call_id'
+    Assert-Equal 'agent-7' $record.agent_id 'agent_id from tool_response'
+    Assert-Equal 'claude-test-model' $record.model 'subagent model'
+    Assert-Equal 'completed' $record.outcome 'outcome'
+    Assert-Equal 1234 $record.duration_ms 'duration_ms'
+    Assert-Fields $record.tokens @('input_tokens', 'output_tokens') 'only valid native token counts'
+    Assert-Equal 120 $record.tokens.input_tokens 'input_tokens'
+    Assert-Equal 0 $record.tokens.output_tokens 'a reported zero is kept'
+
+    $raw = Get-LogText $repo
+    Assert-True ($raw -cmatch '"observed_at":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z"') 'observed_at must be ISO 8601 UTC'
+    Assert-True ($raw.StartsWith('{', [StringComparison]::Ordinal) -and $raw.EndsWith("}`n", [StringComparison]::Ordinal)) 'one newline-terminated object'
+    Assert-True ([IO.File]::ReadAllBytes(@(Get-LogFiles $repo)[0].FullName)[0] -eq 123) 'UTF-8 without BOM'
+    Assert-True (@(Get-LogFiles $repo)[0].Name -cmatch '^[a-f0-9]{64}\.current\.jsonl$') 'active file name must not expose IDs'
+  }
+
+  Test-Case 'a minimal event yields only the envelope and the IDs it brought' {
+    $repo = New-Repo
+    $record = Get-SingleRecord $repo 'claude' @{ hook_event_name = 'SessionStart'; session_id = 's-min' }
+    Assert-Fields $record ($envelope + @('session_id')) 'record fields'
+  }
+
+  Test-Case 'payload with BOM, empty and case-colliding keys and over 2 MB is still recorded' {
+    $repo = New-Repo
+    $big = 'x' * 3MB
+    $json = [string] [char] 0xFEFF + '{"hook_event_name":"PostToolUse","session_id":"s-big","tool_name":"Read",' +
+      '"tool_response":{"a":1,"A":2,"":3,"content":"' + $big + '"}}'
+    $record = Get-SingleRecord $repo 'claude' $json
+    Assert-Equal 'Read' $record.tool 'tool'
+    Assert-True ((Get-LogText $repo).Length -lt 1000) 'tool output must not be copied'
+  }
+
+  Test-Case 'Claude skill is recorded only on the event that proves it' {
+    $repo = New-Repo
+    $skillDirectory = Join-Path $repo.Root '.claude\skills\local-skill'
+    [void] [IO.Directory]::CreateDirectory($skillDirectory)
+    [IO.File]::WriteAllText((Join-Path $skillDirectory 'SKILL.md'), 'synthetic', $utf8)
+    $expansion = @{ hook_event_name = 'UserPromptExpansion'; session_id = 's-skill'; prompt_id = 'p-1'
+      expansion_type = 'slash_command'; command_name = 'local-skill'; command_args = "$marker args" }
+    Invoke-Observer $repo 'claude' $expansion
+    $expansion.command_name = 'legacy-command'
+    Invoke-Observer $repo 'claude' $expansion
+    Invoke-Observer $repo 'claude' @{ hook_event_name = 'PostToolUse'; session_id = 's-skill'; prompt_id = 'p-1'
+      tool_name = 'Skill'; tool_input = @{ skill = 'tool-skill'; args = "$marker args" }
+      tool_response = @{ success = $false } }
+    Invoke-Observer $repo 'claude' @{ hook_event_name = 'PostToolUse'; session_id = 's-skill'; prompt_id = 'p-1'
+      tool_name = 'Bash'; tool_input = @{ skill = 'not-a-skill-call' } }
+
+    $files = @(Get-LogFiles $repo)
+    Assert-Equal 1 $files.Count 'one writer per session'
+    $records = @(Read-Records $files[0].FullName)
+    Assert-Equal 4 $records.Count 'record count'
+    Assert-Equal 'local-skill' $records[0].skill 'slash command backed by a local SKILL.md'
+    Assert-True ($null -eq $records[1].PSObject.Properties['skill']) 'a command without SKILL.md is not a skill'
+    Assert-Equal 'tool-skill' $records[2].skill 'Skill tool call'
+    Assert-Equal 'failed' $records[2].outcome 'Skill with success=false'
+    Assert-True ($null -eq $records[3].PSObject.Properties['skill']) 'skill must not propagate to other events'
+    Assert-True (-not (Get-LogText $repo).Contains($marker)) 'skill arguments must not be logged'
+  }
+
+  Test-Case 'Codex model request: turn_id and native tokens, nothing derived' {
+    $repo = New-Repo
+    $record = Get-SingleRecord $repo 'codex' @{
+      hook_event_name = 'PostModelRequest'; session_id = 's-codex'; turn_id = 't-1'; prompt_id = 'not-for-codex'
+      model = 'gpt-test'; status = 'completed'
+      token_usage = @{ input_tokens = 10; cached_input_tokens = 4; cache_write_input_tokens = 2
+        output_tokens = 5; total_tokens = 999 }
+    }
+    Assert-Fields $record ($envelope + @('session_id', 'execution_id', 'model', 'outcome', 'tokens')) 'record fields'
+    Assert-Equal 'codex' $record.runtime 'runtime'
+    Assert-Equal 't-1' $record.execution_id 'execution_id comes from turn_id'
+    Assert-Equal 'completed' $record.outcome 'outcome comes from status'
+    Assert-Fields $record.tokens @('input_tokens', 'cached_input_tokens', 'cache_write_input_tokens',
+      'output_tokens', 'total_tokens') 'only reported token keys'
+    Assert-Equal 2 $record.tokens.cache_write_input_tokens 'cache_write_input_tokens'
+    Assert-Equal 999 $record.tokens.total_tokens 'total_tokens is copied, not recomputed'
+  }
+
+  Test-Case 'Codex tool event: no skill, outcome, duration or tokens' {
+    $repo = New-Repo
+    $record = Get-SingleRecord $repo 'codex' @{
+      hook_event_name = 'PostToolUse'; session_id = 's-codex'; turn_id = 't-1'; tool_name = 'Skill'
+      tool_use_id = 'call_1'; duration_ms = 50; tool_input = @{ skill = 'not-provable' }
+      tool_response = @{ success = $false; usage = @{ input_tokens = 1 } }
+    }
+    Assert-Fields $record ($envelope + @('session_id', 'execution_id', 'tool', 'tool_call_id')) 'record fields'
+  }
+
+  Test-Case 'events outside the runtime list and unreadable input write nothing' {
+    $repo = New-Repo
+    Invoke-Observer $repo 'claude' @{ hook_event_name = 'PreToolUse'; session_id = 's-x'; tool_name = 'Bash' }
+    Invoke-Observer $repo 'codex' @{ hook_event_name = 'PostToolUseFailure'; session_id = 's-x' }
+    Invoke-Observer $repo 'claude' "{ not json $marker"
+    Assert-Equal 0 @(Get-LogFiles $repo).Count 'log file count'
+  }
+
+  # --- Sanitization and levels ---
+
+  $failure = @{
+    hook_event_name = 'PostToolUseFailure'; session_id = 's-fail'; prompt_id = 'p-1'; is_interrupt = $true
+    tool_name = 'Bash'; tool_use_id = "sk-$marker-123456"; model = "model with $marker spaces"
+    agent_id = "C:\Users\$marker\agent"; agent_type = "ghp_${marker}0123456789"
+    error = "Command failed: curl -H 'Authorization: Bearer $marker'"; error_details = "$marker details"
+    error_code = $marker; message = "$marker message"; prompt = "$marker prompt"
+    last_assistant_message = "$marker answer"; cwd = "C:\Users\$marker\repo"
+    transcript_path = "C:\Users\$marker\t.jsonl"; tool_input = @{ command = "export TOKEN=$marker" }
+    tool_response = @{ stdout = "$marker output" }
+  }
+  $failureFields = $envelope + @('session_id', 'execution_id', 'tool', 'outcome')
+
+  Test-Case 'basic level: no error object and no sensitive content or unsafe labels' {
+    $repo = New-Repo @{ enabled = $true; level = 'basic' }
+    $record = Get-SingleRecord $repo 'claude' $failure
+    Assert-Fields $record $failureFields 'record fields'
+    Assert-Equal 'failed' $record.outcome 'outcome'
+    Assert-True (-not (Get-LogText $repo).Contains($marker)) 'sensitive content reached the log'
+  }
+
+  Test-Case 'diagnostic level: adds only the fixed error classification, never the message' {
+    $repo = New-Repo @{ enabled = $true; level = 'diagnostic' }
+    $record = Get-SingleRecord $repo 'claude' $failure
+    Assert-Fields $record ($failureFields + @('error')) 'record fields'
+    Assert-Equal 'diagnostic' $record.level 'level'
+    Assert-Fields $record.error @('type', 'interrupted') 'error fields'
+    Assert-Equal 'tool_failure' $record.error.type 'error type'
+    Assert-True ($record.error.interrupted -eq $true) 'interrupted'
+    Assert-True (-not (Get-LogText $repo).Contains($marker)) 'sensitive content reached the log'
+  }
+
+  Test-Case 'diagnostic level: StopFailure keeps only listed codes; Codex failure keeps only the type' {
+    $repo = New-Repo @{ enabled = $true; level = 'diagnostic' }
+    Invoke-Observer $repo 'claude' @{ hook_event_name = 'StopFailure'; session_id = 's-stop'; error = 'rate_limit'
+      error_details = "$marker details" }
+    Invoke-Observer $repo 'claude' @{ hook_event_name = 'StopFailure'; session_id = 's-stop'; error = "$marker" }
+    $records = @(Read-Records @(Get-LogFiles $repo)[0].FullName)
+    Assert-Equal 2 $records.Count 'record count'
+    Assert-Fields $records[0].error @('type', 'code') 'listed code'
+    Assert-Equal 'rate_limit' $records[0].error.code 'code'
+    Assert-Fields $records[1].error @('type') 'an unlisted value is not a code'
+    Assert-True (-not (Get-LogText $repo).Contains($marker)) 'sensitive content reached the log'
+
+    $codex = New-Repo @{ enabled = $true; level = 'diagnostic' }
+    $record = Get-SingleRecord $codex 'codex' @{ hook_event_name = 'PostModelRequest'; session_id = 's-model'
+      status = 'failed'; error = "$marker model error" }
+    Assert-Equal 'failed' $record.outcome 'outcome'
+    Assert-Fields $record.error @('type') 'error fields'
+    Assert-Equal 'model_request' $record.error.type 'error type'
+    Assert-True (-not (Get-LogText $codex).Contains($marker)) 'sensitive content reached the log'
+  }
+
+  # --- Storage: truncation, rotation, retention, concurrency ---
+
+  Test-Case 'a truncated previous line is not glued to the next record' {
+    $repo = New-Repo
+    $payload = @{ hook_event_name = 'UserPromptSubmit'; session_id = 's-cut'; prompt_id = 'p-1' }
+    Invoke-Observer $repo 'claude' $payload
+    $active = @(Get-LogFiles $repo)[0].FullName
+    [IO.File]::AppendAllText($active, '{"schema_ver', $utf8)
+    $payload.prompt_id = 'p-2'
+    Invoke-Observer $repo 'claude' $payload
+    $lines = [IO.File]::ReadAllLines($active, $utf8)
+    Assert-Equal 3 $lines.Count 'line count'
+    Assert-Equal '{"schema_ver' $lines[1] 'truncated line stays alone'
+    Assert-Equal 'p-1' ($lines[0] | ConvertFrom-Json).execution_id 'earlier record'
+    Assert-Equal 'p-2' ($lines[2] | ConvertFrom-Json).execution_id 'new record'
+  }
+
+  Test-Case 'rotation closes the active file intact and then removes expired closed files' {
+    $repo = New-Repo @{ enabled = $true; rotationBytes = 1 }
+    $payload = @{ hook_event_name = 'UserPromptSubmit'; session_id = 's-rot'; prompt_id = 'p-1' }
+    Invoke-Observer $repo 'claude' $payload
+    $files = @(Get-LogFiles $repo)
+    Assert-Equal 1 $files.Count 'an empty file is never rotated, even if the line exceeds the threshold'
+    $activeName = $files[0].Name
+    $expired = New-AgedFile $repo ((New-WriterKey) + '.' + ('1' * 32) + '.jsonl') 8
+    $payload.prompt_id = 'p-2'
+    Invoke-Observer $repo 'claude' $payload
+
+    Assert-True (-not (Test-Path -LiteralPath $expired)) 'rotation must trigger cleanup'
+    $files = @(Get-LogFiles $repo)
+    Assert-Equal 2 $files.Count 'one segment plus one active file'
+    $key = $activeName.Substring(0, 64)
+    $segment = @($files | Where-Object { $_.Name -cmatch "^$key\.[a-f0-9]{32}\.jsonl$" })
+    Assert-Equal 1 $segment.Count 'closed segment of the same writer'
+    Assert-Equal 'p-1' (@(Read-Records $segment[0].FullName)[0].execution_id) 'segment content'
+    Assert-Equal 'p-2' (@(Read-Records (Join-Path $repo.Logs $activeName))[0].execution_id) 'active content'
+  }
+
+  Test-Case 'SessionStart removes expired closed files and keeps recent and foreign ones (default 7 days)' {
+    $repo = New-Repo
+    $oldSegment = New-AgedFile $repo ((New-WriterKey) + '.' + ('1' * 32) + '.jsonl') 8
+    $abandoned = New-AgedFile $repo ((New-WriterKey) + '.current.jsonl') 8
+    $recentSegment = New-AgedFile $repo ((New-WriterKey) + '.' + ('2' * 32) + '.jsonl') 6
+    $recentActive = New-AgedFile $repo ((New-WriterKey) + '.current.jsonl') 0
+    $foreign = New-AgedFile $repo 'notes.jsonl' 30
+    Invoke-Observer $repo 'claude' @{ hook_event_name = 'SessionStart'; session_id = 's-clean' }
+    Assert-True (-not (Test-Path -LiteralPath $oldSegment)) 'expired segment must be removed'
+    Assert-True (-not (Test-Path -LiteralPath $abandoned)) 'abandoned .current must be removed'
+    Assert-True (Test-Path -LiteralPath $recentSegment) 'recent segment must be kept'
+    Assert-True (Test-Path -LiteralPath $recentActive) 'active file must be kept'
+    Assert-True (Test-Path -LiteralPath $foreign) 'a file the writer did not name must be kept'
+  }
+
+  Test-Case 'configured retentionDays replaces the default' {
+    $repo = New-Repo @{ enabled = $true; retentionDays = 30 }
+    $kept = New-AgedFile $repo ((New-WriterKey) + '.' + ('1' * 32) + '.jsonl') 8
+    $removed = New-AgedFile $repo ((New-WriterKey) + '.' + ('2' * 32) + '.jsonl') 31
+    Invoke-Observer $repo 'codex' @{ hook_event_name = 'SessionStart'; session_id = 's-retain' }
+    Assert-True (Test-Path -LiteralPath $kept) '8-day file must be kept with 30-day retention'
+    Assert-True (-not (Test-Path -LiteralPath $removed)) '31-day file must be removed'
+  }
+
+  Test-Case 'a writer holding its mutex keeps its expired active file, and no second writer enters' {
+    $repo = New-Repo
+    $payload = @{ hook_event_name = 'UserPromptSubmit'; session_id = 's-held'; prompt_id = 'p-1' }
+    Invoke-Observer $repo 'claude' $payload
+    $active = @(Get-LogFiles $repo)[0]
+    $before = [IO.File]::ReadAllText($active.FullName, $utf8)
+    [IO.File]::SetLastWriteTimeUtc($active.FullName, [DateTime]::UtcNow.AddDays(-8))
+    # This runner process plays the other writer that owns the file.
+    $mutex = [Threading.Mutex]::new($false, "AIsyObservability-$($active.Name.Substring(0, 64))")
+    try {
+      Assert-True ($mutex.WaitOne(0)) 'runner could not take the writer mutex'
+      try {
+        Invoke-Observer $repo 'claude' @{ hook_event_name = 'SessionStart'; session_id = 's-other' }
+        Assert-True (Test-Path -LiteralPath $active.FullName) 'a file in use must not be deleted'
+        $payload.prompt_id = 'p-2'
+        Invoke-Observer $repo 'claude' $payload
+        Assert-Equal $before ([IO.File]::ReadAllText($active.FullName, $utf8)) 'write without the lock must be dropped'
+      } finally { $mutex.ReleaseMutex() }
+    } finally { $mutex.Dispose() }
+
+    # Control: the same expired file is removed once nobody holds it, so the survival above was the mutex.
+    Invoke-Observer $repo 'claude' @{ hook_event_name = 'SessionStart'; session_id = 's-other' }
+    Assert-True (-not (Test-Path -LiteralPath $active.FullName)) 'released expired file must be removed'
+  }
+
+  Test-Case 'overlapping writers of one session rotate without losing, duplicating or deleting records' {
+    $repo = New-Repo @{ enabled = $true; rotationBytes = 1 }
+    $expired = New-AgedFile $repo ((New-WriterKey) + '.' + ('1' * 32) + '.jsonl') 8
+    $ids =@(1..6 | ForEach-Object { "call-$_" })
+    $observers = @($ids | ForEach-Object { Start-Observer $repo 'claude' })
+    # All processes are alive and waiting on stdin; release them together to force the overlap.
+    Start-Sleep -Seconds 2
+    for ($i = 0; $i -lt $ids.Count; $i++) {
+      Send-Payload $observers[$i] @{ hook_event_name = 'PostToolUse'; session_id = 's-parallel'
+        tool_name = 'Read'; tool_use_id = $ids[$i] }
+    }
+    foreach ($observer in $observers) { Wait-Observer $observer }
+
+    Assert-True (-not (Test-Path -LiteralPath $expired)) 'expired segment must be removed'
+    $files = @(Get-LogFiles $repo)
+    Assert-Equal 1 @($files | Where-Object { $_.Name -clike '*.current.jsonl' }).Count 'one active file'
+    Assert-Equal 6 $files.Count 'five closed segments plus the active file'
+    $written = @($files | ForEach-Object { Read-Records $_.FullName } | ForEach-Object { $_.tool_call_id } | Sort-Object)
+    Assert-Equal ($ids -join ',') ($written -join ',') 'every record exactly once'
+  }
+
+  Test-Case 'an unwritable log destination ends silently with exit code 0' {
+    $repo = New-Repo
+    [IO.File]::WriteAllText($repo.Logs, 'occupied', $utf8)
+    Invoke-Observer $repo 'claude' @{ hook_event_name = 'SessionStart'; session_id = 's-blocked' }
+    Assert-Equal 'occupied' ([IO.File]::ReadAllText($repo.Logs, $utf8)) 'the blocking file must be untouched'
+  }
+
+  # --- Activation: Set-Observability.ps1 ---
+
+  Test-Case 'Enable installs under .git and appends hooks after the existing ones' {
+    $repo = New-ActivationRepo 'enable'
+    [void] (Invoke-Installer $repo.Root 'Enable' 'both')
+    Assert-Equal (Get-Bytes $source) (Get-Bytes (Join-Path $repo.Installed 'Observe.ps1')) 'installed script'
+    Assert-True ((Read-JsonFile (Join-Path $repo.Installed 'config.local.json'))['enabled'] -eq $true) 'config enabled'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $repo.Root '.aisy'))) 'nothing is installed in the working tree'
+    Assert-Equal '' (@(Invoke-TestGit $repo.Root @('status', '--porcelain', '--untracked-files=all')) -join ';') 'git status'
+    Assert-Equal 0 @(Get-ChildItem -LiteralPath (Join-Path $repo.Installed 'logs') -File).Count 'the activation check leaves no log'
+
+    $claude = Read-JsonFile $repo.Claude
+    $codex = Read-JsonFile $repo.Codex
+    foreach ($name in $claudeEvents) { Assert-Equal 1 @(Get-ToolkitHandlers $claude $name).Count "claude $name handlers" }
+    foreach ($name in $codexEvents) { Assert-Equal 1 @(Get-ToolkitHandlers $codex $name).Count "codex $name handlers" }
+    Assert-Equal 'echo user-stop' $claude['hooks']['Stop'][0]['hooks'][0]['command'] 'user Stop hook stays first'
+    Assert-Equal 'echo user-codex' $codex['hooks']['Stop'][0]['hooks'][0]['command'] 'user Codex hook stays first'
+    Assert-Equal 'python guard.py & echo <done>' $claude['hooks']['PreToolUse'][0]['hooks'][0]['command'] 'user PreToolUse hook'
+    Assert-Equal 'description,hooks' (@($codex.Keys | Sort-Object) -join ',') 'Codex accepts no other top-level keys'
+    $text = Get-CompactJson ([IO.File]::ReadAllText($repo.Claude))
+    foreach ($fragment in @('"permissions":{"allow":["Bash(ls:*)"],"deny":[]}', '"env":{"Name":"upper","name":"lower"}', '"number":1.50')) {
+      Assert-True ($text.Contains($fragment)) "user content lost: $fragment"
+    }
+  }
+
+  Test-Case 'Enable is idempotent and repairs a stale or duplicated handler in place' {
+    $repo = New-ActivationRepo 'again'
+    [void] (Invoke-Installer $repo.Root 'Enable' 'both')
+    $files = @($repo.Claude, $repo.Codex, $repo.Exclude, (Join-Path $repo.Installed 'config.local.json'))
+    $before = @($files | ForEach-Object { Get-Bytes $_ })
+    [void] (Invoke-Installer $repo.Root 'Enable' 'both')
+    for ($i = 0; $i -lt $files.Count; $i++) { Assert-Equal $before[$i] (Get-Bytes $files[$i]) "unchanged: $($files[$i])" }
+
+    # A handler left by a moved repository, twice in one event.
+    $stale = '{ "type": "command", "command": "powershell.exe -File \"C:\\old\\.git\\aisy\\observability\\Observe.ps1\" -Runtime codex" }'
+    Write-Text $repo.Codex "{ `"hooks`": { `"Stop`": [ { `"hooks`": [ $stale ] }, { `"hooks`": [ $stale, { `"type`": `"command`", `"command`": `"echo mine`" } ] } ] } }"
+    [void] (Invoke-Installer $repo.Root 'Enable' 'codex')
+    $codex = Read-JsonFile $repo.Codex
+    $ours = @(Get-ToolkitHandlers $codex 'Stop')
+    Assert-Equal 1 $ours.Count 'one handler'
+    Assert-True (-not $ours[0]['command'].Contains('C:\old')) 'stale path replaced'
+    Assert-Equal 2 @($codex['hooks']['Stop']).Count 'groups'
+    Assert-Equal 'echo mine' $codex['hooks']['Stop'][1]['hooks'][0]['command'] 'user handler in the shared group'
+  }
+
+  Test-Case 'Disable removes only the toolkit hooks and Remove also deletes script and config, keeping logs' {
+    $repo = New-ActivationRepo 'cycle'
+    [void] (Invoke-Installer $repo.Root 'Enable' 'both')
+    $log = Join-Path $repo.Installed 'logs\kept.jsonl'
+    Write-Text $log "{}`n"
+    $codexEnabled = Get-Bytes $repo.Codex
+
+    [void] (Invoke-Installer $repo.Root 'Disable' 'claude')
+    Assert-Equal (Get-CompactJson $claudeUserHooks) (Get-CompactJson ([IO.File]::ReadAllText($repo.Claude))) 'claude file back to the user content'
+    Assert-Equal $codexEnabled (Get-Bytes $repo.Codex) 'the other runtime is untouched'
+
+    [void] (Invoke-Installer $repo.Root 'Disable' 'both')
+    Assert-Equal (Get-CompactJson $codexUserHooks) (Get-CompactJson ([IO.File]::ReadAllText($repo.Codex))) 'codex file back to the user content'
+    Assert-True (Test-Path -LiteralPath (Join-Path $repo.Installed 'Observe.ps1')) 'Disable keeps the script'
+    Assert-True (Test-Path -LiteralPath (Join-Path $repo.Installed 'config.local.json')) 'Disable keeps the config'
+    $before = @((Get-Bytes $repo.Claude), (Get-Bytes $repo.Codex))
+    [void] (Invoke-Installer $repo.Root 'Disable' 'both')
+    Assert-Equal $before[0] (Get-Bytes $repo.Claude) 'second Disable does not rewrite'
+    Assert-Equal $before[1] (Get-Bytes $repo.Codex) 'second Disable does not rewrite'
+
+    [void] (Invoke-Installer $repo.Root 'Enable' 'both')
+    [void] (Invoke-Installer $repo.Root 'Remove' 'both')
+    Assert-Equal (Get-CompactJson $claudeUserHooks) (Get-CompactJson ([IO.File]::ReadAllText($repo.Claude))) 'claude user content'
+    Assert-Equal (Get-CompactJson $codexUserHooks) (Get-CompactJson ([IO.File]::ReadAllText($repo.Codex))) 'codex user content'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $repo.Installed 'Observe.ps1'))) 'Remove deletes the script'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $repo.Installed 'config.local.json'))) 'Remove deletes the config'
+    Assert-True (Test-Path -LiteralPath $log) 'Remove keeps the logs'
+    [void] (Invoke-Installer $repo.Root 'Remove' 'both')
+  }
+
+  Test-Case 'a hooks file tracked by Git is rejected and left untouched' {
+    $repo = New-ActivationRepo 'tracked'
+    [void] (Invoke-TestGit $repo.Root @('add', '-f', '--', '.claude/settings.local.json'))
+    $claude = Get-Bytes $repo.Claude
+    $codex = Get-Bytes $repo.Codex
+    $exclude = Get-Bytes $repo.Exclude
+    $output = Invoke-Installer $repo.Root 'Enable' 'claude' 1
+    Assert-True ($output.Contains('tracked by Git')) "reason is reported: $output"
+    Assert-Equal $claude (Get-Bytes $repo.Claude) 'tracked file'
+    Assert-Equal $exclude (Get-Bytes $repo.Exclude) 'exclude file'
+    Assert-True (-not (Test-Path -LiteralPath $repo.Installed)) 'nothing installed'
+
+    [void] (Invoke-Installer $repo.Root 'Enable' 'both' 1)
+    Assert-Equal $claude (Get-Bytes $repo.Claude) 'tracked file'
+    Assert-True ($codex -cne (Get-Bytes $repo.Codex)) 'the untracked runtime is still enabled'
+  }
+
+  Test-Case 'a hooks file that cannot be parsed is left untouched' {
+    $repo = New-ActivationRepo 'invalid'
+    Write-Text $repo.Claude "{ // comment`n `"hooks`": {} }"
+    $claude = Get-Bytes $repo.Claude
+    [void] (Invoke-Installer $repo.Root 'Enable' 'claude' 1)
+    Assert-Equal $claude (Get-Bytes $repo.Claude) 'invalid file'
+    Assert-True (-not (Test-Path -LiteralPath $repo.Installed)) 'nothing installed'
+  }
+
+  Test-Case 'a failed Enable restores every file it changed' {
+    $repo = New-ActivationRepo 'restore'
+    # A negated rule makes Git keep seeing the Codex file, which is detected after info/exclude is written.
+    Write-Text (Join-Path $repo.Root '.gitignore') "!/.codex/hooks.json`n"
+    $files = @($repo.Claude, $repo.Codex, $repo.Exclude)
+    $before = @($files | ForEach-Object { Get-Bytes $_ })
+    $output = Invoke-Installer $repo.Root 'Enable' 'both' 1
+    Assert-True ($output.Contains('restored')) "restore is reported: $output"
+    for ($i = 0; $i -lt $files.Count; $i++) { Assert-Equal $before[$i] (Get-Bytes $files[$i]) "restored: $($files[$i])" }
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $repo.Installed 'Observe.ps1'))) 'script not installed'
+  }
+
+  Test-Case 'the registered hook command lines record events from a path with spaces and non-ASCII characters' {
+    $path = New-GitRepo ('real command ' + [char] 0x00F1)
+    [void] (Invoke-Installer $path 'Enable' 'both')
+    Write-Text (Join-Path $path '.claude\skills\local-skill\SKILL.md') 'synthetic'
+    $subdirectory = Join-Path $path 'sub'
+    [void] [IO.Directory]::CreateDirectory($subdirectory)
+    $logs = Join-Path $path '.git\aisy\observability\logs'
+
+    $claude = @(Get-ToolkitHandlers (Read-JsonFile (Join-Path $path '.claude\settings.local.json')) 'UserPromptExpansion')[0]
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = $claude['command']
+    # Claude Code expands the variable and passes each argument as is.
+    $info.Arguments = @($claude['args'] | ForEach-Object { '"' + $_.Replace('${CLAUDE_PROJECT_DIR}', $path) + '"' }) -join ' '
+    $info.WorkingDirectory = $subdirectory
+    $info.CreateNoWindow = $true
+    $hook = Start-Hook $info
+    Send-Payload $hook @{ hook_event_name = 'UserPromptExpansion'; session_id = 's-real'
+      expansion_type = 'slash_command'; command_name = 'local-skill' }
+    Wait-Observer $hook
+
+    $codex = @(Get-ToolkitHandlers (Read-JsonFile (Join-Path $path '.codex\hooks.json')) 'UserPromptSubmit')[0]
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = $env:ComSpec
+    $info.Arguments = "/C `"$($codex['command'])`""
+    $info.WorkingDirectory = $subdirectory
+    $info.CreateNoWindow = $true
+    $hook = Start-Hook $info
+    Send-Payload $hook @{ hook_event_name = 'UserPromptSubmit'; session_id = 's-real'; turn_id = 't-1' }
+    Wait-Observer $hook
+
+    $records = @(Get-ChildItem -LiteralPath $logs -File | ForEach-Object { Read-Records $_.FullName })
+    Assert-Equal 'claude,codex' (@($records | ForEach-Object { $_.runtime } | Sort-Object) -join ',') 'one record per runtime'
+    Assert-Equal 'local-skill' @($records | Where-Object { $_.runtime -eq 'claude' })[0].skill 'skill found through -Project'
+  }
+
+  Test-Case 'linked worktrees share one script, which Remove keeps while any of them uses it' {
+    $main = New-GitRepo 'main'
+    [void] (Invoke-TestGit $main @('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'init'))
+    $linked = Join-Path $tempRoot 'linked'
+    [void] (Invoke-TestGit $main @('worktree', 'add', '-q', '--detach', $linked))
+    [void] (Invoke-Installer $linked 'Enable' 'claude')
+    [void] (Invoke-Installer $main 'Enable' 'claude')
+    $script = Join-Path $main '.git\aisy\observability\Observe.ps1'
+    Assert-True (Test-Path -LiteralPath $script) 'installed under the common Git directory'
+
+    [void] (Invoke-Installer $linked 'Remove' 'claude')
+    Assert-True (Test-Path -LiteralPath $script) 'still used by the main worktree'
+    [void] (Invoke-Installer $main 'Remove' 'claude')
+    Assert-True (-not (Test-Path -LiteralPath $script)) 'deleted once unused'
+  }
+
+  Test-Case 'setup-observability.md publishes the SHA-256 of both scripts' {
+    $document = [IO.File]::ReadAllText((Join-Path $root 'ai-toolkit/observability/setup-observability.md'))
+    foreach ($file in @($installer, $source)) {
+      # The published bytes are the LF ones, whatever line endings this checkout uses.
+      $bytes = $utf8.GetBytes([IO.File]::ReadAllText($file).Replace("`r`n", "`n"))
+      $sha = [Security.Cryptography.SHA256]::Create()
+      try { $hash = ([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-', '').ToLowerInvariant() }
+      finally { $sha.Dispose() }
+      $name = Split-Path -Leaf $file
+      Assert-True ($document.Contains("| ``$name`` | ``$hash`` |")) "update the hash of $name to $hash"
+    }
+  }
+}
+finally {
+  foreach ($process in $processes) {
+    if (-not $process.HasExited) { $process.Kill(); [void] $process.WaitForExit(5000) }
+    $process.Dispose()
+  }
+  if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
+}
+
+if ($failures.Count -gt 0) {
+  Write-Host "`n$($failures.Count) of $cases observability check(s) failed."
+  exit 1
+}
+
+Write-Host "OK: $cases observability checks passed against ai-toolkit/observability/."

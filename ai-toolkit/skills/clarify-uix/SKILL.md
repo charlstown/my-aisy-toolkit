@@ -1,6 +1,6 @@
 ---
-name: aisy.clarify-uix
-description: The UI/UX-focused counterpart to `clarify-feature`. Instead of working a pre-itemized gap section, it lets the user pick how many top-down UI/UX questions to run (4, 8, or 12, with one marked as recommended by an analyzed heuristic), interrogates in gated rounds organized like `ui-spec`'s four stages, and folds every answer into the target `requirements.md` using the exact same mechanics `clarify-feature` uses. Trigger when the user says "clarify-uix", "clarifica la UX", "clarify the UI/UX", "resuelve los gaps de UI/UX", or invokes /aisy.clarify-uix.
+name: aisy-clarify-uix
+description: The UI/UX-focused counterpart to `clarify`. Instead of looking for the open points of a document, it lets the user pick how many top-down UI/UX questions to run (4, 8, or 12, with one marked as recommended by an analyzed heuristic), interrogates in gated rounds organized like `ui-spec`'s four stages, and folds every answer into the target `requirements.md` using the exact same mechanics `clarify` uses. Trigger when the user says "clarify-uix", "clarifica la UX", "clarify the UI/UX", "resuelve los gaps de UI/UX", or invokes /aisy-clarify-uix.
 ---
 
 ## Codex question fallback
@@ -13,11 +13,13 @@ Do not change Claude Code's existing question mechanism or behavior.
 
 ## Language
 
+Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active session: `/aisy-<name>` in Claude Code, `$aisy-<name>` in Codex CLI, and, when the runtime is unknown, the skill name and its `SKILL.md` path. Keep the skill name and phrase the surrounding instruction in the user's language.
+
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
 ## Purpose
 
-Where `clarify-feature` closes gaps that are already itemized under a requirements.md's gap section, `clarify-uix` is its UI/UX-focused counterpart: it doesn't wait for pre-itemized gap bullets — it generates, top-down, a user-chosen number of UI/UX questions (organized across the same four stages `ui-spec` uses: content structure → layout → interaction/states → devices/accessibility), interrogates the user in gated rounds, and folds every answer into the target `requirements.md` using the exact same mechanics `clarify-feature` uses to fold decisions into a document. Unlike `ui-spec` (which produces a dedicated `specs/ui-spec.md` design document), `clarify-uix` never writes to `ui-spec.md` — it only clarifies the `requirements.md` it targets, the same document `clarify-feature` targets.
+Where `clarify` resolves the open points it finds in any document, `clarify-uix` is its UI/UX-focused counterpart: it doesn't start from what the document leaves open — it generates, top-down, a user-chosen number of UI/UX questions (organized across the same four stages `ui-spec` uses: content structure → layout → interaction/states → devices/accessibility), interrogates the user in gated rounds, and folds every answer into the target `requirements.md` using the exact same mechanics `clarify` uses to fold decisions into a document. Unlike `ui-spec` (which produces a dedicated `specs/ui-spec.md` design document), `clarify-uix` never writes to `ui-spec.md` — it only clarifies the `requirements.md` it targets.
 
 ## Instructions
 
@@ -95,7 +97,7 @@ Split N proportionally across the four stages `ui-spec` uses, in this order: **c
 
 For the fixed options this gives 4→1 per stage, 8→2 per stage, 12→3 per stage (the remainder is 0 in all three, but the rule holds generally).
 
-For each stage, phrase questions top-down and ground them in the target `requirements.md`'s actual content and open markers — do not invent scope beyond what is already implied by its User Scenarios, Functional Requirements, or Edge Cases. Build each question the same way `clarify-feature` does:
+For each stage, phrase questions top-down and ground them in the target `requirements.md`'s actual content and open markers — do not invent scope beyond what is already implied by its User Scenarios, Functional Requirements, or Edge Cases. Build each question the same way `clarify` does:
 
 - Propose 2-4 plausible options grounded in the document's context (existing requirements, assumptions, entities). The user can always answer via "Other".
 - **Always include an explicit "not sure yet / decide later" option.** If the user picks it, that point stays open.
@@ -110,7 +112,7 @@ Wait for each round's answers before launching the next. Accumulate as **ANSWERS
 
 #### 1f. Fold the answers into the document
 
-Use the exact same mechanics as `clarify-feature`'s Steps 2d/2e. For each answered question:
+Use the exact same mechanics as `clarify`'s Steps 1e/1f. For each answered question:
 
 1. Find where it applies in the document — a `[NEEDS CLARIFICATION: ...]` marker, an ambiguous Edge Case, a missing Assumption, an underspecified Functional Requirement, etc. — and rewrite that part with the decision made, removing the marker.
 2. If the question doesn't map to an existing line (it was a standalone question generated in Step 1d), add the decision to the most fitting section (`Assumptions` for scope/dependency decisions, `Functional Requirements` for behavior decisions, `Edge Cases` for edge-case decisions).
@@ -146,7 +148,22 @@ When all targets are processed, show:
 | {folder} | {N} | {resolved} | {open} |
 ```
 
-If any feature still has items left open ("not sure yet"), remind the user they can run `/aisy.clarify-uix` again on that feature once they have an answer.
+If any feature still has items left open ("not sure yet"), remind the user they can run {invoke aisy-clarify-uix} again on that feature once they have an answer.
+
+When at least one target was processed, close with:
+
+```
+✅ Done. Suggested next step, pick one:
+
+A) ❓ {invoke aisy-clarify} specs/{folder}/requirements.md to close gaps and sharpen the definition.
+B) 📋 {invoke aisy-plan-feature} specs/{folder}/requirements.md to break the feature into an ordered plan of tasks.
+```
+
+Replace the placeholders with the real paths processed in this run. With several features, list every path in A and the first one in B.
+
+Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
+
+This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
 
 ## Constraints
 

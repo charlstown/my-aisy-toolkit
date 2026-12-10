@@ -1,4 +1,4 @@
-# Static contract check for the public aisy.<skill> installation convention.
+# Static contract check for the public aisy-<skill> installation convention.
 # Run with: powershell -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-prefix.ps1
 
 $ErrorActionPreference = 'Stop'
@@ -35,13 +35,13 @@ if ($skillNames.Count -eq 0) {
   Add-Failure 'catalog.yaml does not declare any distributed skills'
 }
 
-foreach ($destination in @('.claude/skills/aisy.<name>/SKILL.md', '.agents/skills/aisy.<name>/SKILL.md')) {
-  Require-Literal $destination $setup 'setup-ai.md'
+# Each native target must copy the bytes literally into its prefixed destination.
+foreach ($destination in @('.claude/skills/aisy-<name>/SKILL.md', '.agents/skills/aisy-<name>/SKILL.md')) {
+  Require-Literal "copy every fetched shared skill and automatic util as literal bytes to ``$destination``" $setup 'setup-ai.md'
 }
-Require-Literal 'copy bytes literally' $setup 'setup-ai.md'
-Require-Literal 'Trigger on /aisy.setup-ai.' $setup 'setup-ai.md'
-Require-Literal 'name: aisy.setup-ai' $setup 'setup-ai.md'
-Require-Literal 'Trigger on $aisy.setup-ai.' $setup 'setup-ai.md'
+Require-Literal 'Trigger on /aisy-setup-ai.' $setup 'setup-ai.md'
+Require-Literal 'name: aisy-setup-ai' $setup 'setup-ai.md'
+Require-Literal 'Trigger on $aisy-setup-ai.' $setup 'setup-ai.md'
 
 $publicFiles = @(
   Get-ChildItem -LiteralPath (Join-Path $root 'ai-toolkit/skills') -Recurse -Filter SKILL.md -File |
@@ -50,6 +50,7 @@ $publicFiles = @(
   (Join-Path $root 'README.md'),
   (Join-Path $root 'README-ES.md'),
   (Join-Path $root 'ai-toolkit/README.md'),
+  (Join-Path $root 'setup-other.md'),
   $setupPath
 )
 

@@ -1,6 +1,6 @@
 ---
-name: aisy.clean-feature
-description: Cleans up feature/fix folders whose plan.md is complete. For each folder, it audits and aligns the root specs (product-spec, tech-spec, css-spec, ui-spec, infra-spec, security-spec, roadmap) with the changes introduced, updates the ones that are out of date, closes the associated GitHub issue (with a comment and a link to the branch) and deletes the folder. It finishes with a chore commit and a push to dev. Trigger when the user says "clean-feature", "cleanup", "limpia las carpetas", "limpia los specs", "alinea los specs", "clean up the folders", "clean up the specs", "align the specs" or invokes /aisy.clean-feature.
+name: aisy-clean-feature
+description: Cleans up feature/fix folders whose plan.md is complete. For each folder, it audits and aligns the root specs (product-spec, tech-spec, css-spec, ui-spec, infra-spec, security-spec, roadmap) with the changes introduced, updates the ones that are out of date, closes the associated GitHub issue (with a comment and a link to the branch) and deletes the folder. It finishes with a chore commit and a push to dev. Trigger when the user says "clean-feature", "cleanup", "limpia las carpetas", "limpia los specs", "alinea los specs", "clean up the folders", "clean up the specs", "align the specs" or invokes /aisy-clean-feature.
 ---
 
 ## Codex question fallback
@@ -12,6 +12,8 @@ Present exactly one pending question at a time, with identifiable options and an
 Do not change Claude Code's existing question mechanism or behavior.
 
 ## Language
+
+Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active session: `/aisy-<name>` in Claude Code, `$aisy-<name>` in Codex CLI, and, when the runtime is unknown, the skill name and its `SKILL.md` path. Keep the skill name and phrase the surrounding instruction in the user's language.
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
@@ -314,7 +316,20 @@ The "Specs pending alignment" section is populated from the `pending_alignment_f
 
 If the user chose not to delete in Step 5: omit the folders section and the commit.
 
-This is the last step of the loop. Do not print a next-step suggestion block and do not point the user at another skill.
+After the summary, close with:
+
+```
+✅ Done. Suggested next step, pick one:
+
+A) ❓ {invoke aisy-clarify} {updated spec paths} to close gaps and sharpen the definition.
+B) 🎯 {invoke aisy-specify-feature} to start the next feature.
+```
+
+Replace `{updated spec paths}` with the specs actually updated in this run. If none was updated, show only the B line, without its letter and without "pick one".
+
+Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
+
+This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
 
 ---
 

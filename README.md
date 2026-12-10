@@ -43,11 +43,13 @@ From inside the repo you want to set up, paste this into your agent's conversati
 Fetch and follow the setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/setup-ai.md
 ```
 
-Your agent fetches the plain-text instructions, follows them, and gives you a final report. There is nothing to download, no package manager, and no executable installer: the agent copies the catalog's literal files. `catalog.yaml` stays a single literal manifest at the repository root.
+Your agent fetches the plain-text instructions, follows them, and gives you a final report. There is nothing to download, no package manager, and no executable installer: the agent copies the catalog's literal files (**Other**, below, may adapt them). `catalog.yaml` stays a single literal manifest at the repository root.
 
-`aisy.setup-ai` makes exactly three decisions: target (Claude Code, Codex CLI, or explicit `both`), displayed profile, and one opt-in authorization for a global launcher after local installation. It automatically adds `packs.utils`; it never asks a fourth utils question. A single-target run never touches the other target, and `both` is never inferred from folders.
+For Claude Code, Codex CLI, or explicit `both`, `aisy-setup-ai` asks for the target, a displayed profile, and one opt-in authorization for a global launcher after local installation. It adds `packs.utils` automatically. A single-target run only accesses that target's directories. Select `both` explicitly to install for both.
 
-New skills use `aisy.<name>` and historical unprefixed folders are not migrated, renamed, or deleted. See the [detailed catalog](ai-toolkit/README.md) before installing.
+Choose **Other (experimental)** to enter a product and, when needed, its variant or version. The agent then follows [setup-other.md](setup-other.md): it consults official documentation and previews each compatible copy, adaptation, or omission before writing in the selected repository. Agents come from the Claude Code definitions and are omitted if the destination cannot restrict their tools at least as much. It requests permission before replacing different files and reports writing, detection, and execution separately. This route installs at project scope.
+
+New skills use `aisy-<name>` (**Other** may rename them to meet the destination's documented rules) and historical unprefixed folders are not migrated, renamed, or deleted. See the [detailed catalog](ai-toolkit/README.md) before installing.
 
 ---
 
@@ -65,10 +67,10 @@ codex "Fetch and follow the setup instructions at https://raw.githubusercontent.
 
 ## 📦 What will you find here?
 
-- **15 skills** in total: 10 covering the full spec-driven workflow (`default` profile), +2 for a dedicated UI/UX pass (`ui-ux` profile), +3 standalone ones (`utils` pack)
+- **14 skills** in total: 9 covering the spec-driven workflow (`default` profile), +2 for a dedicated UI/UX pass (`ui-ux` profile), +3 installed with any profile (`utils` pack)
 - **6 subagents** for architecture, implementation, testing, UI, and review
-- **2 catalog profiles**: `default` and `ui-ux` (adds `/aisy.ui-spec` and `/aisy.clarify-uix`)
-- **1 automatic skill pack**: `utils` (`/aisy.digest`, `/aisy.grill-me`, `/aisy.for-dummies`), installed with either profile
+- **2 catalog profiles**: `default` and `ui-ux` (adds `/aisy-ui-spec` and `/aisy-clarify-uix`)
+- **1 automatic skill pack**: `utils` (`/aisy-clarify`, `/aisy-digest`, `/aisy-for-dummies`), installed with either profile
 - **1 install method**: one URL or one pasted file, nothing to download
 - **2 AI coding agents** supported: Claude Code and Codex CLI, each with its native agent artifacts
 
@@ -76,7 +78,7 @@ And the catalog keeps growing as new skills and agents are added.
 
 ## 🔁 How it works
 
-Point your agent at the setup URL once — that's the only install step. `/aisy.constitution` bootstraps the specs (product-spec, tech-spec, roadmap), then every feature goes through the same closed loop: `/aisy.specify-feature` scopes it, `/aisy.clarify-feature` closes any decision gaps, `/aisy.plan-feature` breaks it down, `/aisy.implement-feature` builds it, and `/aisy.clean-feature` closes the loop by aligning the specs again before the next feature starts.
+Point your agent at the setup URL once — that's the only install step. `/aisy-constitution` bootstraps the specs (product-spec, tech-spec, roadmap), then every feature goes through the same closed loop: `/aisy-specify-feature` scopes it, `/aisy-clarify` closes any decision gaps, `/aisy-plan-feature` breaks it down, `/aisy-implement-feature` builds it, and `/aisy-clean-feature` closes the loop by aligning the specs again before the next feature starts.
 
 <p align="center">
   <img src="assets/skill-cycle.svg" alt="Setup feeds into a repeating cycle: constitution, specify-feature, plan-feature, implement-feature, clean-feature, back to constitution" width="720">
@@ -88,16 +90,15 @@ Point your agent at the setup URL once — that's the only install step. `/aisy.
 
 | Skill | What it does |
 |-------|----------|
-| `/aisy.constitution` | Kicks off product-spec and tech-spec in sequence to bootstrap a project's root specs. |
-| `/aisy.product-spec` | Generates or updates `specs/product-spec.md` by interviewing the user. |
-| `/aisy.tech-spec` | Generates or updates `specs/tech-spec.md` (the technical how) from the product-spec. |
-| `/aisy.roadmap` | Generates `specs/roadmap.md` from the product-spec and tech-spec. |
-| `/aisy.new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
-| `/aisy.specify-feature` | Detects features from various sources (including open GitHub issues) and scaffolds a `requirements.md` per feature. |
-| `/aisy.clarify-feature` | Closes the pending decision gaps in one or more `requirements.md` files. |
-| `/aisy.plan-feature` | Generates `plan.md` from a `requirements.md`, attributing tasks to subagents. |
-| `/aisy.implement-feature` | Orchestrates the execution of one or more `plan.md` files using git worktrees. |
-| `/aisy.clean-feature` | Aligns the root specs with completed work and closes the associated issue. |
+| `/aisy-constitution` | Kicks off product-spec and tech-spec in sequence to bootstrap a project's root specs. |
+| `/aisy-product-spec` | Generates or updates `specs/product-spec.md` by interviewing the user. |
+| `/aisy-tech-spec` | Generates or updates `specs/tech-spec.md` (the technical how) from the product-spec. |
+| `/aisy-roadmap` | Generates `specs/roadmap.md` from the product-spec and tech-spec. |
+| `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
+| `/aisy-specify-feature` | Detects features from various sources (including open GitHub issues) and scaffolds a `requirements.md` per feature. |
+| `/aisy-plan-feature` | Generates `plan.md` from a `requirements.md`, attributing tasks to subagents. |
+| `/aisy-implement-feature` | Orchestrates the execution of one or more `plan.md` files using git worktrees. |
+| `/aisy-clean-feature` | Aligns the root specs with completed work and closes the associated issue. |
 
 **Agents** (Claude Code subagents)
 
@@ -115,12 +116,12 @@ Point your agent at the setup URL once — that's the only install step. `/aisy.
 
 ## 🎨 Catalog: `ui-ux` profile
 
-Everything in `default`, plus two skills for a dedicated UI/UX pass (12 skills total, same 6 agents):
+Everything in `default`, plus two skills for a dedicated UI/UX pass (11 skills total, same 6 agents):
 
 | Skill | What it does |
 |-------|----------|
-| `/aisy.ui-spec` | Interviews top-down (content structure → layout → interaction/states → devices/accessibility) to design a UI screen, with concept mockups and a self-critique pass, and writes `specs/ui-spec.md`. |
-| `/aisy.clarify-uix` | The UI/UX counterpart to `/aisy.clarify-feature`: runs a top-down round of UI/UX questions (4, 8, or 12) and folds the answers into `requirements.md`. |
+| `/aisy-ui-spec` | Interviews top-down (content structure → layout → interaction/states → devices/accessibility) to design a UI screen, with concept mockups and a self-critique pass, and writes `specs/ui-spec.md`. |
+| `/aisy-clarify-uix` | The UI/UX counterpart to `/aisy-clarify`: runs a top-down round of UI/UX questions (4, 8, or 12) and folds the answers into `requirements.md`. |
 
 ## 🧰 Automatic pack: `utils`
 
@@ -128,9 +129,21 @@ Standalone skills that don't belong to any profile. Every `packs.utils` entry is
 
 | Skill | What it does |
 |-------|----------|
-| `/aisy.digest` | Turns a vague doubt into a short interrogation, a brief web research pass, and a recommendation with an alternative. |
-| `/aisy.grill-me` | Critically interrogates a document to close gaps and inconsistencies, then rewrites it with what it learned. |
-| `/aisy.for-dummies` | Explains one or more concepts from a prompt, link, or document like an expert teacher, with examples and optional resources. |
+| `/aisy-clarify` | Finds the gaps, inconsistencies, and open decisions in any file you point it to, asks you about them, and rewrites it with your answers. |
+| `/aisy-digest` | Turns a vague doubt into a short interrogation, a brief web research pass, and a recommendation with an alternative. |
+| `/aisy-for-dummies` | Explains one or more concepts from a prompt, link, or document like an expert teacher, with examples and optional resources. |
+
+## 🔭 Optional local observability
+
+Log what your skills do (tools, durations, failures, subagents) to JSONL files inside your repo's `.git` directory, using native hooks. It is off by default, separate from the setup above, and needs no external service. Windows only for now. We tested hook capture in Claude Code. The Codex CLI test used a simulated local provider.
+
+To enable, disable or remove it, paste this into your agent:
+
+```
+Fetch and follow the observability setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/ai-toolkit/observability/setup-observability.md
+```
+
+See the [observability guide](ai-toolkit/observability/README.md) for what is recorded, how to query it, and its limitations.
 
 ## 🗂️ Project structure
 
@@ -140,22 +153,24 @@ Just the pieces that matter to a reader deciding whether to install:
 my-aisy-toolkit/
 ├── ai-toolkit/
 │   ├── skills/          # shared, literal SKILL.md sources
-│   └── agents/          # native Claude Markdown and Codex TOML
+│   ├── agents/          # native Claude Markdown and Codex TOML
+│   └── observability/   # opt-in hook writer and its activation script, not installed by setup-ai
 ├── catalog.yaml
 ├── setup-ai.md
+├── setup-other.md       # experimental route for other platforms
 └── README.md
 ```
 
 ## 📝 Good to know
 
-**Re-installing or updating.** Re-running setup brings the latest catalog and updates only selected `aisy.` destinations whose literal bytes changed. It does not migrate, rename, or delete historical unprefixed installations.
+**Re-installing or updating.** Re-running setup brings the latest catalog and updates only selected `aisy-` destinations whose literal bytes changed. It does not migrate, rename, or delete historical unprefixed installations. If it finds the older dotted names (`aisy.<name>`, including the old global launcher), it lists them and deletes them only if you confirm; otherwise they stay as duplicates.
 
 **Local destinations and launcher**
 
 | Target | Local skills | Native agents | Optional global launcher |
 |-------|--------------|---------------|--------------------------|
-| Claude Code | `.claude/skills/aisy.<name>/SKILL.md` | `.claude/agents/<name>.md` | `~/.claude/commands/aisy.setup-ai.md` → `/aisy.setup-ai` |
-| Codex CLI | `.agents/skills/aisy.<name>/SKILL.md` | `.codex/agents/<name>.toml` | `~/.codex/skills/aisy.setup-ai/SKILL.md` → `$aisy.setup-ai`; fallback to `~/.agents/skills/aisy.setup-ai/SKILL.md` only when `.codex/` is absent and `.agents/` exists |
+| Claude Code | `.claude/skills/aisy-<name>/SKILL.md` | `.claude/agents/<name>.md` | `~/.claude/commands/aisy-setup-ai.md` → `/aisy-setup-ai` |
+| Codex CLI | `.agents/skills/aisy-<name>/SKILL.md` | `.codex/agents/<name>.toml` | `~/.codex/skills/aisy-setup-ai/SKILL.md` → `$aisy-setup-ai`; fallback to `~/.agents/skills/aisy-setup-ai/SKILL.md` only when `.codex/` is absent and `.agents/` exists |
 
 The global launcher is offered only once, after local installation, and only for the selected target (for explicit `both`, once for both selected destinations). A missing global root is reported and never created. Launchers do not fetch `setup-ai.md` or self-update.
 

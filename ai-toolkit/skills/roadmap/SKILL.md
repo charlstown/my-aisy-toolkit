@@ -1,7 +1,7 @@
 ---
-name: aisy.roadmap
+name: aisy-roadmap
 description: "Generates or updates a project's roadmap from the ProductSpec and the TechSpec. Detects whether there are PoCs defined in the TechSpec and includes a Phase 0 of PoCs if there are any; otherwise it organizes only features into phases. Generates specs/roadmap.md following the RMAP template (Metadata · Tracking · Vision · Overview · Phases · Dependency Graph · Gates · Out of Roadmap)."
-when_to_use: "When the user says 'roadmap', 'genera roadmap', 'create roadmap', 'planifica el roadmap', or invokes /aisy.roadmap."
+when_to_use: "When the user says 'roadmap', 'genera roadmap', 'create roadmap', 'planifica el roadmap', or invokes /aisy-roadmap."
 ---
 
 ## Codex question fallback
@@ -13,6 +13,8 @@ Present exactly one pending question at a time, with identifiable options and an
 Do not change Claude Code's existing question mechanism or behavior.
 
 ## Language
+
+Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active session: `/aisy-<name>` in Claude Code, `$aisy-<name>` in Codex CLI, and, when the runtime is unknown, the skill name and its `SKILL.md` path. Keep the skill name and phrase the surrounding instruction in the user's language.
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
@@ -348,12 +350,13 @@ Show this block only when the run finished successfully, meaning `specs/roadmap.
 Then close with:
 
 ```
-✅ Done. Suggested next step:
+✅ Done. Suggested next step, pick one:
 
-🎯 /aisy.specify-feature to turn what you want to build next into a feature spec.
+A) ❓ {invoke aisy-clarify} specs/roadmap.md to close gaps and sharpen the definition.
+B) 🎯 {invoke aisy-specify-feature} to turn what you want to build next into a feature spec.
 ```
 
-Write the block in the user's language, following the `## Language` section at the top of this file. Keep the skill name (`/aisy.specify-feature`) and the emoji exactly as it is, only the words around it get translated.
+Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
 
 This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
 

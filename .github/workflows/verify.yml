@@ -1,0 +1,27 @@
+name: Verify
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: "Windows PowerShell checks"
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Observability writer and activation
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-observability.ps1
+
+      - name: Install matrix
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-install-matrix.ps1
+
+      - name: aisy prefix contract
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-prefix.ps1
