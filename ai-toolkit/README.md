@@ -106,7 +106,7 @@ When `requirements.md` and an earlier plan disagree, the requirements prevail an
 ---
 aisy_plan: 1
 id: 20261210-contrato-plan
-title: Contrato de plan
+title: 'Contrato de plan'
 requirements: specs/20261210-contrato-plan/requirements.md
 issue: 42
 roadmap: F1.2
@@ -138,6 +138,7 @@ El diseño y la evidencia ampliada pueden mantenerse junto al plan.
 ```
 
 - **Frontmatter:** `aisy_plan`, `id`, `title`, `requirements` (path relative to the repository root), `issue` (number or `null`), `roadmap` (ID or `null`), `branch` (the declared branch name; it may not exist until implementation), `depends_on`. It stores no counters. A plan may keep a historical `branch` or `requirements` after migration.
+- **Title:** generation and migration write `title` as a single-quoted YAML string, doubling apostrophes within the value. On readback it must decode to the exact heading text in `requirements.md`.
 - **Batches:** `^## \S+ (\d+) · (.{1,80})$`, numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch, so a `Txx` below it sits outside a batch.
 - **Tasks:** `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`. The `@agent` section is omitted when the repository defines no agents. Every task sits inside a batch.
 - **Sub-lines:** `^  - (Check|Evidence|Reason): (.{1,300})$`, at most one contiguous sub-line per label.
@@ -170,7 +171,7 @@ A `[x]` task with none of these is not valid v1.
 4. Read the plan and its `requirements.md` from the same copy. Never add up states from different copies.
 5. If the preferred copy exists but is invalid, report the problem before considering any action on the plan.
 
-A v0 plan (no frontmatter) is read on a best-effort, read-only basis; `aisy-clarify` offers an authorized migration to v1 only for a plan with pending tasks. A plan with `aisy_plan` greater than 1 is skipped with a warning. Edits (including migration) use the working copy of the plan's branch: the worktree that has it checked out; the current checkout, announced by path, when the declared branch does not exist yet; and, when the branch exists without a worktree, only after the person checks it out, creates a worktree or explicitly confirms editing the current checkout. A copy read with `git show` is for consultation only.
+A v0 plan (no frontmatter) is read on a best-effort, read-only basis; `aisy-clarify` offers an authorized migration to v1 only for a plan with pending tasks. A plan with `aisy_plan` greater than 1 is skipped with a warning. Edits, including migration, use the working copy of the plan's branch. If the branch is checked out, use its worktree. If the branch does not exist yet, announce the current checkout's path and ask which copy to edit if another worktree contains the same plan path. If the branch exists without a worktree, editing proceeds after the person checks it out, creates a worktree, or explicitly confirms editing the current checkout. A copy read with `git show` is for consultation only.
 
 ### JSONL projection
 
