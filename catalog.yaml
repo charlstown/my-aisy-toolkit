@@ -7,7 +7,6 @@ profiles:
       - ai-toolkit/skills/roadmap/SKILL.md
       - ai-toolkit/skills/new-issue/SKILL.md
       - ai-toolkit/skills/specify-feature/SKILL.md
-      - ai-toolkit/skills/clarify/SKILL.md
       - ai-toolkit/skills/plan-feature/SKILL.md
       - ai-toolkit/skills/implement-feature/SKILL.md
       - ai-toolkit/skills/clean-feature/SKILL.md
@@ -34,7 +33,6 @@ profiles:
       - ai-toolkit/skills/roadmap/SKILL.md
       - ai-toolkit/skills/new-issue/SKILL.md
       - ai-toolkit/skills/specify-feature/SKILL.md
-      - ai-toolkit/skills/clarify/SKILL.md
       - ai-toolkit/skills/plan-feature/SKILL.md
       - ai-toolkit/skills/implement-feature/SKILL.md
       - ai-toolkit/skills/clean-feature/SKILL.md
@@ -59,5 +57,5 @@ profiles:
 packs:
   utils:
     - ai-toolkit/skills/digest/SKILL.md
-    - ai-toolkit/skills/grill-me/SKILL.md
+    - ai-toolkit/skills/clarify/SKILL.md
     - ai-toolkit/skills/for-dummies/SKILL.md

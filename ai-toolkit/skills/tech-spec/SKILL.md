@@ -353,10 +353,10 @@ Skip this block entirely when this skill was invoked as a step of `/aisy-constit
 Then close with:
 
 ```
-✅ Done. Suggested next step:
+✅ Done. Suggested next step, pick one:
 
-🗺️ {invoke aisy-roadmap} (optional) to turn the specs into a phased plan. Skip it if you already know what comes first.
-🎯 {invoke aisy-specify-feature} to turn what you want to build next into a feature spec.
+A) ❓ {invoke aisy-clarify} specs/tech-spec.md to close gaps and sharpen the definition.
+B) 🗺️ {invoke aisy-roadmap} to turn the specs into a phased plan.
 ```
 
 Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.

@@ -210,6 +210,21 @@ If the screen has meaningful transitions between states or to other screens (not
 
 Update the `**Updated**` date and bump the version (`v0.x → v0.x+1`) when writing.
 
+### 9. Next step
+
+Show this block only when `specs/ui-spec.md` was actually written. If the run ended any other way, show nothing.
+
+```
+✅ Done. Suggested next step, pick one:
+
+A) ❓ {invoke aisy-clarify} specs/ui-spec.md to close gaps and sharpen the definition.
+B) 🎯 {invoke aisy-specify-feature} to turn the designed screen into a feature spec.
+```
+
+Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
+
+This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
+
 ---
 
 ## Screen types and their specific questions

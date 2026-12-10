@@ -112,7 +112,7 @@ Wait for each round's answers before launching the next. Accumulate as **ANSWERS
 
 #### 1f. Fold the answers into the document
 
-Use the exact same mechanics as `clarify`'s Steps 1d/1e. For each answered question:
+Use the exact same mechanics as `clarify`'s Steps 1e/1f. For each answered question:
 
 1. Find where it applies in the document — a `[NEEDS CLARIFICATION: ...]` marker, an ambiguous Edge Case, a missing Assumption, an underspecified Functional Requirement, etc. — and rewrite that part with the decision made, removing the marker.
 2. If the question doesn't map to an existing line (it was a standalone question generated in Step 1d), add the decision to the most fitting section (`Assumptions` for scope/dependency decisions, `Functional Requirements` for behavior decisions, `Edge Cases` for edge-case decisions).
@@ -149,6 +149,21 @@ When all targets are processed, show:
 ```
 
 If any feature still has items left open ("not sure yet"), remind the user they can run {invoke aisy-clarify-uix} again on that feature once they have an answer.
+
+When at least one target was processed, close with:
+
+```
+✅ Done. Suggested next step, pick one:
+
+A) ❓ {invoke aisy-clarify} specs/{folder}/requirements.md to close gaps and sharpen the definition.
+B) 📋 {invoke aisy-plan-feature} specs/{folder}/requirements.md to break the feature into an ordered plan of tasks.
+```
+
+Replace the placeholders with the real paths processed in this run. With several features, list every path in A and the first one in B.
+
+Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
+
+This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
 
 ## Constraints
 

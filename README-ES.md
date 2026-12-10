@@ -67,10 +67,10 @@ codex "Fetch and follow the setup instructions at https://raw.githubusercontent.
 
 ## 📦 ¿Qué vas a encontrar aquí?
 
-- **15 skills** en total: 10 que cubren todo el flujo dirigido por especificaciones (perfil `default`), +2 para una pasada dedicada de UI/UX (perfil `ui-ux`), +3 independientes (pack `utils`)
+- **14 skills** en total: 9 que cubren el flujo dirigido por especificaciones (perfil `default`), +2 para una pasada dedicada de UI/UX (perfil `ui-ux`), +3 que se instalan con cualquier perfil (pack `utils`)
 - **6 subagentes** para arquitectura, implementación, testing, UI y revisión
 - **2 perfiles de catálogo**: `default` y `ui-ux` (añade `/aisy-ui-spec` y `/aisy-clarify-uix`)
-- **1 pack de skills automático**: `utils` (`/aisy-digest`, `/aisy-grill-me`, `/aisy-for-dummies`), instalado con cualquier perfil
+- **1 pack de skills automático**: `utils` (`/aisy-clarify`, `/aisy-digest`, `/aisy-for-dummies`), instalado con cualquier perfil
 - **1 método de instalación**: una URL o un archivo pegado, nada que descargar
 - **2 agentes de código IA** soportados: Claude Code y Codex CLI, cada uno con sus artefactos nativos
 
@@ -92,7 +92,6 @@ Apunta tu agente a la URL de instalación una sola vez, ese es el único paso de
 | `/aisy-roadmap` | Genera `specs/roadmap.md` a partir del product-spec y el tech-spec. |
 | `/aisy-new-issue` | Abre un issue de bug o feature en GitHub, investigando o clarificando según el tipo. |
 | `/aisy-specify-feature` | Detecta features a partir de varias fuentes (incluyendo issues abiertos de GitHub) y crea un `requirements.md` por cada una. |
-| `/aisy-clarify` | Encuentra los huecos, las incoherencias y las decisiones pendientes del archivo que le indiques, te pregunta por ellos y lo reescribe con tus respuestas. |
 | `/aisy-plan-feature` | Genera `plan.md` a partir de un `requirements.md`, asignando tareas a subagentes. |
 | `/aisy-implement-feature` | Orquesta la ejecución de uno o varios `plan.md` usando git worktrees. |
 | `/aisy-clean-feature` | Alinea las specs raíz con el trabajo completado y cierra el issue asociado. |
@@ -113,7 +112,7 @@ Apunta tu agente a la URL de instalación una sola vez, ese es el único paso de
 
 ## 🎨 Catálogo: perfil `ui-ux`
 
-Todo lo del perfil `default`, más dos skills para una pasada dedicada de UI/UX (12 skills en total, los mismos 6 agentes):
+Todo lo del perfil `default`, más dos skills para una pasada dedicada de UI/UX (11 skills en total, los mismos 6 agentes):
 
 | Skill | Qué hace |
 |-------|----------|
@@ -126,8 +125,8 @@ Skills independientes que no pertenecen a ningún perfil. Todas las entradas de 
 
 | Skill | Qué hace |
 |-------|----------|
+| `/aisy-clarify` | Encuentra los huecos, las incoherencias y las decisiones pendientes del archivo que le indiques, te pregunta por ellos y lo reescribe con tus respuestas. |
 | `/aisy-digest` | Convierte una duda vaga en un interrogatorio corto, una investigación web breve y una recomendación con una alternativa. |
-| `/aisy-grill-me` | Interroga críticamente un documento para cerrar huecos e inconsistencias, y luego lo reescribe con lo aprendido. |
 | `/aisy-for-dummies` | Explica uno o varios conceptos a partir de un prompt, enlace o documento como un profesor experto, con ejemplos y recursos opcionales. |
 
 ## 🔭 Observabilidad local opcional

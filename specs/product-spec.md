@@ -130,7 +130,6 @@ Running any of the methods above on a repo that already has the kit installed. I
 | `/aisy-roadmap` | Generates `specs/roadmap.md` from the product-spec and tech-spec. |
 | `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
 | `/aisy-specify-feature` | Detects features from various sources (including open GitHub issues) and scaffolds a `requirements.md` per feature. |
-| `/aisy-clarify` | Finds the gaps, inconsistencies, and open decisions in any file the user points to, asks about them, and rewrites the file with the answers. |
 | `/aisy-plan-feature` | Generates `plan.md` from a `requirements.md`, attributing tasks to subagents. |
 | `/aisy-implement-feature` | Orchestrates the execution of one or more `plan.md` files using git worktrees. |
 | `/aisy-clean-feature` | Aligns the root specs with completed work and closes the associated issue. |
@@ -150,7 +149,7 @@ Running any of the methods above on a repo that already has the kit installed. I
 
 #### `ui-ux` profile
 
-Superset of `default`'s 10 skills and 6 agents, plus:
+Superset of `default`'s 9 skills and 6 agents, plus:
 
 | Skill | What it does |
 |-------|----------|
@@ -167,8 +166,8 @@ Across shared skills, Claude Code preserves each skill's own questioning flow. I
 
 | Skill | What it does |
 |-------|----------|
+| `clarify` | Critical interrogation of any file the user points to: finds gaps, inconsistencies, open decisions, assumptions and ambiguities, asks about them from the most critical down (4, 6, 12 or all), and rewrites the file with the answers, leaving unresolved points written in it. Requires an input file. |
 | `digest` | From a vague user prompt (a doubt, a fear, or a reflection), runs a short interrogation (max 3 questions) to narrow down what and how to research, does brief internet research on trends, articles, or documents related to the topic, and always closes with at least 1 recommendation and 1 alternative (option B), justifying the reasoning behind the recommended decision. |
-| `grill-me` | Critical interrogation of a document to reduce gaps, clarify decisions, and detect inconsistencies. When finished, rewrites the document with everything learned. Requires an input document. |
 | `for-dummies` | Explains one or more concepts from a vague prompt, link, or document like an expert teacher, with examples and up to 3 optional free resources per concept. |
 
 ## 🩺 Operations

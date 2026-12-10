@@ -187,10 +187,13 @@ Show this block only when the run finished successfully, meaning the planner age
 Then close with:
 
 ```
-✅ Done. Suggested next step:
+✅ Done. Suggested next step, pick one:
 
-🚀 {invoke aisy-implement-feature} to run the plan and open the PR.
+A) ❓ {invoke aisy-clarify} specs/{folder}/plan.md to close gaps and sharpen the definition.
+B) 🚀 {invoke aisy-implement-feature} to run the plan and open the PR.
 ```
+
+Replace `specs/{folder}/plan.md` with the real path of the generated plan.
 
 Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
 

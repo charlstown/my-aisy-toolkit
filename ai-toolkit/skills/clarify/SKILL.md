@@ -1,6 +1,6 @@
 ---
 name: aisy-clarify
-description: Clarifies any file the user points to (tech spec, product spec, requirements.md or any other document). Locates it, finds its gaps, inconsistencies, open decisions, ambiguities and blockers, interrogates the user to resolve them, and rewrites the file with the answers. Trigger when the user says "clarify", "clarifica", "cierra los gaps", "resuelve los gaps", or invokes /aisy-clarify.
+description: Critical interrogation of any file the user points to (tech spec, product spec, requirements.md or any other document). Locates it, finds its gaps, inconsistencies, open decisions, assumptions and ambiguities, interrogates the user to resolve them, and rewrites the file with the answers. Trigger when the user says "clarify", "clarifica", "cierra los gaps", "resuelve los gaps", "grill me", "interrógame", "interrógate", "interrogatorio", "analiza gaps", "interrogate me", "analyze gaps", or invokes /aisy-clarify.
 ---
 
 ## Codex question fallback
@@ -19,7 +19,7 @@ Detect the language of the user's initial (or most recent) message and conduct t
 
 ## Purpose
 
-`clarify` takes a file, finds everything in it that is still open, interrogates the user about it, folds each decision into the right part of the document, and removes the gap section once nothing is left open. Unlike `grill-me` (which asks how deep to go, covers only that many findings, and rewrites the document as a whole), `clarify` works through every open point it finds and edits only what each decision resolves.
+`clarify` takes a file, finds what is still open in it, interrogates the user from the most critical point down, folds each decision into the right part of the document, and leaves everything unresolved written in the file.
 
 ## Instructions
 
@@ -27,13 +27,13 @@ Follow these steps in order.
 
 ### Step 0 — Locate the file
 
-A target file is mandatory. The user may indicate it by path, file name, folder, or description (e.g. "the tech spec", "the auth requirements").
+A target file is mandatory: pasted text is not enough. The user may indicate it by path, file name, folder, or description (e.g. "the tech spec", "the auth requirements").
 
 - **Path to a file** → use it directly.
 - **Name, folder, or description** → search with `Glob` (inside the folder, if one was given) and match file and folder names.
   - **Exactly one candidate** → use it and tell the user which file was detected.
   - **Several candidates** → list them and ask which one via `AskUserQuestion`.
-- **Nothing indicated** → ask the user which file to clarify and wait. Do not pick one yourself.
+- **Nothing indicated** (including pasted content with no file) → ask the user which file to clarify and wait. Do not pick one yourself.
 - **The file does not exist** (no candidate matches) → say so and stop.
 
 If the user indicates several files, resolve each one this way and build **TARGETS** in the order given. A file that does not exist is reported and left out; stop if none remains.
@@ -46,53 +46,62 @@ For each file in **TARGETS**:
 
 #### 1a. Read the file and find the open points
 
-Read the whole file and collect:
+Read the whole file. Collect the gaps it already lists (every unresolved `- [ ]` bullet, not `- [x]`, under any `##` heading containing "gap", case-insensitively, e.g. `## DEFINITION GAP`; every `[NEEDS CLARIFICATION: ...]` marker) and analyze the content for more. Merge duplicates, classify each point, and order them by criticality as **OPEN_POINTS**:
 
-- **Listed gaps**: every unresolved bullet (`- [ ]`, not `- [x]`) under any `##` heading containing "gap", case-insensitively (e.g. `## DEFINITION GAP`), and every `[NEEDS CLARIFICATION: ...]` marker.
-- **Unlisted findings** in the content itself: missing information, inconsistencies, decisions not made, ambiguities, and anything that would block someone acting on the document.
-
-Merge duplicates (a marker often corresponds 1:1 to a gap bullet) and order the result by criticality, as **OPEN_POINTS**: blockers and inconsistencies first, then missing information and decisions not made, then ambiguities and minor details.
+| Criticality | Category | What it covers |
+|---|---|---|
+| High | **Blocking gaps** | Missing information without which the document cannot be acted on: undefined objective, target user or scope, a required technical decision. |
+| High | **Inconsistencies** | Statements that contradict each other. |
+| Medium | **Decisions not made** | Two valid options and neither chosen, e.g. "X or Y as appropriate" with no criterion. |
+| Medium | **Implicit assumptions** | Things the author takes for granted that an outside reader could not infer. |
+| Low | **Ambiguities and details** | Unclear scope boundaries, vague wording, minor edge cases. |
 
 If there are no open points, tell the user, leave the file unchanged, and move on to the next target.
 
-#### 1b. Build the questions
+#### 1b. Choose the depth
 
-One question per open point, unless two are so tightly coupled that answering one trivially answers the other (then merge them into a single question and note it covers both). For each question:
+Tell the user how many open points you found, then use `AskUserQuestion` (single question, single-select): "How deep do you want the interrogation to be?"
 
-- Phrase it directly from the document's wording — do not soften or generalize it. For an inconsistency, quote both sides and ask which one holds.
-- Propose 2-4 plausible options grounded in the rest of the document's context. The user can always answer via "Other".
-- **Always include an explicit "not sure yet / decide later" option.** If the user picks it, that point stays open — this is the only way a point survives the interrogation unresolved.
+| Option | Description |
+|---|---|
+| `4 questions` | Only the most critical. |
+| `6 questions` | Critical and important ones. |
+| `12 questions` | Exhaustive, down to edge cases. |
+| `All` | Every open point found. |
 
-#### 1c. Launch the interrogation in rounds
+Take that many points from the top of **OPEN_POINTS**. If there are 4 or fewer, skip this question and ask them all.
 
-Split the questions into rounds of **at most 4 per `AskUserQuestion` call**, most critical first. Before the first round, tell the user briefly: how many open points the file has and that you're starting.
+#### 1c. Build the questions
 
-Wait for each round's answers before launching the next. Accumulate as **ANSWERS** (mapping open point → answer, including "not sure yet" where chosen).
+One question per selected point, unless two are so tightly coupled that answering one trivially answers the other (then merge them and note it covers both). For each question:
 
-#### 1d. Fold the decisions into the document
+- Be direct: this is an interrogation, not a courtesy interview. Keep the document's wording; do not soften or generalize it.
+- For an inconsistency, name both sides explicitly: "In section A the document says X, but in section B it says Y. Which one holds?"
+- Propose 2-3 plausible, mutually exclusive options grounded in the document's context. The user can always answer via "Other".
+- **Always include an explicit "not sure yet / decide later" option.** If the user picks it, that point stays open.
+
+#### 1d. Launch the interrogation in rounds
+
+Before the first round, write a brief message: how many points of each category you found, how many you are going to ask (most critical first), and how many are left out.
+
+Split the questions into rounds of **at most 4 per `AskUserQuestion` call** and wait for each round's answers before launching the next. Accumulate as **ANSWERS**.
+
+#### 1e. Fold the decisions into the document
 
 For each answered point:
 
-1. Find where it applies in the document — a `[NEEDS CLARIFICATION: ...]` marker, a contradictory or ambiguous statement, a missing detail — and rewrite that part with the decision made, removing the marker.
-2. If it doesn't map to an existing line (it was a standalone open question), add the decision to the most fitting section.
+1. Rewrite the part of the document it applies to with the decision made, removing any marker. A confirmed assumption becomes an explicit statement.
+2. If it doesn't map to an existing line, add the decision to the most fitting section.
 3. Do not invent extra detail beyond what the user answered.
 
-Points left as "not sure yet" must remain in the document. Keep an existing gap bullet or marker unchanged. Record a point that wasn't written down yet as a `- [ ]` bullet under the gap heading if there is one, or otherwise as a `[NEEDS CLARIFICATION: ...]` marker next to the affected text.
+Every point left unresolved, whether answered "not sure yet" or not asked because of the chosen depth, must remain in the document. Keep an existing gap bullet or marker unchanged. Record a point that wasn't written down yet as a `- [ ]` bullet under the gap heading if there is one, or otherwise as a `[NEEDS CLARIFICATION: ...]` marker next to the affected text.
 
-#### 1e. Update or remove the gap section
+#### 1f. Update the gap section and save
 
 - **If every item in the gap section was resolved** → delete the entire gap heading and its bullets from the file.
-- **If some items remain open** → keep the heading with only the still-open bullets (remove the resolved ones).
+- **If some items remain open** → keep the heading with only the still-open bullets.
 
 Write the file with `Edit`/`Write`.
-
-#### 1f. Per-file confirmation
-
-If processing multiple targets, print a short line before moving on:
-
-```
-✓ {file}: {resolved}/{total} open points closed{" — gap section removed" if it was}
-```
 
 ### Step 2 — Final summary
 
@@ -101,22 +110,34 @@ When all targets are processed, show:
 ```
 ## Clarify summary
 
-| File | Points resolved | Points still open |
-|---|---|---|
-| {file} | {n}/{total} | {n} |
+| File | Points resolved | Still open | Of which not asked |
+|---|---|---|---|
+| {file} | {n}/{total} | {n} | {n} |
 ```
 
-If any file still has open points, remind the user they can run {invoke aisy-clarify} again on that file once they have an answer.
+Below the table, briefly list the points still open.
 
-Only when a processed file is a feature's `requirements.md` (`specs/{folder}/requirements.md`), close with:
+### Step 3 — Suggest the next step
+
+Option A applies when a file still has open points: running `clarify` on it again. Option B is the next skill in the chain, according to the clarified document:
+
+| Clarified file | Option B line |
+|---|---|
+| `specs/product-spec.md` | 🏗️ {invoke aisy-tech-spec} to write the technical side: stack, architecture and decisions. |
+| `specs/tech-spec.md` | 🗺️ {invoke aisy-roadmap} to turn the specs into a phased plan. |
+| `specs/roadmap.md` or `specs/ui-spec.md` | 🎯 {invoke aisy-specify-feature} to turn what you want to build next into a feature spec. |
+| `specs/{folder}/requirements.md` | 📋 {invoke aisy-plan-feature} specs/{folder}/requirements.md to break the feature into an ordered plan of tasks. |
+| `specs/{folder}/plan.md` | 🚀 {invoke aisy-implement-feature} to run the plan and open the PR. |
+| Any other file | None. |
 
 ```
-✅ Done. Suggested next step:
+✅ Done. Suggested next step, pick one:
 
-📋 {invoke aisy-plan-feature} to break the feature into an ordered plan of tasks.
+A) ❓ {invoke aisy-clarify} {file} to resolve the points still open.
+B) {option B line}
 ```
 
-For any other document, end after the summary without suggesting a next skill. If the run stopped before any interrogation finished, show neither the summary nor the next step.
+If only one option applies, show it alone, without its letter and without "pick one". If neither applies, or the run stopped before processing any file, show no block. With several files, list in A every file with open points and take B from the one furthest down the table.
 
 Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
 
@@ -127,4 +148,4 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 - **Never invent answers.** Every resolved point must trace back to an explicit user answer in this session.
 - **Only the target files.** Other files may be read for context, but never edited.
 - **Sequential only.** Do not dispatch parallel subagents for this skill; the interrogation requires the user's live input file by file.
-- **Minimal diffs.** Only touch the gap section and the specific lines where a decision is folded in or an open point is recorded — do not rewrite unrelated parts of the document.
+- **Minimal diffs.** Only touch the gap section and the lines where a decision is folded in or an open point is recorded — do not rewrite unrelated parts of the document.

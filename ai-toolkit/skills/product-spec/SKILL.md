@@ -171,9 +171,10 @@ Skip this block entirely when this skill was invoked as a step of `/aisy-constit
 Then close with:
 
 ```
-✅ Done. Suggested next step:
+✅ Done. Suggested next step, pick one:
 
-🏗️ {invoke aisy-tech-spec} to write the technical side: stack, architecture and decisions.
+A) ❓ {invoke aisy-clarify} specs/product-spec.md to close gaps and sharpen the definition.
+B) 🏗️ {invoke aisy-tech-spec} to write the technical side: stack, architecture and decisions.
 ```
 
 Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
