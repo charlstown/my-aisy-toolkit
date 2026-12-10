@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Static contract check for the public aisy.<skill> installation convention.
+# Static contract check for the public aisy-<skill> installation convention.
 # Run with: bash .github/scripts/verify-aisy-prefix.sh
 
 set -euo pipefail
@@ -35,15 +35,15 @@ fi
 
 # Both engines must calculate an aisy-prefixed destination for every catalog
 # selection. A literal copy rule protects the content requirement too.
-for destination in '.claude/skills/aisy.<name>/SKILL.md' '.agents/skills/aisy.<name>/SKILL.md'; do
+for destination in '.claude/skills/aisy-<name>/SKILL.md' '.agents/skills/aisy-<name>/SKILL.md'; do
   require_literal "$destination" "$SETUP"
 done
 require_literal 'copy bytes literally' "$SETUP"
 
 # The embedded global launchers are public skills as well.
-require_literal 'Trigger on /aisy.setup-ai.' "$SETUP"
-require_literal 'name: aisy.setup-ai' "$SETUP"
-require_literal 'Trigger on $aisy.setup-ai.' "$SETUP"
+require_literal 'Trigger on /aisy-setup-ai.' "$SETUP"
+require_literal 'name: aisy-setup-ai' "$SETUP"
+require_literal 'Trigger on $aisy-setup-ai.' "$SETUP"
 
 # Public invocations in distributed skills and top-level documentation must
 # always include the prefix when they name an installed catalog skill.
@@ -53,7 +53,7 @@ mapfile -t PUBLIC_FILES < <(
 )
 
 for name in "${SKILL_NAMES[@]}"; do
-  # Matches /name and $name but not /aisy.name or $aisy.name. Keep the
+  # Matches /name and $name but not /aisy-name or $aisy-name. Keep the
   # trailing class so examples such as '/name foo' are also caught.
   pattern='(^|[^[:alnum:]._-])[/][$]?'
   # Search separately for slash and dollar invocations to avoid treating

@@ -46,7 +46,7 @@ This phase delivers the completed product evolution: a declarative remote catalo
 | F1.5 | Automated install verification check | F1.3 | ✅ Done | Installs into a dummy/scratch folder and confirms every catalog file was copied unmodified |
 | F1.6 | Explicit indexes in Codex conversational fallback | F1.1 | ✅ Done | All 15 shared skills require indexed options and an instruction to answer by index or free text only when `ask_user_question` is unavailable; Claude, the catalog, and routes are unchanged. |
 
-**Phase 1 closing criterion** — Manual scratch-repo verification confirms every source declared by the selected profile, `packs.utils`, and selected native-agent list in root `catalog.yaml` is installed byte-for-byte at its `aisy.` destination. It verifies the post-copy transient SHA-256 and frontmatter where applicable; discovery is checked only when the active session exposes it. A missing selected global root prevents only the optional launcher, never the local installation.
+**Phase 1 closing criterion** — Manual scratch-repo verification confirms every source declared by the selected profile, `packs.utils`, and selected native-agent list in root `catalog.yaml` is installed byte-for-byte at its `aisy-` destination. It verifies the post-copy transient SHA-256 and frontmatter where applicable; discovery is checked only when the active session exposes it. A missing selected global root prevents only the optional launcher, never the local installation.
 
 ## 🔗 Dependency Graph
 

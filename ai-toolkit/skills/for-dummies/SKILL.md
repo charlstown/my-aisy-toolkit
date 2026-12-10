@@ -1,6 +1,6 @@
 ---
-name: aisy.for-dummies
-description: Explains one or more concepts from a vague prompt, link, or document like an expert teacher, with examples and up to 3 optional free resources per concept. Trigger when the user says "for dummies", "explícamelo para dummies", "explain it like I'm five", "explícamelo como si no supiera nada", "no entiendo este concepto", "I don't get this concept", or invokes /aisy.for-dummies.
+name: aisy-for-dummies
+description: Explains one or more concepts from a vague prompt, link, or document like an expert teacher, with examples and up to 3 optional free resources per concept. Trigger when the user says "for dummies", "explícamelo para dummies", "explain it like I'm five", "explícamelo como si no supiera nada", "no entiendo este concepto", "I don't get this concept", or invokes /aisy-for-dummies.
 ---
 
 ## Codex question fallback
@@ -29,7 +29,7 @@ Follow these steps in strict order. This skill is generic — the input can be a
 
 The input can arrive in four ways:
 
-1. **Command argument** (text after `/aisy.for-dummies`) → use it directly.
+1. **Command argument** (text after `/aisy-for-dummies`) → use it directly.
 2. **A file path or an attached/mentioned document** → read it with `Read`.
 3. **A URL** → do a `WebFetch`, asking for the page's main topic and the terms it revolves around. If the fetch fails (403, paywall, login) say so clearly and ask the user to paste the relevant text — **never guess the content from the URL slug or the domain**.
 4. **Nothing usable** → an `AskUserQuestion`:

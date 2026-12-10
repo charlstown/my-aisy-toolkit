@@ -1,6 +1,6 @@
 ---
-name: aisy.clarify-feature
-description: Interrogates the user to close the gaps section of one or more requirements.md files (the `DEFINITION GAP` from specify-feature), then folds every decision into the document and deletes the section once fully resolved. Trigger when the user says "clarify-feature", "clarifica", "cierra los gaps", "resuelve los gaps", or invokes /aisy.clarify-feature.
+name: aisy-clarify-feature
+description: Interrogates the user to close the gaps section of one or more requirements.md files (the `DEFINITION GAP` from specify-feature), then folds every decision into the document and deletes the section once fully resolved. Trigger when the user says "clarify-feature", "clarifica", "cierra los gaps", "resuelve los gaps", or invokes /aisy-clarify-feature.
 ---
 
 ## Codex question fallback
@@ -13,7 +13,7 @@ Do not change Claude Code's existing question mechanism or behavior.
 
 ## Language
 
-Render each `{invoke aisy.<name>}` in a user-facing suggestion for the active session. In Claude Code, show `/aisy.<name>`. In Codex CLI, direct the user to type `$` and select `aisy.<name>` only when there is evidence the selector invokes that exact dotted name in this client. Otherwise, suggest the skill by name in natural language and include its `SKILL.md` path when known. Use the same textual suggestion when the runtime is unknown. Keep the skill name and phrase the surrounding instruction in the user's language.
+Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active session: `/aisy-<name>` in Claude Code, `$aisy-<name>` in Codex CLI, and, when the runtime is unknown, the skill name and its `SKILL.md` path. Keep the skill name and phrase the surrounding instruction in the user's language.
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
@@ -114,7 +114,7 @@ When all targets are processed, show:
 | {folder} | {n}/{total} | {n} |
 ```
 
-If any feature still has open gaps, remind the user they can run {invoke aisy.clarify-feature} again on that feature once they have an answer.
+If any feature still has open gaps, remind the user they can run {invoke aisy-clarify-feature} again on that feature once they have an answer.
 
 Show this block only when the run finished successfully, meaning the interrogation ran to completion on at least one target, gaps still open included. If the run ended any other way (Step 0 or Step 1 found no target and the skill stopped), show nothing: no block, no next step line.
 
@@ -123,7 +123,7 @@ Then close with:
 ```
 ✅ Done. Suggested next step:
 
-📋 {invoke aisy.plan-feature} to break the feature into an ordered plan of tasks.
+📋 {invoke aisy-plan-feature} to break the feature into an ordered plan of tasks.
 ```
 
 Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.

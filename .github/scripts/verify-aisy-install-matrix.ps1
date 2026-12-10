@@ -31,11 +31,11 @@ try {
       $names = @(Get-Skills $profile) + @(Get-Utils)
       foreach ($name in $names) {
         $source = Join-Path $root "ai-toolkit/skills/$name/SKILL.md"
-        $destination = Join-Path $destinationRoot "aisy.$name/SKILL.md"
+        $destination = Join-Path $destinationRoot "aisy-$name/SKILL.md"
         New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
         Copy-Item -LiteralPath $source -Destination $destination
-        if (-not (Test-Path -LiteralPath $destination)) { throw "$platform/$profile did not install aisy.$name" }
-        if ((Get-FileHash $source).Hash -ne (Get-FileHash $destination).Hash) { throw "$platform/$profile changed aisy.$name content" }
+        if (-not (Test-Path -LiteralPath $destination)) { throw "$platform/$profile did not install aisy-$name" }
+        if ((Get-FileHash $source).Hash -ne (Get-FileHash $destination).Hash) { throw "$platform/$profile changed aisy-$name content" }
         if (Test-Path -LiteralPath (Join-Path $destinationRoot "$name/SKILL.md")) { throw "$platform/$profile planned an unprefixed $name destination" }
         $checks++
       }
@@ -45,7 +45,7 @@ try {
   }
 
   $setup = Get-Content (Join-Path $root 'setup-ai.md') -Raw
-  foreach ($literal in @('Trigger on /aisy.setup-ai.', 'name: aisy.setup-ai', 'Trigger on $aisy.setup-ai.')) {
+  foreach ($literal in @('Trigger on /aisy-setup-ai.', 'name: aisy-setup-ai', 'Trigger on $aisy-setup-ai.')) {
     if (-not $setup.Contains($literal)) { throw "Missing global launcher contract: $literal" }
     $checks++
   }

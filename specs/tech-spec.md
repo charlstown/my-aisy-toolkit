@@ -36,13 +36,13 @@ This document covers the technical installation mechanism (`setup-ai`) and the c
 ```mermaid
 flowchart LR
     U[AI agent in the target repo] -->|"one-liner / copy-paste"| S[setup-ai.md]
-    U -->|"/aisy.setup-ai or $aisy.setup-ai"| L["Global launcher<br/>(selected target)"]
+    U -->|"/aisy-setup-ai or $aisy-setup-ai"| L["Global launcher<br/>(selected target)"]
     S -.fetch HTTPS.-> RAW[(raw.githubusercontent.com)]
     RAW -->|catalog.yaml + declared artifacts| U
     U -->|"literal copies"| DEST[(Target repo<br/>.claude/skills · .claude/agents<br/>.agents/skills · .codex/agents)]
 ```
 
-The copy-paste route follows `setup-ai.md`. Step 6 optionally installs the native `aisy.setup-ai` launcher only for the selected target after one explicit authorization; `both` is processed only when it was selected explicitly. Its sole purpose is to make the same maintenance workflow available from another repository.
+The copy-paste route follows `setup-ai.md`. Step 6 optionally installs the native `aisy-setup-ai` launcher only for the selected target after one explicit authorization; `both` is processed only when it was selected explicitly. Its sole purpose is to make the same maintenance workflow available from another repository.
 
 ```mermaid
 flowchart TB
@@ -53,7 +53,7 @@ flowchart TB
     SK --> RM[README.md]
     CA --> RM
     CO --> RM
-    SA -.->|"Step 6: selected native template copied verbatim after one authorization"| GL["~/.claude/commands/aisy.setup-ai.md<br/>or ~/.codex/skills/aisy.setup-ai/SKILL.md<br/>(global launcher, outside any repo)"]
+    SA -.->|"Step 6: selected native template copied verbatim after one authorization"| GL["~/.claude/commands/aisy-setup-ai.md<br/>or ~/.codex/skills/aisy-setup-ai/SKILL.md<br/>(global launcher, outside any repo)"]
     INT[".claude/<br/>(internal only, not distributed)"]
 ```
 
@@ -63,14 +63,14 @@ Natural-language guide an AI agent follows step by step. It asks for the target,
 
 #### Global launcher — user-level command
 
-User-level shortcut, written outside any repo so the user can run `aisy.setup-ai` from anywhere to update or reinstall skills. Step 6 targets only the selected agent; it is neither a local-repository launcher nor a self-updating template mechanism.
+User-level shortcut, written outside any repo so the user can run `aisy-setup-ai` from anywhere to update or reinstall skills. Step 6 targets only the selected agent; it is neither a local-repository launcher nor a self-updating template mechanism.
 
 | Target agent | Path | Format | Invoked as |
 |---|---|---|---|
-| Claude Code | `~/.claude/commands/aisy.setup-ai.md`, when `~/.claude/` exists | Markdown + frontmatter (`description`, `argument-hint`), same shape as any user-level slash command | `/aisy.setup-ai` |
-| Codex CLI | `~/.codex/skills/aisy.setup-ai/SKILL.md`, or `~/.agents/skills/aisy.setup-ai/SKILL.md` only when `.codex/` is absent and `.agents/` exists | Folder with `SKILL.md` + frontmatter (`name`, `description`) | `$aisy.setup-ai` |
+| Claude Code | `~/.claude/commands/aisy-setup-ai.md`, when `~/.claude/` exists | Markdown + frontmatter (`description`, `argument-hint`), same shape as any user-level slash command | `/aisy-setup-ai` |
+| Codex CLI | `~/.codex/skills/aisy-setup-ai/SKILL.md`, or `~/.agents/skills/aisy-setup-ai/SKILL.md` only when `.codex/` is absent and `.agents/` exists | Folder with `SKILL.md` + frontmatter (`name`, `description`) | `$aisy-setup-ai` |
 
-Before writing, Step 6 shows the selected target's exact destination and requests one authorization only. It checks only that target's root; a missing root is reported and never created. It copies the corresponding template from the already retained bootstrap byte-for-byte, treating identical content as unchanged, and verifies exact path, bytes, transient SHA-256 and recognizable native frontmatter afterwards. If a runtime discovery check is available, it is attempted; otherwise the limitation is reported rather than claiming executable discoverability. Catalog artifacts and launcher templates are copied literally, never translated. No historical destination without the `aisy.` prefix is migrated, renamed, or removed.
+Before writing, Step 6 shows the selected target's exact destination and requests one authorization only. It checks only that target's root; a missing root is reported and never created. It copies the corresponding template from the already retained bootstrap byte-for-byte, treating identical content as unchanged, and verifies exact path, bytes, transient SHA-256 and recognizable native frontmatter afterwards. If a runtime discovery check is available, it is attempted; otherwise the limitation is reported rather than claiming executable discoverability. Catalog artifacts and launcher templates are copied literally, never translated. No historical unprefixed destination is migrated, renamed, or removed. Older dotted `aisy.<name>` skill folders and the old `aisy.setup-ai` launcher are listed and removed only after explicit confirmation.
 
 #### `catalog.yaml` — Catalog manifest
 
@@ -78,7 +78,7 @@ Single root index declaring each profile's included skills and native agents, pl
 
 #### `ai-toolkit/skills/` — Shared skill catalog
 
-Distributable source of truth for all shared skills. Each skill is a single `ai-toolkit/skills/<name>/SKILL.md` artifact referenced explicitly by root `/catalog.yaml` and copied byte-for-byte to `.claude/skills/aisy.<name>/SKILL.md` or `.agents/skills/aisy.<name>/SKILL.md`. Every distributable skill declares the same `aisy.<name>` namespace in its frontmatter.
+Distributable source of truth for all shared skills. Each skill is a single `ai-toolkit/skills/<name>/SKILL.md` artifact referenced explicitly by root `/catalog.yaml` and copied byte-for-byte to `.claude/skills/aisy-<name>/SKILL.md` or `.agents/skills/aisy-<name>/SKILL.md`. Every distributable skill declares the same `aisy-<name>` namespace in its frontmatter.
 
 #### `ai-toolkit/agents/` — Native agent catalog
 
@@ -96,12 +96,12 @@ Presents the kit, documents both installation methods, and serves as the repo's 
 
 | Internal operation | Method | External service | Notes |
 |---------------------|--------|-------------------|-------|
-| Global launcher invocation (`/aisy.setup-ai`, `$aisy.setup-ai`) | Native command/skill installed by Step 6 | Selected user-level agent directory | Invokes the embedded maintenance instructions from any repository; Step 6 does not self-update launcher templates |
+| Global launcher invocation (`/aisy-setup-ai`, `$aisy-setup-ai`) | Native command/skill installed by Step 6 | Selected user-level agent directory | Invokes the embedded maintenance instructions from any repository; Step 6 does not self-update launcher templates |
 | Global launcher installation (Step 6) | Target-root check, one authorization, literal copy and post-copy checks | Selected Claude or Codex user-level directory | Never reads or writes the other target. It creates only a needed subdirectory under an existing root and reuses the retained bootstrap template. |
 | Fetch the manifest | Stable direct GET (agent/environment capability) | `raw.githubusercontent.com/<org>/my-aisy-toolkit/main/catalog.yaml` | The exact URL only. Structural method failures are remembered for the run; resource failures retry the remaining compatible chain. |
 | Validate the manifest | Literal structural validation before profile display or planning | In-memory root `/catalog.yaml` | Requires `profiles` and a present, explicit literal path for every artifact declared for the confirmed target; an invalid or incomplete catalog is reported and terminates before any write. |
 | Fetch each declared artifact | Stable direct GET | `raw.githubusercontent.com/.../main/ai-toolkit/skills/<name>/SKILL.md`, `ai-toolkit/agents/claude/*.md`, or `ai-toolkit/agents/codex/*.toml` | One request per manifest-declared file; bytes are retained in memory when possible and copied literally to the selected target-native destination. |
-| Install shared skill | Literal byte copy | Target repo | `.claude/skills/aisy.<name>/SKILL.md` for Claude; `.agents/skills/aisy.<name>/SKILL.md` for Codex |
+| Install shared skill | Literal byte copy | Target repo | `.claude/skills/aisy-<name>/SKILL.md` for Claude; `.agents/skills/aisy-<name>/SKILL.md` for Codex |
 | Install native agent | Literal file copy | Target repo | `.claude/agents/*.md` for Claude; `.codex/agents/*.toml` for Codex |
 
 > [!warning] Anonymous GitHub rate limit
@@ -127,7 +127,7 @@ The agent reports errors in the conversation in natural language. It keeps per-a
 
 ## 🩺 Healthcheck
 
-Manual verification: compare the selected target's `aisy.<name>` skills and native agents with the literal paths selected in root `/catalog.yaml`. Confirm source and destination by transient SHA-256 over literal bytes, without persisting hashes in the catalog. Staging, if necessary, may exist only at `.claude/.aisy-setup-tmp/` for Claude or `.agents/.aisy-setup-tmp/` for Codex, after target/profile confirmation, and must be removed at run completion. For Step 6, verify only the selected global destination: path, bytes, transient SHA-256 and native frontmatter. Run discovery only when exposed by the active session; otherwise record the limitation.
+Manual verification: compare the selected target's `aisy-<name>` skills and native agents with the literal paths selected in root `/catalog.yaml`. Confirm source and destination by transient SHA-256 over literal bytes, without persisting hashes in the catalog. Staging, if necessary, may exist only at `.claude/.aisy-setup-tmp/` for Claude or `.agents/.aisy-setup-tmp/` for Codex, after target/profile confirmation, and must be removed at run completion. For Step 6, verify only the selected global destination: path, bytes, transient SHA-256 and native frontmatter. Run discovery only when exposed by the active session; otherwise record the limitation.
 
 ## 📋 Logging
 
@@ -150,7 +150,7 @@ Not applicable: there is no executable code of its own, only Markdown/YAML conte
 
 Prerequisite: an empty scratch repo. Flow verified manually before merging relevant changes to `catalog.yaml`, `setup-ai.md`, or the catalog: run both installation methods (one-liner and copy-paste) against Claude Code and, when possible, against Codex CLI, and confirm the files land in the correct location and format.
 
-Verify launcher scenarios independently in the same temporary-HOME run: Claude, Codex, and `both` only when explicitly selected. Confirm exactly one authorization after the local installation, no access to the other agent's root for a single-target run, no root creation when the selected root is absent, literal template reuse without a new `setup-ai.md` fetch, idempotent reruns, and post-copy path/bytes/transient-hash/frontmatter checks. From a second scratch repository, invoke the selected launcher and use discovery only when the session exposes it; otherwise record the limitation. Also verify automatic utils, all `aisy.<name>` destinations, an unchanged aggregate in the final report, and detailed per-artifact failures.
+Verify launcher scenarios independently in the same temporary-HOME run: Claude, Codex, and `both` only when explicitly selected. Confirm exactly one authorization after the local installation, no access to the other agent's root for a single-target run, no root creation when the selected root is absent, literal template reuse without a new `setup-ai.md` fetch, idempotent reruns, and post-copy path/bytes/transient-hash/frontmatter checks. From a second scratch repository, invoke the selected launcher and use discovery only when the session exposes it; otherwise record the limitation. Also verify automatic utils, all `aisy-<name>` destinations, an unchanged aggregate in the final report, and detailed per-artifact failures.
 
 > [!warning] Never verify the launcher against the real home directory
 > Testing Step 6 **must** be done with `HOME` pointed at a throwaway scratch directory, never against the maintainer's real `~/.claude/` or `~/.codex/`. There is already a legacy, unrelated `~/.claude/commands/setup-ai.md` on that machine, and nothing in this flow may write, overwrite, move, or delete anything there. A test that touches the real home is a failed test, whatever its result.
@@ -177,7 +177,7 @@ None. There is no build step: content is served as-is from the main branch.
 
 1. Edit shared skills, native agents, `setup-ai.md`, or `catalog.yaml` on a working branch.
 2. In an empty scratch repo, ask the agent: `Fetch and follow the onboarding instructions from: https://raw.githubusercontent.com/<org>/my-aisy-toolkit/<branch>/setup-ai.md`, pointing at the test branch instead of `main`.
-3. Verify literal bytes, transient hashes, frontmatter and `aisy.` destinations for the selected target and automatic utils, then exercise the target-specific global launcher, idempotency, no-auto-update and conditional-discovery paths with a temporary HOME.
+3. Verify literal bytes, transient hashes, frontmatter and `aisy-` destinations for the selected target and automatic utils, then exercise the target-specific global launcher, idempotency, no-auto-update and conditional-discovery paths with a temporary HOME.
 
 ## 📦 Dependencies
 
@@ -274,7 +274,7 @@ No npm/package-manager dependency was added, but the repo does rely on the GitHu
 
 ### ADR-007: Target-scoped canonical launcher without self-update
 
-**Decision**: Step 6 optionally installs exactly the `aisy.setup-ai` launcher for the confirmed target: `/aisy.setup-ai` at `~/.claude/commands/aisy.setup-ai.md` for Claude, or `$aisy.setup-ai` at `~/.codex/skills/aisy.setup-ai/SKILL.md` for Codex (with the documented `~/.agents/` fallback only when `.codex/` is absent). `both` is processed only when explicitly requested. The launcher copies the literal template retained from the bootstrap, never downloads `setup-ai.md` at invocation time, and is successful when path, bytes, transient SHA-256 and frontmatter pass; discovery is conditional.
+**Decision**: Step 6 optionally installs exactly the `aisy-setup-ai` launcher for the confirmed target: `/aisy-setup-ai` at `~/.claude/commands/aisy-setup-ai.md` for Claude, or `$aisy-setup-ai` at `~/.codex/skills/aisy-setup-ai/SKILL.md` for Codex (with the documented `~/.agents/` fallback only when `.codex/` is absent). `both` is processed only when explicitly requested. The launcher copies the literal template retained from the bootstrap, never downloads `setup-ai.md` at invocation time, and is successful when path, bytes, transient SHA-256 and frontmatter pass; discovery is conditional.
 
 **Discarded alternatives**: dual preflight/all-or-nothing installation; reading or writing both roots after a single-target choice; a self-updating launcher that re-fetches `setup-ai.md`; and creating a missing agent root.
 
@@ -282,7 +282,8 @@ No npm/package-manager dependency was added, but the repo does rely on the GitHu
 
 **Consequences**:
 - (+) A Claude-only or Codex-only run has zero reads, checks, or writes in the other agent's launcher root.
-- (+) The canonical `aisy.` name avoids collisions and aligns launcher discovery with all distributed skills.
+- (+) The canonical `aisy-` name avoids collisions and aligns launcher discovery with all distributed skills.
+- (+) The separator is a hyphen because Codex `$` mentions and the Agent Skills `name` rules do not accept dots.
 - (+) The launcher remains reproducible from its retained bootstrap bytes, without routine network work or hidden updates.
 - (-) A missing selected root prevents only that optional global launcher, even though local installation has completed.
 - Mitigation: report the exact expected root and do not create it; an explicit future reinstall may retry.
@@ -296,7 +297,7 @@ No npm/package-manager dependency was added, but the repo does rely on the GitHu
 - Shared skills and each platform's native agents are maintained manually; changes require keeping their explicit `catalog.yaml` entries current.
 - Requests to `raw.githubusercontent.com` are anonymous and subject to GitHub's unauthenticated rate limit.
 - Correct installation depends on the target agent faithfully following the natural-language instructions in `setup-ai.md`; there's no deterministic behavior guarantee like with a script.
-- The Codex global destination (`~/.codex/skills/aisy.setup-ai/SKILL.md`, fallback `~/.agents/skills/aisy.setup-ai/SKILL.md`) is best-effort until verified in a real Codex CLI install. If discovery differs, the launcher is inert rather than destructive; the selected-target contract and structural checks remain intact.
+- The Codex global destination (`~/.codex/skills/aisy-setup-ai/SKILL.md`, fallback `~/.agents/skills/aisy-setup-ai/SKILL.md`) is best-effort until verified in a real Codex CLI install. If discovery differs, the launcher is inert rather than destructive; the selected-target contract and structural checks remain intact.
 - Launchers do not self-update. Updating or reinstalling the toolkit is an explicit `setup-ai` maintenance action, not a background template refresh.
 - Step 6 can verify the selected written file, its bytes, transient SHA-256 and native frontmatter in a temporary HOME, but executable discovery/invocation is only asserted when the active session exposes a supported discovery check. It reports that limitation explicitly rather than treating it as a failed structural installation.
 
