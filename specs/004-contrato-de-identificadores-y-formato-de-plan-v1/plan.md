@@ -30,7 +30,8 @@ El plan usa el formato vigente mientras se construye v1. Los `Txx` son referenci
   - Evidence: `clarify` clasifica planes v0/v1/>1 y añade el paso 1m con los cinco pasos de migración de design.md. `plan-feature` remite a él. `verify-aisy-prefix.ps1` OK.
 - [x] @code-developer · T05 Proteger el progreso al aclarar: actualizar `clarify` para anunciar y editar la copia activa, preservar IDs y bloques completados, controlar descartes y desbloqueos explícitos, excluir dudas del progreso y derivar altas al siguiente ID o a otro plan al llegar a `T99`.
   - Evidence: `clarify` añade el paso 1p de edición protegida y la selección de copia común con 1m. Revisado contra FR-009 y `verify-aisy-prefix.ps1` OK.
-- [ ] @code-developer · T06 Evaluar completitud sin cerrar bloqueados: actualizar el filtro inicial de `clean-feature` para exigir al menos una tarea identificada y solo estados `[x]` o `[-]`. Mantener carpeta, issue y roadmap de los planes pendientes o bloqueados y conservar los demás criterios de cierre.
+- [x] @code-developer · T06 Evaluar completitud sin cerrar bloqueados: actualizar el filtro inicial de `clean-feature` para exigir al menos una tarea identificada y solo estados `[x]` o `[-]`. Mantener carpeta, issue y roadmap de los planes pendientes o bloqueados y conservar los demás criterios de cierre.
+  - Evidence: El paso 0 de `clean-feature` exige al menos una tarea y solo `[x]`/`[-]`, y omite los planes vacíos, pendientes, bloqueados o con versión mayor que 1. Un v0 cuenta cada casilla como tarea. `verify-aisy-prefix.ps1` OK.
 - [ ] @code-developer · T07 Documentar evidencia, gramática y JSONL: actualizar `AGENTS.md`, `ai-toolkit/README.md` y las variantes nativas de `tester`. Definir `design.md` y `verification.md` opcionales, ejemplos con enlaces, precedencia worktree/rama/main y los campos y conteos derivados de ambos registros JSONL.
 
 ## Lote 3 · Verificación y revisión

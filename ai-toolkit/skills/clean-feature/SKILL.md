@@ -27,12 +27,17 @@ Follow these steps in order.
 
 Use `Glob` to find all `specs/*/plan.md`. For each one:
 
-1. Read it with `Read`.
-2. Count the `- [ ]` lines (pending tasks).
-3. Count the `- [x]` lines (completed tasks).
-4. Count the `- [blocked]` lines (blocked tasks).
+1. Read it with `Read`, best effort and read-only. Do not validate or rewrite it: the v1 grammar is defined by the Step 5a contract of {invoke aisy-plan-feature}.
+2. Read the frontmatter `aisy_plan`:
+   - **Greater than 1**: skip the plan with a warning that its format is newer than this skill understands. Do not modify it.
+   - **Absent (legacy v0 plan)**: continue in best-effort mode. A v0 plan has no task IDs to tell tasks from doubts, so every checkbox line counts as a task in the next step. Never migrate or rewrite it here; a v0 plan with pending work is migrated with {invoke aisy-clarify}.
+   - **`1`**: continue.
+3. Collect the identified tasks: in a v1 plan, the checkbox lines with a `Txx` ID inside a batch (`## ... N · ...`); in a v0 plan, every checkbox line. Normalize `[X]` to `[x]`. In a v1 plan, checkboxes without `Txx` (for example `- [ ] Doubt: ...` under `## Dudas`) are not tasks: ignore them for progress and completeness.
+4. Count the identified tasks by state: `[x]` (done), `[-]` (dropped), `[ ]` (pending) and `[blocked]` (blocked).
 
-**"Completed" criterion:** the plan has no `- [ ]`. It may have `- [blocked]` (note it, but include it).
+**"Completed" criterion:** the plan has at least one identified task and every identified task is `[x]` or `[-]`. An empty plan (no identified tasks) is incomplete. A single `[ ]` or `[blocked]` task makes the plan incomplete.
+
+For each incomplete plan, skip it completely: do not run Steps 2-8 for it, and keep its folder, its GitHub issue (do not close it) and its roadmap row state untouched. Report it in one line with the reason (empty, pending, blocked or unsupported version).
 
 If there is no completed plan, inform the user and stop.
 
@@ -42,7 +47,7 @@ If there is no completed plan, inform the user and stop.
 
 #### If there is exactly 1 completed plan
 
-Report: `"Completed folder found: {path} ({N} tasks completed{, M blocked if applicable})"`. Proceed automatically to Step 2.
+Report: `"Completed folder found: {path} ({N} tasks completed{, M dropped if applicable})"`. Proceed automatically to Step 2.
 
 #### If there are 2 or more completed plans
 
@@ -335,7 +340,7 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 
 ### Notes
 
-- **Only delete what is `[x]`**: if a plan has `- [blocked]` but no `- [ ]`, include it but warn the user in Step 1.
+- **Only delete what is fully resolved**: a plan with any `[ ]` or `[blocked]` task, or with no identified tasks, is never cleaned up (Step 0).
 - **Do not modify specs for changes that do not come from the plan**: the audit is surgical, not a general refactor.
 - **Today's date**: get the current date with `Get-Date -Format "yyyy-MM-dd"` before starting.
 - **Optional specs**: if any of the specs listed in Step 3 does not exist on disk, skip it silently.
