@@ -48,7 +48,8 @@ Al finalizar los cambios, ejecutar una vez `powershell -NoProfile -ExecutionPoli
   - Evidence: Búsqueda de dev como rama en ai-toolkit/skills sin coincidencias; verify-aisy-prefix.ps1 exit 0 y git diff --check limpio. Recorridos pendientes de T06.
 - [x] T04 · @code-developer · Corregir atribución y limpieza de procesos: quitar la coautoría fija de `clean-feature` y emitirla solo si la sesión aporta evidencia permitida por el repositorio. Quitar el cierre por puerto de `implement-feature` y conservar sus demás pasos de finalización.
   - Evidence: git grep co-authored solo halla la regla condicional; implement-feature sin cierre por puerto (ya resuelto antes); verify-aisy-prefix.ps1 exit 0.
-- [ ] T05 · @code-developer · Alinear los README bilingües: calcular el total sobre rutas únicas declaradas en el catálogo integrado, aplicar el mismo valor en badge y texto y completar la secuencia de la tabla de `constitution` en ambos idiomas.
+- [x] T05 · @code-developer · Alinear los README bilingües: calcular el total sobre rutas únicas declaradas en el catálogo integrado, aplicar el mismo valor en badge y texto y completar la secuencia de la tabla de `constitution` en ambos idiomas.
+  - Evidence: catalog.yaml declara 15 rutas de skill únicas, igual que badge, texto y 15 filas de tabla en ambos README; fila de constitution completada.
 
 ## Lote 3 · Comprobación integrada
 

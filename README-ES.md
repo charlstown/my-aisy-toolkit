@@ -88,7 +88,7 @@ Para un fallo reproducible con una corrección localizada y verificable, pasa un
 
 | Skill | Qué hace |
 |-------|----------|
-| `/aisy-constitution` | Encadena product-spec y tech-spec para arrancar las specs raíz de un proyecto. |
+| `/aisy-constitution` | Encadena product-spec, tech-spec y roadmap para arrancar las specs raíz de un proyecto. |
 | `/aisy-product-spec` | Genera o actualiza `specs/product-spec.md` entrevistando al usuario. |
 | `/aisy-tech-spec` | Genera o actualiza `specs/tech-spec.md` (el cómo técnico) a partir del product-spec. |
 | `/aisy-roadmap` | Genera `specs/roadmap.md` a partir del product-spec y el tech-spec. |

@@ -92,7 +92,7 @@ For a reproducible bug with a localized, verifiable fix, pass a description or e
 
 | Skill | What it does |
 |-------|----------|
-| `/aisy-constitution` | Kicks off product-spec and tech-spec in sequence to bootstrap a project's root specs. |
+| `/aisy-constitution` | Kicks off product-spec, tech-spec, and roadmap in sequence to bootstrap a project's root specs. |
 | `/aisy-product-spec` | Generates or updates `specs/product-spec.md` by interviewing the user. |
 | `/aisy-tech-spec` | Generates or updates `specs/tech-spec.md` (the technical how) from the product-spec. |
 | `/aisy-roadmap` | Generates `specs/roadmap.md` from the product-spec and tech-spec. |
