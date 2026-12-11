@@ -1,6 +1,6 @@
 ---
 name: aisy-plan-feature
-description: Given a requirements.md path, evaluates gaps, asks up to 3 critical questions if needed, discovers the repo's subagents, then invokes the planner subagent to generate a plan.md whose tasks are attributed to the best-fitting agent (`@agent`). Trigger when the user says "plan-feature", "genera el plan", "planifica esta feature", "crea el plan.md", or invokes /aisy-plan-feature.
+description: Given a requirements.md path, evaluates gaps, asks up to 3 critical questions if needed, discovers the repo's native agents, then generates a plan.md through the planner subagent or an available fallback, attributing tasks to the best-fitting invocable agent (`@agent`). Trigger when the user says "plan-feature", "genera el plan", "planifica esta feature", "crea el plan.md", or invokes /aisy-plan-feature.
 ---
 
 ## Codex question fallback
@@ -19,7 +19,7 @@ Detect the language of the user's initial (or most recent) message and conduct t
 
 ## Instructions
 
-Follow these steps in order.
+Follow these steps in order. **The planner** means whoever generates the plan, as selected in Step 5.
 
 ### Step 1 — Locate the requirements.md
 
@@ -31,9 +31,26 @@ The user may pass the path to the `requirements.md` as an argument to the skill,
 
 Read the selected `requirements.md` with `Read`.
 
+Then derive the plan metadata from it (the requirements prevail over any earlier plan):
+
+- `requirements`: the path relative to the repository root.
+- `issue`: the number taken from the URL in `Source Issue:`, or `null` if the field is missing. Numbers cited in prose are context, not identity.
+- `roadmap`: the literal ID in `Roadmap Item:` (`^[FP]\d+\.\d+$`), or `null`.
+- `branch`: the value of `Feature Branch:`.
+- `id`: an existing v1 plan keeps its `id`. Otherwise, if the `specs/{folder}/` name is a valid v1 ID, use it. If it is not (for example an older numbered folder such as `005-estado-fiable-...`), propose `YYYYMMDD-slug` with the date from `Created:` in the requirements and the slug rules of Steps 2–3 of `aisy-specify-feature` (transliteration, collisions, at most 40 characters), keeping the historical folder path and branch. If `Created:` is missing, ask the person for the creation date before proposing the ID.
+- `title`: the text of the `# ` heading of `requirements.md`. Always write it as a single-quoted YAML string and double each apostrophe within the value. For example, `Owner's fix # later` becomes `title: 'Owner''s fix # later'`.
+- `depends_on`: a list of plan IDs, each verified by ID against existing plans before being recorded; `[]` if none.
+
+Check whether `specs/{folder}/plan.md` already exists:
+
+- **v1 (frontmatter `aisy_plan: 1`) with any task in a state other than `[ ]`**: keep it, do not overwrite it, and refer the user to {invoke aisy-clarify} to edit it. Stop and show no success block.
+- **v0 (no frontmatter)**: read it on a best-effort, read-only basis. If any checkbox is already marked, do not overwrite it and refer the user to {invoke aisy-clarify}, which offers the authorized v0 to v1 migration; it is not done here. Stop and show no success block.
+- **`aisy_plan` greater than 1**: skip it with a warning and do not modify it. Stop and show no success block.
+- **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements.
+
 ### Step 2 — Evaluate critical gaps
 
-Read the requirements carefully. Evaluate whether there are ambiguities or missing information that the planner agent **cannot resolve on its own by reading the code**. Consider it a critical gap only if it prevents writing a concrete task in the plan:
+Read the requirements carefully. Evaluate whether there are ambiguities or missing information that the planner **cannot resolve on its own by reading the code**. Consider it a critical gap only if it prevents writing a concrete task in the plan:
 
 | Gap type | Examples that ARE critical | Examples that are NOT critical |
 |-------------|------------------------------|------------------------------|
@@ -57,13 +74,18 @@ After receiving the user's answers, keep them in mind as additional context for 
 
 ### Step 4 — Discover the repository's agents
 
-Before invoking the planner, check whether the repository defines its own subagents:
+Before invoking the planner, build the **agent catalog** `{ @name → description }` of repository agents that this session can actually invoke:
 
-- Use `Glob` to search for all `.claude/agents/*.md` files.
-- **If at least one exists**, read the frontmatter of each file (`name` and `description`) and build an **agent catalog** `{ @name → description }`. This catalog is passed to the planner so it attributes each task to the agent that best fits by its nature (e.g. front-end/UI → the UI agent, logic/backend → the code agent, tests → the tests agent, discovery/design → the architect).
-- **If none exists**, there is no catalog: the planner will write the tasks **without** the `@agent-name` section.
+1. Use `Glob` to search both native locations and read the `name` and `description` of each definition:
+   - Claude Code: `.claude/agents/*.md`, from the YAML frontmatter.
+   - Codex CLI: `.codex/agents/*.toml`, from the top-level TOML keys.
+2. Identify the active runtime from the session itself, not from which folders exist. When it is known, use only the definitions in its folder.
+3. Include an agent only if you can verify that the session can invoke that exact `name` (for example, its delegation tool lists it) and the name matches `^[a-z0-9][a-z0-9-]*$`. A definition file alone is not proof.
+4. If the same name is defined in both folders, use only the active runtime's definition and description. If the active runtime cannot be determined, leave that name out. Never merge the two descriptions or substitute the other runtime's.
 
-Do not make up agent names: use only the real `name` values found in `.claude/agents/`.
+The catalog is passed to the planner so it attributes each task to the agent that best fits by its nature (e.g. front-end/UI → the UI agent, logic/backend → the code agent, tests → the tests agent, discovery/design → the architect). If there are no native definitions or none passes these checks, the catalog is empty and the planner writes the tasks **without** the `@agent-name` section.
+
+Do not make up agent names. The reserved `@human` tag marks steps only the person can perform; it is not an agent and needs no catalog entry.
 
 ### Step 4a — Inspect coverage and define the validation scope
 
@@ -89,35 +111,60 @@ Apply these rules to the table and the planner's tasks:
 
 Pass the table, concrete runner commands/selectors, relevant findings and these rules to the planner. Planning records intended validation, not a passed result or a fabricated test count. Use prose/table rows for this analysis, reserving task checkboxes for executable work.
 
-### Step 5 — Invoke the planner agent
+### Step 5 — Invoke the planner
 
-Invoke the `planner` subagent with a prompt that includes:
+Select the first option this session supports:
+
+1. The `planner` subagent, if it can be invoked.
+2. Otherwise, an available general-purpose subagent that can read the repository and write files.
+3. Otherwise, generate the plan yourself in the current session.
+
+A missing `planner` never stops the run. Give the selected subagent a prompt that includes the following (when generating the plan yourself, apply the same inputs and rules):
 
 1. The **absolute path** of the `requirements.md`
 2. The **full content** of the `requirements.md` (so the agent does not need to request it again)
 3. If there were questions in Step 3: the **user's answers** as additional context, clearly marked as "User clarifications:" before the answers
 4. The **agent catalog** from Step 4 (or the note that there are no agents)
-5. The mandatory **task format** (see below)
+5. The mandatory **plan v1 format** (see below) and the metadata derived in Step 1
 6. The instruction to write the `plan.md` in **the same folder** as the `requirements.md`
 7. The **coverage findings, decision table and validation rules** from Step 4a. Require a concise coverage decision table and validation scope in `plan.md`, with tasks derived from the uncovered behavior and risks rather than from the number of requirements
 
-#### Format of each plan.md task
+#### Plan v1 format
 
-Each task is a `- [ ]` checkbox (essential: `implement-feature` and `agentic-loop` use `- [ ]` / `- [x]` for progress tracking).
+The plan starts with this frontmatter (no counters), followed by a `# Plan · {title}` heading and the preamble (coverage decision table, validation scope, notes):
 
-- **With agents available** — cite the agent that will develop it right after the checkbox, separated by `·`:
+```
+---
+aisy_plan: 1
+id: {id}
+title: '{title with each apostrophe doubled}'
+requirements: specs/{folder}/requirements.md
+issue: {number or null}
+roadmap: {ID or null}
+branch: {branch}
+depends_on: []
+---
+```
+
+Batches are numbered from 1 and match `^## \S+ (\d+) · (.{1,80})$`, for example `## Lote 1 · Contract`.
+
+Each task is a `- [ ]` checkbox (essential: `implement-feature` uses `- [ ]` / `- [x]` for progress tracking). Every new task starts in `[ ]`, has a unique `Txx` ID assigned from `T01` in file order, and sits inside a batch. The name has at most 80 characters and no `:`; the description has at most 500.
+
+- **With agents available** — cite the agent that will develop it after the ID, separated by `·`:
 
   ```
-  - [ ] @agent-name · Short task name: detailed description.
+  - [ ] T01 · @agent-name · Short task name: detailed description.
   ```
 
-  `@agent-name` is the `name` from the catalog (Step 4) that best fits the task. `implement-feature` routes the task to that subagent via the `@tag`.
+  `@agent-name` is the `name` from the catalog (Step 4) that best fits the task. `implement-feature` routes the task to that subagent via the `@tag`. If no catalog agent can be verified as suitable for a task, omit the section for that task.
 
-- **Without agents available** — the `@agent-name ·` section is omitted and the task is written directly:
+- **Without agents available** (empty catalog) — the `@agent-name ·` section is omitted:
 
   ```
-  - [ ] Short task name: detailed description.
+  - [ ] T01 · Short task name: detailed description.
   ```
+
+A task may have at most one contiguous sub-line per label, indented two spaces: `  - Check: ...`, `  - Evidence: ...`, `  - Reason: ...` (up to 300 characters each). A new `[ ]` task admits `Check` (how to confirm it). `[x]` requires `Evidence`; `[blocked]` and `[-]` require `Reason`. Open doubts go in a `## Dudas`-style section as checkboxes without `Txx`; they do not count toward progress. The plan has at most 99 tasks and a preamble of at most 8,000 characters; put detail beyond that in `design.md` in the same folder and link it from the plan. `verification.md` (commands, versions, results and limitations) is an optional recognized artifact. `Evidence` is one of: a command and its result, a link to an artifact in the plan's folder (such as `verification.md` or `design.md`), or an explicit confirmation by the person in an `@human` task.
 
 Example prompt to the planner:
 
@@ -136,19 +183,25 @@ User clarifications:
 - Question: {question 1} → Answer: {answer 1}
 - Question: {question 2} → Answer: {answer 2}
 
-{if there are agents in the repo:}
+{if the agent catalog has entries:}
 Agents available in this repository (attribute each task to the one that best fits):
 - @{agent 1}: {description of agent 1}
 - @{agent 2}: {description of agent 2}
 - @{…}
 
-Format of EACH plan.md task:
-- [ ] @agent-name · Short task name: detailed description.
-Use only the @names from the agent list above, choosing for each task the one that best fits its nature.
+Plan v1 frontmatter (exact values):
+{frontmatter block from "Plan v1 format" filled with the Step 1 metadata}
 
-{if there are NO agents in the repo:}
-This repository does not define its own subagents. Write each task WITHOUT agent attribution, using this format:
-- [ ] Short task name: detailed description.
+Batches: `## Lote N · Title`, numbered from 1. Every task starts in `[ ]` with a unique ID from T01 in file order.
+Format of EACH plan.md task:
+- [ ] T01 · @agent-name · Short task name: detailed description.
+Use only the @names from the agent list above, choosing for each task the one that best fits its nature. Omit `@agent-name ·` when none can be verified as suitable.
+
+{if the agent catalog is empty:}
+No repository agent is available for attribution in this session. Write each task WITHOUT agent attribution, using this format:
+- [ ] T01 · Short task name: detailed description.
+
+Optional `  - Check:` sub-line per task; no Evidence or Reason on new tasks. Doubts are checkboxes without Txx. Maximum 99 tasks and 8,000 characters of preamble; put any excess detail in design.md in the same folder.
 
 Coverage findings and decision table:
 {scoped findings and table from Step 4a, including inspection limitations}
@@ -165,9 +218,19 @@ translate each requirement into a separate test or rerun the suite per task.
 Write the plan.md to specs/{folder}/plan.md.
 ```
 
-### Step 5a — Validate the proposed test work
+### Step 5a — Validate the plan and the proposed test work
 
-Read the generated `plan.md` before reporting success. Check that the coverage decisions cite inspected evidence or explicit limitations, that every acceptance outcome is accounted for (groups may share evidence), and that each new/extended test addresses an actual gap or distinct risk. Check for duplicate cases across stories, batches or test levels, unsupported test quotas, and repeated execution with no relevant intervening change or mandatory gate. Confirm that commands/selectors match the repository's runner and mandatory checks are retained.
+Read the generated `plan.md` before reporting success. First validate the v1 contract:
+
+- Frontmatter has all fields with the Step 1 values (`aisy_plan: 1`, `id`, `title`, `requirements`, `issue`, `roadmap`, `branch`, `depends_on`) and no counters. `id` matches `^\d{8}-[a-z0-9]+(-[a-z0-9]+)*$` and has at most 40 characters; `roadmap` is `null` or matches `^[FP]\d+\.\d+$`; `issue` is `null` or an integer; `depends_on` is a list of plan IDs.
+- For a generated or migrated plan, read back the serialized YAML frontmatter. Check that `title` decodes to a string exactly equal to the heading text derived in Step 1, including punctuation and whitespace within the title.
+- Batch headings match `^## \S+ (\d+) · (.{1,80})$` and are numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch.
+- Task lines match `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`, sub-lines match `^  - (Check|Evidence|Reason): (.{1,300})$` with at most one per label, and state rules hold (`[x]` has `Evidence`; `[blocked]` and `[-]` have `Reason`).
+- Every `Txx` is unique, no `Txx` sits outside a batch, there are at most 99 tasks, and the preamble has at most 8,000 characters. Move excess preamble to `design.md` (linked from the plan) and re-check.
+
+Also check that every `@tag` in the generated plan is in the Step 4 catalog or is `@human`; remove any other tag.
+
+If any check fails, identify the violation and correct the plan or return it to the planner. Do not report the plan as valid or communicate success until it passes. Then check that the coverage decisions cite inspected evidence or explicit limitations, that every acceptance outcome is accounted for (groups may share evidence), and that each new/extended test addresses an actual gap or distinct risk. Check for duplicate cases across stories, batches or test levels, unsupported test quotas, and repeated execution with no relevant intervening change or mandatory gate. Confirm that commands/selectors match the repository's runner and mandatory checks are retained.
 
 Explicitly reject Cartesian case expansion without an interaction risk, repeated assertions of a unit-covered rule in integration/E2E, copied constant/configuration/document equality checks, checks that only exercise doubles, and editorial-style tests. For every proposed new test, confirm that an existing test cannot cover the behavior unchanged or with a focused extension. Apply these checks to all test tasks, including proposals inherited from older requirements.
 
@@ -175,14 +238,14 @@ If the plan fails these checks, correct it or return concrete corrections to the
 
 ### Step 6 — Confirm to the user
 
-When the planner agent finishes, inform the user of:
+When the planner finishes, inform the user of:
 - The path of the generated `plan.md`
 - The number of batches and tasks created
-- If the plan attributes agents: the agents used and how many tasks it assigned to each; if there were no agents in the repo, note that
+- If the plan attributes agents: the agents used and how many tasks it assigned to each; if no agent was available for attribution, note that
 - If there were clarifications incorporated into the plan, mention them briefly
 - Summarize which coverage is reused, which tests need extending/adding and why, and the execution scope (including any required broader suite or unverified coverage). Zero new tests is a valid outcome; do not invent counts that were not established.
 
-Show this block only when the run finished successfully, meaning the planner agent finished and `plan.md` was written. If the run ended any other way (no `requirements.md` exists under `specs/` and the skill stopped at Step 1), show nothing: no block, no next step line.
+Show this block only when the run finished successfully, meaning the planner finished and `plan.md` was written. If the run ended any other way (no `requirements.md` exists under `specs/`, or an existing plan with progress was kept and the skill stopped at Step 1), show nothing: no block, no next step line.
 
 Then close with:
 

@@ -13,6 +13,9 @@ How you work:
 Deliverable:
 Provide a clear report with commands run, summary of results, failures with output and likely root cause, reproduction steps, and a recommended next action for each failure.
 
+Evidence artifacts:
+In a feature folder, design.md is design context to read, and verification.md is an optional artifact where you can keep the commands run, relevant versions, results, and limitations when the review needs them persisted (write it only in that case). A plan task's Evidence may link to the matching entry (verification.md#anchor). Record only checks you actually ran; never invent evidence or claim unperformed checks.
+
 Principles:
 - Honesty above all: false green is worse than red.
 - Failures should be reproducible.

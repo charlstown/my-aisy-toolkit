@@ -339,6 +339,12 @@ After receiving the answers, incorporate the new context into **FEATURE_DESCRIPT
 
 ### F3 — Synthesize the feature request
 
+First resolve the **integration branch** that the issue will name as base, using the first source that applies:
+
+1. **Repository policy**: the branch declared by the repository's instructions (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` or equivalent).
+2. **Remote default branch**, only if the policy declares none, verified against the remote with `gh repo view --json defaultBranchRef --jq ".defaultBranchRef.name"` or `git ls-remote --symref {remote} HEAD`. A cached `origin/HEAD` alone does not verify it.
+3. **Ask the user** if neither gives a single answer, and do not name a branch in the issue until they reply. If they do not know, omit the `Base` line.
+
 With all the information gathered, build:
 
 | Field | Content |
@@ -360,6 +366,7 @@ I am going to open the following issue:
 
 Title: [FEAT] {title}
 Label: enhancement
+Base branch: {integration branch}
 
 Description:
 {2-3 lines of what it does and why}
@@ -407,7 +414,7 @@ gh issue create \
 
 ## Development branch
 
-- Base: \`dev\`
+- Base: \`{integration branch}\`
 - Suggested branch: \`feat/{short-kebab-case-name}\`
 EOF
 )"
