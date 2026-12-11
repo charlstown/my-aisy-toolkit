@@ -42,6 +42,15 @@ Los agentes, que sí son específicos de cada herramienta, se almacenan por sepa
 - Cuando cambie un agente, actualizar únicamente su variante nativa correspondiente y documentar cualquier diferencia deliberada entre agentes.
 - Revisar en la PR que los perfiles `default`, `ui-ux` y el pack `utils` conservan la cobertura funcional acordada para ambos instaladores, sin crear copias de una misma skill.
 
+## Contrato de identificadores de features y planes
+
+Las skills de especificación comparten estas identidades. La gramática completa del plan v1, los artefactos opcionales y la proyección JSONL están publicados en [`ai-toolkit/README.md`](ai-toolkit/README.md#feature-identity-and-plan-format-v1); no se duplican aquí.
+
+- **ID de feature, carpeta y plan:** `YYYYMMDD-slug`, de hasta 40 caracteres. Ante una colisión se usa el primer sufijo libre desde `-2`. Una carpeta nueva se llama como su ID; un plan migrado conserva su ruta numerada histórica.
+- **ID de ítem de roadmap:** `^[FP]\d+\.\d+$`. Es estable y queda reservado al retirar el ítem.
+- **`Source Issue:` y `Roadmap Item:`:** cabeceras de `requirements.md` (en ese orden) de las que el plan deriva `issue` y `roadmap`. Los requisitos prevalecen sobre un plan anterior.
+- **`depends_on`:** lista de IDs de plan verificados, nunca issues, ítems de roadmap, ramas ni números de tarea.
+
 ## Preguntas de las skills compartidas
 
 Claude Code conserva el mecanismo de preguntas indicado por cada skill. Para Codex, cuando una skill compartida necesite información o una decisión, usa su herramienta nativa de preguntas si está disponible; si no, usa el diálogo conversacional.
