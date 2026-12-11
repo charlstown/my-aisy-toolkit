@@ -403,8 +403,14 @@ Before committing, make sure that only the cleanup will be published. With a rem
 
 Add a `Co-Authored-By` trailer, as the last line after a blank line, only if the current session provides verifiable attribution for this execution (the exact name and email) and the repository's policy permits it. Otherwise omit it. Never guess a model name or email, or copy them from earlier commits.
 
+Stage only what this run changed: the deleted folders that had tracked files, the specs edited in Step 4, and `specs/roadmap.md` if Step 6.7 or 6.9 edited it. Never run `git add -A` without paths or `git add .`: other untracked or modified files in the repository stay out of the commit. Before committing, `git diff --cached --name-only` must list only files under those paths; if it lists anything else, leave the index as it is, report it and stop.
+
 ```powershell
-git add -A
+git add -A -- "specs/{folder-A}" "specs/{folder-B}" "specs/tech-spec.md"
+git diff --cached --name-only
+```
+
+```powershell
 git commit -m "$(cat <<'EOF'
 chore: clean up completed folders and update specs
 
