@@ -4,7 +4,7 @@
 > | **Status** | 🟡 Draft |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-10 |
+> | **Updated** | 2026-12-11 |
 > | **Version** | v0.1 |
 > | **ProductSpec** | [[product-spec]] |
 
@@ -12,7 +12,7 @@
 
 > **Current catalog architecture.** `ai-toolkit/skills/<name>/SKILL.md` is the sole distributable skill source. Native installs copy it byte-for-byte. Native agents are stored independently under `ai-toolkit/agents/claude/` and `ai-toolkit/agents/codex/`, with literal source paths in `/catalog.yaml`. The experimental route may adapt a copy under ADR-008.
 
-This document covers `setup-ai`, its `default` and `ui-ux` profiles and `packs.utils`, the experimental project-level installation route in `setup-other.md`, and the separately activated local observability module. [[product-spec]] defines the product behavior.
+This document covers `setup-ai`, its `default` and `ui-ux` profiles and `packs.utils`, the experimental project-level installation route in `setup-other.md`, and the separately activated local observability module. It also covers the technical contracts shared by the distributed spec-driven skills (plan format, execution state, batch review) and the optional unattended runner under `tools/unattended/`. [[product-spec]] defines the product behavior.
 
 ## 🧱 Tech Stack
 
@@ -26,9 +26,11 @@ This document covers `setup-ai`, its `default` and `ui-ux` profiles and `packs.u
 | File transport | Direct HTTPS to `raw.githubusercontent.com` | — | The agent evaluates compatible direct methods once, reuses the most stable byte-preserving method, and never substitutes search, cache, listing, or another URL |
 | Experimental installation | Agent-interpreted Markdown (`setup-other.md`) | — | The selected product's official documentation determines project destinations and allowed transformations. |
 | Local observability (optional) | `Observe.ps1`, `Set-Observability.ps1`, native asynchronous hooks and local JSONL | Windows PowerShell 5.1 | Deterministic activation and capture with Windows and Git. |
+| Feature execution state | Markdown `plan.md` (format v1, YAML frontmatter) and `progress.md`, versioned in Git | `aisy_plan: 1` | One human-readable state that any agent can resume, with Git as its history (ADR-011, ADR-015). |
+| Unattended runner (optional, not distributed) | `tools/unattended/aisy_unattended.py`, standard library only | Python 3 | Shell-free process launch, strict JSON validation and timeouts, testable on Windows and Unix (ADR-016). |
 
 > [!tip] Installer dependencies
-> The Markdown installation flows use the running agent's tools and require no additional runtime. Optional observability uses the Windows PowerShell and Git already available in its supported environment.
+> The Markdown installation flows use the running agent's tools and require no additional runtime. Optional observability uses the Windows PowerShell and Git already available in its supported environment. The unattended runner needs Python 3, but `setup-ai` never copies it.
 
 > [!tip] Internal vs. distributed catalog
 > This repo's own local configuration is not a distribution source. The distributable catalog is explicit: shared skills live only in `ai-toolkit/skills/<name>/SKILL.md`, while native agents live in their platform-specific directories. `catalog.yaml` declares every source path literally; no profile-folder convention, remote directory listing, or runtime conversion determines installed content.
@@ -97,6 +99,19 @@ Distributable source of truth for all shared skills. Each skill is a single `ai-
 
 The experimental route uses those same sources and can change a destination's naming, metadata, or invocation references according to documented requirements. It leaves the tracked source intact.
 
+The spec-driven skills share these contracts:
+
+| Skill | Technical responsibility |
+|---|---|
+| `roadmap`, `constitution` | `specs/roadmap.md` holds open phases (at most one `🟢 Active`) with item tables `ID \| Feature \| Depends on \| Status \| Issue`, and condensed `Closed phases`. An existing roadmap is only updated (open, close, replan), keeping IDs and history, including when `constitution` regenerates all specs. |
+| `specify-feature` | Merges roadmap rows and open issues, deduplicated by canonical issue URL; assigns feature IDs (ADR-011); writes `requirements.md` with a `Spec impact` inventory; its orchestrator alone updates the roadmap. |
+| `plan-feature`, `clarify` | Generate and validate plan v1; `clarify` edits it under protected rules and performs authorized v0 migration (ADR-012). `plan-feature` reads `.claude/agents/*.md` or `.codex/agents/*.toml` according to the active runtime, attributes only agents the session can invoke, and falls back to a general-purpose subagent or itself when there is no `planner`. |
+| `implement-feature` | Executes plans in isolated worktrees with persisted evidence and batch review (ADR-013 to ADR-015, ADR-017). It leaves development processes running. |
+| `clean-feature` | Audits the real delivery diff (PR, or verified base and head commits), requires any batch approvals, and moves `design.md` decisions into this TechSpec before deleting a folder. The issue comes only from `Source Issue:` or the linked roadmap row, whose `Status` cell is the only roadmap edit. Missing evidence keeps the folder. |
+| `quick-fix` | Delivers a reproducible, localized bug fix on a branch without `requirements.md` or `plan.md`. Changes to architecture, public contracts, data or permissions hand off to the full workflow. |
+
+`implement-feature`, `clean-feature` and `new-issue` resolve the integration branch from repository policy, then from the remote's verified default branch, and otherwise ask.
+
 #### `ai-toolkit/agents/` — Native agent catalog
 
 Native source of truth for agents: Claude Markdown in `ai-toolkit/agents/claude/*.md` is installed literally in `.claude/agents/`; Codex TOML in `ai-toolkit/agents/codex/*.toml` is installed literally in `.codex/agents/`. `catalog.yaml` decides which explicit artifacts belong to each selected profile or pack.
@@ -108,6 +123,10 @@ Other can derive agents only from `profiles.<profile>.agents.claude`. The Claude
 `setup-observability.md` asks for the action and runtime, stages two scripts, validates their pinned SHA-256, invokes activation, and reports the result. `Set-Observability.ps1` implements `Enable`, `Disable`, and `Remove`, stages updates with rollback on failure, and preserves existing hooks. `Observe.ps1` is invoked asynchronously by each registered event and writes sanitized JSONL when capture is enabled.
 
 Hooks are stored per worktree in `.claude/settings.local.json` or `.codex/hooks.json`. Git's `info/exclude` covers the local hook file. The writer, `config.local.json`, and logs live under `aisy/observability/` in the path returned by `git rev-parse --git-common-dir`. `Disable` removes the toolkit hooks from the current worktree. `Remove` also deletes the shared writer and config after the last worktree stops using them. Logs and exclusions are retained.
+
+#### `tools/unattended/` — Unattended runner
+
+`aisy_unattended.py` repeatedly launches one bounded agent session of `implement-feature` against a single `plan.md` in a linked worktree. It sits outside `ai-toolkit/` and `catalog.yaml`, so installations do not receive it (ADR-016).
 
 #### `.claude/` — Internal Claude Code setup (this repo only)
 
@@ -133,6 +152,9 @@ Presents the kit, documents both installation methods and the experimental Other
 | Stage observability scripts | Direct download and pinned SHA-256 verification | `ai-toolkit/observability/` on GitHub | The temporary downloads are removed when setup ends. |
 | Register observability hooks | Windows PowerShell and Git | Native local hook files and shared Git directory | Activation uses process-scoped `RemoteSigned` and preserves existing hooks. |
 | Capture events | Asynchronous runtime hooks invoke the writer | Git-local JSONL | No external service. Failed writes are silent. |
+| Isolate and record plan execution | `git worktree`, validated-tree commits | Local Git | One worktree per plan; one commit per task result and per review record. |
+| Deliver a completed plan | `git push` without force, `gh pr list` / `gh pr create` | Repository remote and GitHub | The PR cites `Refs #N`; `clean-feature` closes the issue later. |
+| Run an unattended session | `claude -p` (or `codex exec`) with the prompt on stdin and a JSON result schema | Local agent CLI | Uses the user's existing login and permission settings. |
 
 > [!warning] Anonymous GitHub rate limit
 > Requests to `raw.githubusercontent.com` carry no authentication and share GitHub's unauthenticated per-IP rate limit. Profiles with many files could approach that limit on fast, consecutive installations.
@@ -151,6 +173,8 @@ Presents the kit, documents both installation methods and the experimental Other
 | Other candidate | Compatibility is unconfirmed or replacement permission is declined | Preserve the existing file when present and report the omission with its reason | An unavailable runtime check is reported as `unverified`. |
 | Observability activation | Unsupported environment, SHA-256 mismatch, tracked or invalid hook configuration, or a failed command check | Stop the attempted change, restore affected files on failure, and report the cause | An existing tracked or invalid hook file is left untouched. |
 | Observability writer | Timeout, unwritable directory, or invalid event data | Drop the failed write or omit invalid fields | Capture failures do not interrupt the agent. |
+| Plan execution | Unverifiable copy, ambiguous interrupted state, failed commit, or no worktree support | Stop that plan and preserve worktree, index and commits | Never `reset`, `stash`, `--force` or `--no-verify`; no fallback to the main working tree. |
+| Unattended runner | Invalid invocation, `blocked`, session limit, session failure or invalid result | Exit with the code defined in ADR-016 and keep the worktree | No interactive questions and no permission escalation. |
 | Global launcher (Step 6) | Selected root is absent | Report the expected root and skip the global write | No root is created; the other target is not accessed. |
 | Global launcher copy or verification (Step 6) | Permission denied, byte/hash/frontmatter mismatch, or available discovery failure | Report the selected target, destination, and concrete result; do not delete copies | Discovery is conditional. Its absence is a limitation, not a failed structural verification. |
 
@@ -202,6 +226,8 @@ The persistent contract test `.github/scripts/verify-setup-fetch-contract.test.s
 
 The `.github/workflows/verify.yml` Windows job runs `verify-aisy-install-matrix.ps1`, `verify-aisy-prefix.ps1`, and `verify-observability.ps1`. The first two check simulated installation and catalog naming. The observability runner checks script hashes, event sanitization and storage, rotation and retention, activation, rollback, and preservation of existing hooks.
 
+The unattended runner has `unittest` tests that replace the agent runtime with mocks or fake scripts: `python -m unittest discover -s tools/unattended -p "test_*.py"` (`py -3` also works on Windows). They are run manually; `verify.yml` does not include them. The workflow skills are instructions, verified through disposable Git repositories and agent sessions.
+
 ## 🔌 Deployment
 
 ```mermaid
@@ -230,12 +256,14 @@ None. There is no build step: content is served as-is from the main branch.
 
 ```
 None for the Markdown installer. Optional observability requires Windows PowerShell 5.1 (powershell.exe) and Git.
+implement-feature requires Git with worktree support; PR and issue operations use the GitHub CLI (gh).
+The optional unattended runner requires Python 3 (standard library only), Git, and an authenticated claude executable on PATH (not a .cmd/.bat launcher).
 ```
 
 **Dev**
 
 ```
-No additional packages. The PowerShell checks use Windows PowerShell 5.1 and Git.
+No additional packages. The PowerShell checks use Windows PowerShell 5.1 and Git; the runner tests use Python's unittest.
 ```
 
 GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `verify.yml` job on `windows-latest`.
@@ -359,13 +387,97 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 
 **Consequences**: Existing hooks are preserved. Cleanup touches only closed files. Abrupt termination can lose pending events. Codex events cannot be attributed to skills, and the toolkit records no costs. Moving the repository requires enabling the hooks again because they reference the writer by absolute path.
 
+### ADR-011: One feature identity and a Markdown plan format v1
+
+**Decision**: Each feature has one ID, `YYYYMMDD-slug` (`^\d{8}-[a-z0-9]+(-[a-z0-9]+)*$`, at most 40 characters; non-ASCII letters transliterated; on collision the existing ID stays and the new one takes the first free suffix from `-2`). A new folder is named after it. The full grammar is published in [`ai-toolkit/README.md`](../ai-toolkit/README.md#feature-identity-and-plan-format-v1):
+
+- **Frontmatter**: `aisy_plan: 1`, `id`, `title` (single-quoted, equal to the requirements heading), `requirements` (repo-relative path), `issue` (number or `null`), `roadmap` (ID or `null`), `branch`, `depends_on`. No progress counters.
+- **Body**: numbered batches; tasks with a unique `Txx`, optional `@agent` and state `[ ]`, `[x]`, `[blocked]` or `[-]`; sub-lines `Check`, `Evidence`, `Reason`. `[x]` requires `Evidence`; `[blocked]` and `[-]` require `Reason`. Checkboxes without `Txx` are doubts, not progress. At most 99 tasks and 8,000 preamble characters; extra detail goes in `design.md`, evidence in `verification.md`.
+- **Authority**: an existing v1 `id` is kept. The issue comes from the `Source Issue:` URL and the roadmap item from `Roadmap Item:` (`^[FP]\d+\.\d+$`, stable across phase moves and reserved once retired), both headers of `requirements.md`, which prevail over an older plan. Numbers in prose are context only. `branch` and `requirements` come from the plan, never from the folder name or title. `depends_on` lists verified plan IDs only.
+- **Completeness**: at least one task and only `[x]` or `[-]`.
+- **Projection**: an external reader may emit one `plan` and one `task` JSONL record per valid v1 plan from a single effective copy (`source`: `worktree`, `branch` or `main`), deriving all counts. The toolkit publishes this contract and ships no projection tool.
+
+**Context**: Identity was inferred from folder names, titles and issue numbers in prose, and checkbox counting mixed notes with tasks. Stable explicit IDs let skills and external readers link requirements, plans, roadmap rows and dependencies without guessing.
+
+**Consequences**: Skills validate the same grammar (`plan-feature` Step 5a). A valid plan with progress is not regenerated; it is edited through `clarify`, which never renumbers tasks or alters completed ones.
+
+### ADR-012: Single effective plan copy and authorized v0 migration
+
+**Decision**: Plans are discovered across `git worktree list --porcelain`, grouped by `id`, preferring the declared branch's worktree, then `git show <branch>:<path>`, then the main working tree. Plan and requirements are read from the same copy, states from different copies are never combined, and an invalid preferred copy is reported rather than bypassed. Writes go to the declared branch's worktree, or to the current checkout if the branch does not exist yet; a branch without a worktree needs a checkout, a worktree or explicit confirmation. A v0 plan (no frontmatter) is read-only, and a version above 1 is skipped. `clarify` migrates a pending v0 plan only with explicit authorization: it keeps the historical path and branch, preserves order, agents, states and evidence, assigns free `Txx` IDs, moves over-limit text to `design.md`, asks for missing evidence instead of downgrading a state, validates the result and leaves v0 untouched on any doubt or concurrent change. A numbered folder gets an ID dated from the requirements' `Created:`.
+
+**Context**: Branches and worktrees hold diverging copies of one plan, and historical plans lack task IDs and may exceed v1 limits. Silent conversion or merging copies could invent progress or lose evidence.
+
+**Consequences**: `implement-feature` executes only valid v1 plans and refers pending v0 plans to `clarify`.
+
+### ADR-013: One writer per plan, isolated worktree, and validated-tree commits
+
+**Decision**:
+
+- Each plan runs in its own worktree on its declared branch. Without worktree support execution stops; there is no `git checkout -b` fallback.
+- One writer per plan owns `plan.md`, `progress.md`, Git and publication: the orchestrator in sequential mode, the plan's worker in parallel mode (the coordinator only reads and summarizes). Task agents edit their task's files and return a report. A parallel worker never asks questions; it stops and reports. If workers cannot dispatch task agents and the judge, execution is sequential.
+- The plan folder is imported from the main working tree, which is never written, comparing paths and Git blob hashes (so line-ending filters do not cause false differences). A copy whose provenance cannot be established stops the plan.
+- The first dispatch of a task needs a clean worktree. Each `[x]` or `[blocked]` result is one commit with the plan block, its progress entry and the task's changes (`{type}: {id} {Txx} {title}`, without issue-closing syntax).
+- Commits use a validated tree: stage only approved paths, `write-tree`, load that tree into a temporary index (`GIT_INDEX_FILE`), commit with hooks active and no pathspec, then verify parent, tree, real index and files.
+- Resume order is import, then an uncommitted coherent result (committed without re-running the task), then the first pending task. Anything ambiguous stops for human review.
+
+**Context**: Two writers could overwrite state, `git add -A` per batch mixed unrelated work and let a later block drag finished results, and a pathspec commit can record bytes changed after validation. A temporary index separates the approved tree from concurrent staging. Running in the main working tree would break source isolation.
+
+**Consequences**: Failures preserve files, index and commits. Unattended sessions use the weaker protocol of ADR-017.
+
+### ADR-014: Evidence-gated results, explicit dependencies, and conservative delivery
+
+**Decision**:
+
+- A task agent ends with `STATUS: COMPLETED | BLOCKED: <reason>` and `EVIDENCE:`. `[x]` needs a command with its result, a link to an artifact in the plan folder, or, only for `@human` tasks, the person's confirmation. Agents never execute `@human` tasks. Block and insufficient report share a single retry.
+- Agents receive only the frontmatter, preamble, current batch heading, their task block, the requirements path and the progress record.
+- Dependencies come only from `depends_on`. Cycles, absent, blocked or unrecorded dependencies stop dependents while other plans continue. Shared files only raise a merge-conflict warning.
+- Publication requires a complete, committed, clean and approved plan. The PR follows the repository's base and title conventions (or the verified remote default branch) and cites `Refs #N`, never closing keywords. A complete but undelivered plan can be resumed for finalization only.
+- The worktree is removed from the main repository, without `--force`, only after verified publication and when it has no changes or files, ignored ones included. The branch is kept.
+
+**Context**: A textual claim of completion was enough to mark a task, and inferred dependencies were unreliable. Closing keywords would close the issue on merge before `clean-feature` audits the delivery. `git worktree remove` silently deletes ignored files, and on Windows running it from inside the worktree fails after emptying it.
+
+**Consequences**: Evidence is checked for form and relevance, not re-executed, so a fabricated result could pass; batch review and linked verification artifacts mitigate this.
+
+### ADR-015: Versioned task memory and batch review in `progress.md`
+
+**Decision**: `plan.md` stays authoritative for task state; `progress.md`, next to it and written only by the plan writer, keeps one current entry per `Txx` (memory for the next agent) and one record per batch. The preamble line `Batch review: required`, added when a plan is first executed under this protocol, makes approval mandatory without changing the v1 grammar. When a batch is resolved, the native `judge` receives the full base-to-tip diff (excluding `progress.md`) and the requirements at that tip. Each record fixes `Base`, `Punta` (tip) and `Requisitos` (blob); each round is committed `in_progress` before the call, then as `PASS`, `CHANGES_REQUESTED` or `invalid`. A cycle has at most two rounds, and an interrupted or invalid call consumes one. Findings go back to the responsible task; exhaustion blocks the task or the batch. A new cycle needs an identifiable correction or the person's authorization. Publication, dependency completion, the runner and `clean-feature` all require a current, versioned `PASS` covering every delivered change. Record tokens are literal (Spanish) in every language.
+
+**Context**: The next agent needs earlier results without a second editable state; Git keeps old versions. The mark keeps the obligation verifiable even if `progress.md` is missing. Pinning commits makes the exact reviewed diff reproducible, and versioning each round stops an interruption or runtime change from resetting the limit or turning a lost response into approval.
+
+**Consequences**: Unmarked older plans keep their previous behavior. Missing or stale approval evidence blocks publication and defers cleanup.
+
+### ADR-016: Separate Python runner for bounded unattended sessions
+
+**Decision**: `tools/unattended/aisy_unattended.py --plan <plan.md> --runtime claude|codex --max-sessions <N> [--session-timeout <s>]` (default 3600) launches one session at a time, each processing at most one task or review correction, with no push, PR or worktree removal. The plan must belong to a linked worktree. The prompt goes through stdin, arguments are a list without a shell, `.cmd`/`.bat` launchers are rejected, no model is pinned, and a timeout or Ctrl+C kills the session's process tree.
+
+- **Result contract**: exactly `{"status": "continue"|"done"|"blocked", "reason": string}`, non-empty reason when blocked, no duplicate keys. The runner revalidates it even when the runtime enforces the schema.
+- **Claude adapter**: `claude -p --permission-prompts none --permission-mode acceptEdits --output-format json --json-schema <schema> --no-session-persistence`; only `structured_output` of a successful envelope is read. No `--dangerously-skip-permissions`, `bypassPermissions` or `--bare` (the last one ignores the subscription login and `CLAUDE.md`).
+- **Codex adapter**: `codex exec -c 'approval_policy="never"' --ephemeral -s workspace-write -C <worktree> --output-schema <file> -o <file> -`. The global `-a never` was not honored in testing.
+- **`done`** is accepted only with a clean worktree, every task in `HEAD` resolved and, for marked plans, every batch `approved` with a final `PASS`. The full diff gate stays in the skills.
+- **Exit codes**: `0` done, `1` internal error, `2` invalid invocation, `3` blocked, `4` session limit, `5` session failure or invalid result, `130` interrupted.
+
+**Context**: Python allows shell-free arguments, strict JSON validation, timeouts and fake-process tests on Windows and Unix without adding installer dependencies. PowerShell was discarded as less portable and a shell script for its quoting variability. Living outside the distributed tree preserves the installer's zero-runtime rule (ADR-001); `.github/scripts/` was rejected because it belongs to CI.
+
+**Consequences**: Sessions load the user's and project's hooks, instructions and settings and skip the trust dialog, so run it only in trusted repositories. The runner never creates or widens permissions.
+
+### ADR-017: Simplified commits for unattended mode, Claude Code only
+
+**Decision**: Unattended sessions replace the temporary-index protocol with plain, literal, single `git` commands (no environment variables, substitution, chaining or redirection): check branch, `HEAD` and an empty index, `git add -A -- <approved paths>`, verify the index, `git commit -m` with hooks, then verify the result. A mismatch or permission denial ends `blocked` without trying another command form. The user must allow `Bash(git add *)` and `Bash(git commit *)`, plus any other command a task needs. Codex CLI is not supported in this mode.
+
+**Context**: Claude Code denied the commands that use `GIT_INDEX_FILE` even with `Bash(git *)` allowed, and permissions were not to be widened. In a linked worktree the Git directory lies outside Codex's `workspace-write` sandbox, so it cannot create `index.lock`; the sandbox is not widened either.
+
+**Consequences**: Weaker guarantee than ADR-013: anything staged by another process between the last check and the commit is included and only detected afterwards. Interactive mode keeps ADR-013. The runner keeps the Codex adapter and warns on stderr.
+
 ## ⚠️ Known Limitations
 
 - CI verifies the simulated installation matrix, prefix contract, and observability scripts. The network-free shell test for setup fetch recovery runs separately. Checking the behavior of installation in a real agent session still requires a scratch repo.
 - Other is experimental and project-scoped. The evidence available for each product and session determines which artifacts can be installed and which checks can be verified.
 - Observability v1 requires Windows. Claude Code was tested in non-interactive `claude -p` sessions and Codex CLI in an interactive session with a simulated provider. Those tests preceded the current activation script and Git-local hook command. The current commands were verified by direct execution. Authenticated Codex providers, subagent hooks, hook reloading, and abrupt shutdown remain unverified.
 - Observability may lose asynchronous events on exit. Use `UserPromptSubmit` to count executions. Claude Code main-session events do not supply model or token counts, and neither runtime's hooks expose cost.
-- Codex CLI support is best-effort: it hasn't been possible to verify it in a real Codex environment.
+- Codex CLI support is best-effort. Real sessions (0.175.0) exercised native-agent planning, integration-branch resolution, the spec audit in `clean-feature` and the `@human` pause; task delegation, parallel execution, publication and the `quick-fix` hand-off remain unverified, and unattended mode is unsupported.
+- Unattended mode was verified end to end only with Claude Code on Windows, with one two-task batch. Judge corrections, batch blocking, interrupted-session recovery and the minimal permission rules were not exercised in real sessions.
+- A new feature branch starts from the main working tree's `HEAD`; a dependency that is complete but not yet merged into that base is not detected.
+- `depends_on` resolves only against plans still discoverable in worktrees, so a dependency whose folder was already cleaned up is treated as absent.
 - Shared skills and each platform's native agents are maintained manually; changes require keeping their explicit `catalog.yaml` entries current.
 - Requests to `raw.githubusercontent.com` are anonymous and subject to GitHub's unauthenticated rate limit.
 - Correct installation depends on the target agent faithfully following the natural-language instructions in `setup-ai.md`; there's no deterministic behavior guarantee like with a script.

@@ -4,7 +4,7 @@
 > | **Status** | 🟢 Locked for F1.4 |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-10 |
+> | **Updated** | 2026-12-11 |
 > | **Version** | v0.1 |
 
 ---
@@ -15,7 +15,7 @@
 
 Página de entrada del repo (GitHub). Un desarrollador que no conoce el kit debe entender qué es, decidir instalarlo y completar la instalación sin salir del documento, en menos de 2 minutos ([[004-readme-as-product-front]] FR-001/FR-009, SC-001/SC-002).
 
-Referencia de estilo: [FlorianBruniaux/claude-code-ultimate-guide](https://github.com/FlorianBruniaux/claude-code-ultimate-guide) — pero **simplificado**: ese README sostiene un recurso de 24k líneas con badges densos, Mermaid, `<details>` y star-history; este kit son 12 skills + 6 agents, así que se toma solo el patrón de "badges discretos de estado" y se descarta el resto (Mermaid, collapsibles, comparativas, ecosistema).
+Referencia de estilo: [FlorianBruniaux/claude-code-ultimate-guide](https://github.com/FlorianBruniaux/claude-code-ultimate-guide) — pero **simplificado**: ese README sostiene un recurso de 24k líneas con badges densos, Mermaid, `<details>` y star-history; este kit son 15 skills + 6 agents, así que se toma solo el patrón de "badges discretos de estado" y se descarta el resto (Mermaid, collapsibles, comparativas, ecosistema).
 
 ---
 
@@ -25,7 +25,7 @@ Referencia de estilo: [FlorianBruniaux/claude-code-ultimate-guide](https://githu
 ┌────────────────────────────────────────────────┐
 │ # My AIsy Toolkit                               │ ← H1
 │ [version] (dinámico, shields.io, for-the-badge) │ ← badge de versión, bloque separado
-│ [skills-12] [agents-6] [updated-YYYY-MM-DD]     │ ← badges shields.io, style=flat-square
+│ [skills-15] [agents-6] [updated-YYYY-MM-DD]     │ ← badges shields.io, style=flat-square
 │ Pitch de 1 párrafo ("Keep it AIsy")             │
 ├────────────────────────────────────────────────┤
 │ ## 🔥 Why                                       │ ← 4 bullets, problema → solución en 1 frase
@@ -36,8 +36,10 @@ Referencia de estilo: [FlorianBruniaux/claude-code-ultimate-guide](https://githu
 │  3. párrafo sobre Other (experimental)          │ ← enlaza setup-other.md
 │  4. bloque de código: /constitution              │
 ├────────────────────────────────────────────────┤
+│ ## 🔁 How it works                              │ ← flujo completo + vía rápida
+├────────────────────────────────────────────────┤
 │ ## 📚 Catalog — default profile                 │
-│  tabla Skills (12 filas, siempre visible)       │
+│  tabla Skills (10 filas, siempre visible)       │
 │  tabla Agents (6 filas, siempre visible)        │
 │  nota Codex CLI best-effort                     │
 ├────────────────────────────────────────────────┤
@@ -83,9 +85,15 @@ Los detalles menos urgentes (reinstalar/actualizar, tabla de parámetros `profil
 
 ---
 
+#### How it works — flujo completo y vía rápida
+
+La sección presenta dos recorridos. En el flujo completo, tras `/aisy-constitution`, cada feature pasa por `/aisy-specify-feature`, `/aisy-clarify`, `/aisy-plan-feature`, `/aisy-implement-feature` y `/aisy-clean-feature`. Para un fallo reproducible con una corrección localizada y verificable, el usuario pasa una descripción o un issue existente a `/aisy-quick-fix` (Claude Code) o `$aisy-quick-fix` (Codex CLI), que trabaja en una rama y registra la reproducción y la verificación. Si el fix afecta a la arquitectura, los contratos públicos, los datos o los permisos, la skill conserva el trabajo y lo deriva al flujo completo.
+
+---
+
 #### Catálogo — tablas siempre visibles (sin `<details>`)
 
-Con solo 18 filas totales (12 skills + 6 agents) colapsar en `<details>` añade un clic sin ahorrar espacio real — a diferencia del repo de referencia, que colapsa contenido de miles de líneas. Las tablas se copian literalmente desde `specs/product-spec.md` §Catalog para evitar drift entre documentos.
+Con solo 16 filas en el perfil default (10 skills + 6 agents) colapsar en `<details>` añade un clic sin ahorrar espacio real — a diferencia del repo de referencia, que colapsa contenido de miles de líneas. Las tablas se copian literalmente desde `specs/product-spec.md` §Catalog para evitar drift entre documentos.
 
 ```
 ## 📚 Catalog — default profile
@@ -94,7 +102,8 @@ Con solo 18 filas totales (12 skills + 6 agents) colapsar en `<details>` añade 
 | Skill | What it does |
 |-------|----------|
 | `/constitution` | ... |
-... (12 filas)
+| `/aisy-quick-fix` | ... |
+... (10 filas)
 
 **Agents** (Claude Code subagents)
 | Agent | Role |
@@ -113,7 +122,7 @@ Con solo 18 filas totales (12 skills + 6 agents) colapsar en `<details>` añade 
 Se descartó tanto "sin badges" como "estilo `for-the-badge` grande". Se usan 3 badges estáticos de shields.io, `style=flat-square` (discretos, no corporativos):
 
 ```
-![Skills](https://img.shields.io/badge/skills-12-blue?style=flat-square)
+![Skills](https://img.shields.io/badge/skills-15-blue?style=flat-square)
 ![Agents](https://img.shields.io/badge/agents-6-informational?style=flat-square)
 ![Updated](https://img.shields.io/badge/updated-2026--08--01-lightgrey?style=flat-square)
 ```
