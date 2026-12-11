@@ -4,7 +4,7 @@
 > | **Status** | 🟡 Draft |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-10 |
+> | **Updated** | 2026-12-11 |
 > | **Version** | v0.1 |
 
 ## 🎯 Vision
@@ -130,6 +130,10 @@ From the target repository, the user asks the agent to follow `ai-toolkit/observ
 
 The shared Git directory holds `aisy/observability/config.local.json` with `enabled`, `level` (`basic` or `diagnostic`), `rotationBytes` (10 MB by default), and `retentionDays` (7 days by default). The per-worktree files `.claude/settings.local.json` and `.codex/hooks.json` preserve existing hooks and are excluded through Git's `info/exclude`.
 
+### Unattended execution (optional)
+
+`python tools/unattended/aisy_unattended.py --plan <path to plan.md> --runtime claude --max-sessions <N>` runs `aisy-implement-feature` without interaction on one v1 plan in a linked Git worktree, at most one task per session, until the plan is done, blocked, a session fails, or the session limit is reached (`--session-timeout` is optional). It does not push or open a PR. It requires Python and Claude Code with the `Bash(git add *)` and `Bash(git commit *)` allow rules configured by the user. Codex CLI is not supported in this mode. The runner is not part of the catalog or of `setup-ai`.
+
 ### Catalog — profiles
 
 #### `default` profile
@@ -141,12 +145,15 @@ The shared Git directory holds `aisy/observability/config.local.json` with `enab
 | `/aisy-constitution` | Kicks off product-spec, tech-spec, and roadmap in sequence to bootstrap a project's root specs. |
 | `/aisy-product-spec` | Generates or updates `specs/product-spec.md` by interviewing the user. |
 | `/aisy-tech-spec` | Generates or updates `specs/tech-spec.md` (the technical how) from the product-spec. |
-| `/aisy-roadmap` | Generates `specs/roadmap.md` from the product-spec and tech-spec. |
+| `/aisy-roadmap` | Generates `specs/roadmap.md` from the product-spec and tech-spec, organized in phases; on an existing roadmap, opens the next phase, closes the active one, or replans, keeping item IDs and closed phases. |
 | `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
-| `/aisy-specify-feature` | Detects features from various sources (including open GitHub issues) and scaffolds a `requirements.md` per feature. |
+| `/aisy-quick-fix` | Delivers a reproducible, localized bug fix from a description or existing issue on a working branch, with reproduction and verification evidence and no `requirements.md` or `plan.md`; hands off to the full workflow if the fix touches architecture, public contracts, data, or permissions. |
+| `/aisy-specify-feature` | Detects features from various sources (including the roadmap and open GitHub issues), scaffolds a `requirements.md` per feature in `specs/<YYYYMMDD-slug>/`, and links it to the roadmap when one exists. |
 | `/aisy-plan-feature` | Generates `plan.md` from a `requirements.md`, attributing tasks to subagents. |
-| `/aisy-implement-feature` | Orchestrates the execution of one or more `plan.md` files using git worktrees. |
-| `/aisy-clean-feature` | Aligns the root specs with completed work and closes the associated issue. |
+| `/aisy-implement-feature` | Orchestrates the execution of one or more `plan.md` files using git worktrees, recording evidence and a commit per task, having the `judge` agent review each batch, and opening a PR that leaves the issue open. |
+| `/aisy-clean-feature` | For completed plans, audits the delivered changes, aligns the root specs, closes the associated issue, marks the linked roadmap item as done, deletes the feature folder, and publishes the cleanup following the repository's policy. |
+
+The feature skills share one identity per feature and a versioned `plan.md` format (v1) that records task state, evidence, and blockers. The format, including a JSONL projection for external readers, is documented in `ai-toolkit/README.md`.
 
 **Agents (Claude Code subagents)**
 
@@ -163,7 +170,7 @@ The shared Git directory holds `aisy/observability/config.local.json` with `enab
 
 #### `ui-ux` profile
 
-Superset of `default`'s 9 skills and 6 agents, plus:
+Superset of `default`'s 10 skills and 6 agents, plus:
 
 | Skill | What it does |
 |-------|----------|
@@ -182,7 +189,7 @@ Next-step suggestions use the active session's invocation form: `/aisy-<name>` i
 
 | Skill | What it does |
 |-------|----------|
-| `clarify` | Critical interrogation of any file the user points to: finds gaps, inconsistencies, open decisions, assumptions and ambiguities, asks about them from the most critical down (4, 6, 12 or all), and rewrites the file with the answers, leaving unresolved points written in it. Requires an input file. |
+| `clarify` | Critical interrogation of any file the user points to: finds gaps, inconsistencies, open decisions, assumptions and ambiguities, asks about them from the most critical down (4, 6, 12 or all), and rewrites the file with the answers, leaving unresolved points written in it. On a v1 `plan.md` it preserves task IDs and completed tasks; it can migrate an older plan with pending tasks after authorization. Requires an input file. |
 | `digest` | From a vague user prompt (a doubt, a fear, or a reflection), runs a short interrogation (max 3 questions) to narrow down what and how to research, does brief internet research on trends, articles, or documents related to the topic, and always closes with at least 1 recommendation and 1 alternative (option B), justifying the reasoning behind the recommended decision. |
 | `for-dummies` | Explains one or more concepts from a vague prompt, link, or document like an expert teacher, with examples and up to 3 optional free resources per concept. |
 
@@ -208,6 +215,7 @@ When enabled, optional observability writes versioned JSONL under `aisy/observab
 | 🛠️ **setup-ai** | One-liner and copy-paste installation instructions, with delegation to `setup-other.md` for the experimental route. |
 | 🧪 **setup-other** | Experimental, project-level installer instructions with official documentation, a preview, per-conflict authorization, and results by stage. |
 | 🔭 **Local observability** | Optional native hooks, PowerShell scripts, and setup instructions in `ai-toolkit/observability/`, distributed separately from the installation catalog. |
+| 🔁 **Unattended runner** | Optional Python script in `tools/unattended/` that runs a plan in bounded sessions, distributed separately from the installation catalog. |
 | 📚 **README** | Kit overview, installation methods and targets, optional observability, profile catalog, and usage. |
 
 ## 🗂️ Project Structure
@@ -225,6 +233,8 @@ When enabled, optional observability writes versioned JSONL under `aisy/observab
 > │   │   ├── claude/      # Native Claude Code agent (*.md)
 > │   │   └── codex/       # Native Codex agent (*.toml)
 > │   └── observability/   # Opt-in hooks, activation, and documentation
+> ├── tools/
+> │   └── unattended/      # Optional unattended plan runner and its tests
 > ├── catalog.yaml          # Root manifest: profile membership and literal sources
 > ├── specs/               # product-spec.md, tech-spec.md, roadmap.md for this repo itself
 > ├── setup-ai.md          # Plain-text installation instructions (root)
