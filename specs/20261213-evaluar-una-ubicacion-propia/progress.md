@@ -108,7 +108,7 @@ Resultado: PASS
 Tareas: T09
 Base: c9fc323b4df9105c5767e34f9860434277acb228
 Ciclo: 1
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
@@ -122,4 +122,4 @@ Resultado: CHANGES_REQUESTED
 
 Punta: 0784eb263274318b34997e81bc51102498596b77
 Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
-Resultado: in_progress
+Resultado: PASS
