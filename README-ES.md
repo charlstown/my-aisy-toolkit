@@ -136,7 +136,9 @@ Skills independientes que no pertenecen a ningún perfil. Todas las entradas de 
 
 Registra qué hacen tus skills (herramientas, duraciones, fallos, subagentes) en archivos JSONL dentro del directorio `.git` de tu repo, mediante hooks nativos. Viene desactivada, va aparte de la instalación anterior y no necesita servicios externos. Por ahora solo en Windows. Se probó la captura en Claude Code. La prueba de Codex CLI usó un proveedor local simulado.
 
-Para activarla, desactivarla o retirarla, pega esto en tu agente:
+Abarca todos los worktrees del clon. Los datos están en `<git-common-dir>/aisy/observability/`, donde `<git-common-dir>` es la salida de `git rev-parse --path-format=absolute --git-common-dir`. `.git` está oculto en el Explorador: pega la ruta en su barra de direcciones.
+
+Para activarla, desactivarla, retirarla o consultar su estado, pega esto en tu agente:
 
 ```
 Fetch and follow the observability setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/ai-toolkit/observability/setup-observability.md

@@ -68,8 +68,9 @@ La ubicación no cambia (`aisy/observability/` bajo el directorio Git común) y 
 ## Lote 4 · Pruebas y documentación
 
 - [ ] T10 · @test-developer · Ampliar verify-observability.ps1: Reescribir el caso de worktrees vinculados para el alcance global y añadir casos para herencia con git worktree add, exclusión por worktree y su limpieza con Enable, Status, y conservación de un hook de Git ajeno con rollback.
-- [ ] T11 · @code-developer · Actualizar la documentación de observabilidad: README de observability, setup-observability.md (alcance de Disable, opción Status y SHA-256 finales) y la sección del README raíz. Incluir la regla para localizar los datos y que .git está oculto en el Explorador.
+- [x] T11 · @code-developer · Actualizar la documentación de observabilidad: README de observability, setup-observability.md (alcance de Disable, opción Status y SHA-256 finales) y la sección del README raíz. Incluir la regla para localizar los datos y que .git está oculto en el Explorador.
   - Check: el caso de hashes publicados pasa
+  - Evidence: Caso 'setup-observability.md publishes the SHA-256 of both scripts' ejecutado por separado: PASS.
 - [ ] T12 · @architect · Actualizar ADR-010 y las specs: En tech-spec (ADR-010, hooks opcionales, errores y límites), confirmar la ubicación con sus compromisos, el ciclo de vida de los datos y qué se comparte por clon y por worktree. Alinear product-spec y ui-spec.
 
 ## Lote 5 · Verificación

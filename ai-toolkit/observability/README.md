@@ -1,6 +1,6 @@
 # Local observability (optional)
 
-Native hooks in Claude Code and Codex CLI that write structured events to JSONL files inside your repository. It is off by default, needs no service or extra dependency, and `setup-ai.md` does not install it.
+Native hooks in Claude Code and Codex CLI that write structured events to JSONL files inside your repository's Git directory. It is off by default, needs no service or extra dependency, and `setup-ai.md` does not install it.
 
 | Runtime | Status |
 |---|---|
@@ -9,9 +9,19 @@ Native hooks in Claude Code and Codex CLI that write structured events to JSONL 
 
 Both sessions predate `Set-Observability.ps1` and the move of the script under `.git/`. The current hook commands are tested by running them directly, not yet from a real agent session.
 
-These versions are the reference used for testing, not a minimum. Capture requires Windows with `powershell.exe` (Windows PowerShell 5.1). macOS and Linux are not supported.
+These versions are the reference used for testing, not a minimum. Capture requires Windows with `powershell.exe` (Windows PowerShell 5.1) and a Git repository. macOS and Linux are not supported. Outside Git there is no observability and there are no worktrees to run tasks in parallel.
 
-## Enable, disable, remove
+## Where the data is
+
+Script, config and logs are in `<git-common-dir>/aisy/observability/`, shared by every worktree of the clone. `<git-common-dir>` is the output of:
+
+```
+git rev-parse --path-format=absolute --git-common-dir
+```
+
+It is normally the `.git` folder of the main checkout, also when you work in a linked worktree. `.git` is hidden in Explorer: paste the path into its address bar.
+
+## Enable, disable, remove, status
 
 Paste this into your agent, inside the repository, and pick an action:
 
@@ -25,45 +35,85 @@ The agent follows [setup-observability.md](setup-observability.md): it asks, dow
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File <folder>\Set-Observability.ps1 -Action Enable -Runtime claude
 ```
 
-`-Runtime` is `claude`, `codex` or `both`.
+`-Runtime` is `claude`, `codex` or `both`. It is required except for `Status` (default `both`) and `Repair` (ignored). `Enable`, `Disable` and `Remove` act on the whole clone, whichever worktree you run them from. `Disable -Worktree` is the only per-worktree action.
 
 | Action | Effect |
 |---|---|
-| `Enable` | Installs `Observe.ps1`, creates or updates the config, excludes the hooks file from Git, checks the hook command and appends hooks without changing yours. Safe to run again. |
-| `Disable` | Takes out only the toolkit's hooks from this working tree, so no process starts per event. Script, config and logs stay. |
-| `Remove` | Like `Disable`, and also deletes the script and config once no working tree of the clone uses them. Logs and exclusions stay. |
+| `Enable` | Installs the scripts, creates or updates the config, excludes the hooks files from Git, checks the hook command and appends hooks in every worktree without changing yours. Clears the `Disable -Worktree` marks of the chosen runtimes and sets up [inheritance by new worktrees](#new-worktrees). Safe to run again. |
+| `Disable` | Turns the runtime off in the config and takes the toolkit's hooks out of every worktree. With no runtime left, also removes the Git hook. Script, config and logs stay. |
+| `Disable -Worktree` | Stops capture only for sessions started in the current worktree. Hooks and config stay. There is no per-worktree enable: the next `Enable` for that runtime clears the mark. |
+| `Remove` | Like `Disable`, and also deletes the scripts, config and worktree marks once no runtime is enabled and no hook in any worktree runs the script. Logs and exclusions stay. |
+| `Status` | Writes nothing. Shows the data paths, the clone state (`enabled`, `paused`, `off` or `unknown`), whether each runtime captures in the current worktree and why not, and whether new worktrees inherit capture. |
+| `Repair` | Adds the hooks of the enabled runtimes to the current worktree only. It turns nothing on and clears no mark. The Git hook runs it; you can too. |
 
-A hooks file that Git tracks, or that cannot be parsed as JSON, is left untouched. If a run fails, the files it changed are restored. When the script edits a JSON file it keeps every key and value, but re-indents it.
+A hooks file that Git tracks or does not ignore, that cannot be parsed as JSON, or that goes through a link, is left untouched. If a run fails, the files it changed are restored. When the script edits a JSON file it keeps every key and value, but re-indents it.
 
-To pause capture in every working tree without removing hooks, set `"enabled": false` in the config file. Each event still starts a PowerShell process.
+Exit code 0 means done. Exit code 1 means a runtime or a worktree was skipped (the others are done), or the run failed and was undone; the output says why. Two skips are reported but keep exit code 0: Codex in a linked worktree that has a `.codex` folder (it uses the main checkout's hooks), and a locked worktree whose folder is missing. `Repair` always exits 0, and `Status` exits 1 only when it cannot run, such as outside a Git working tree.
+
+To pause capture in every worktree without removing hooks, set `"enabled": false` in the config file. Each event still starts a PowerShell process.
 
 Accept the workspace trust prompt in Claude Code. In Codex CLI, trust the project and review the hooks in `/hooks`. Codex stores trust for the hook command, so changing `Observe.ps1` does not trigger a new review.
 
 The hook command uses `-ExecutionPolicy RemoteSigned` for its own process. It will not run a script that carries a download mark, and a group policy can override it.
 
+## New worktrees
+
+`Enable` registers a Git `post-checkout` hook that runs `Repair` in a new worktree, so it captures from the first session:
+
+| Git | Where the hook goes |
+|---|---|
+| 2.54 or later | `hook.aisy-observability` in the clone's Git config. It runs next to your own hooks, also with `core.hooksPath`. **This route has not been verified on a real Git 2.54 or later.** |
+| Older | `.git/hooks/post-checkout`, only if that place is free. With your own `post-checkout` or `post-checkout.exe`, or with `core.hooksPath`, there is no automatic inheritance. |
+
+`Enable` warns when it cannot install the hook, without changing the exit code. Your hooks are never moved or edited. To add the hooks to a worktree yourself, run this inside it (`Status` prints the exact command):
+
+```
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File "<git-common-dir>/aisy/observability/Set-Observability.ps1" -Action Repair
+```
+
+Limits:
+
+- **Older Git with a busy hook (see above).** Update Git and run `Enable`; until then, run `Repair` in each new worktree.
+- **`git worktree add --no-checkout`** does not run the hook. The worktree is set up on its first `git checkout <branch>`, or with `Repair`.
+- **`claude --worktree` and `EnterWorktree`.** Claude Code copies its own hooks, so Claude records; Codex does not until `Repair`.
+- **`codex --worktree`** (from the Codex 0.175 source, untested): neither runtime records until `Repair`.
+- **Codex needs a `.codex` folder** in the worktree and then uses the hooks of the main checkout (tested on 0.175). A team that tracks a file in `.codex/` (for example `.codex/.gitkeep`) gets Codex capture in every worktree; the toolkit never does this, and it does not help Claude Code.
+- **Tracked hooks files.** A worktree whose branch tracks `.claude/settings.local.json` does not record Claude Code. If the main checkout tracks `.codex/hooks.json`, Codex records nowhere.
+- **Start sessions at the worktree root.** On Windows, Claude Code reads settings only from the folder where the session starts. Codex from a subfolder is untested.
+- **Capture with Codex in a new worktree** has not been tested end to end with a real agent session.
+- **After `git clean -fdx`** the hooks files are gone and the Git hook does not add them again: run `Repair`.
+- **Older Git installations.** A tool that uses a Git older than 2.54 ignores the config hook, without any warning.
+
 ## Files in your repository
+
+`.git/` stands for `<git-common-dir>`.
 
 | Path | Content | Scope |
 |---|---|---|
 | `.git/aisy/observability/Observe.ps1` | Writer script | Clone |
+| `.git/aisy/observability/Set-Observability.ps1` | Copy of the setup script, used by `Repair` | Clone |
+| `.git/aisy/observability/post-checkout` | Script run by the Git hook | Clone |
 | `.git/aisy/observability/config.local.json` | Settings | Clone |
 | `.git/aisy/observability/logs/*.jsonl` | Events | Clone |
+| `.git/config` section or `.git/hooks/post-checkout` | Git hook | Clone |
+| `.git/aisy/observability-worktree/` (main), `.git/worktrees/<id>/aisy/observability-worktree/` (linked) | `off.claude`, `off.codex` and `checked` marks | Worktree |
 | `.claude/settings.local.json` | Claude Code hooks | Working tree |
-| `.codex/hooks.json` | Codex CLI hooks | Working tree |
+| `.codex/hooks.json` | Codex CLI hooks | Working tree; Codex uses the main checkout's |
 
-`.git/` stands for the directory printed by `git rev-parse --git-common-dir`. The script lives there so that no checkout, branch or pull can replace the code your hooks run.
+The script lives under `.git/` so that no checkout, branch or pull can replace the code your hooks run. Removing a linked worktree keeps the logs; deleting the main checkout deletes them with `.git`.
 
-Hooks are per working tree: a new worktree starts with capture off until you run `Enable` in it. Script, config and logs are shared by all worktrees of the clone. Hooks use the absolute path of the script, so run `Enable` again after moving the repository.
+Hooks use the absolute path of the script. After moving the repository, run `git worktree repair` if you have linked worktrees, then `Enable`; Codex asks for trust again.
 
 ### Configuration
 
 ```json
-{"enabled": true, "level": "basic", "rotationBytes": 10485760, "retentionDays": 7}
+{"enabled": true, "level": "basic", "rotationBytes": 10485760, "retentionDays": 7, "runtimes": ["claude"]}
 ```
 
 | Key | Meaning |
 |---|---|
 | `enabled` | Capture runs only if this is exactly `true`. |
+| `runtimes` | Runtimes that capture: `claude`, `codex` or both. Managed by the script. A config without this key, from an earlier version, captures both. |
 | `level` | `basic`, or `diagnostic` to add the `error` classification. |
 | `rotationBytes` | Size at which a log file is closed (default 10 MB). |
 | `retentionDays` | Days a closed file is kept (default 7, range 1-36500). |
@@ -82,10 +132,10 @@ Each file you use should be listed with a rule that does not start with `!`.
 
 ## Query the logs
 
-From the repository root, in PowerShell. A hook killed mid-write can leave a truncated line, so this skips invalid ones:
+From any folder of a working tree, in PowerShell. A hook killed mid-write can leave a truncated line, so this skips invalid ones:
 
 ```powershell
-$logs = Join-Path (git rev-parse --git-common-dir) 'aisy/observability/logs'
+$logs = Join-Path (git rev-parse --path-format=absolute --git-common-dir) 'aisy/observability/logs'
 $events = Get-ChildItem $logs -Filter *.jsonl -ErrorAction SilentlyContinue |
     Get-Content -Encoding UTF8 |
     ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} }
@@ -159,5 +209,5 @@ Prompts, responses, tool input and output, command arguments, error messages, pa
 - **Line order is not event order.** Do not derive fine-grained timings from `observed_at`.
 - **Overhead.** Each event starts one PowerShell process (under 1 second of background work on the test machine).
 - **Cost is not recorded** by either runtime's hooks, and nothing is estimated.
-- **Codex CLI.** The interactive test observed `Stop` after the turn finished. Authenticated providers, subagent hooks, hook reloading and abrupt shutdown remain unverified. Codex cannot attribute recorded events to skills.
+- **Codex CLI.** The interactive test observed `Stop` after the turn finished. Authenticated providers, subagent hooks, hook reloading and abrupt shutdown remain unverified. Codex cannot attribute recorded events to skills. In a bare repository Codex is skipped.
 - If the Codex project already declares `[hooks]` in `.codex/config.toml`, Codex loads both sources and warns about it.

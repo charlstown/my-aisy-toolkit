@@ -140,7 +140,9 @@ Standalone skills that don't belong to any profile. Every `packs.utils` entry is
 
 Log what your skills do (tools, durations, failures, subagents) to JSONL files inside your repo's `.git` directory, using native hooks. It is off by default, separate from the setup above, and needs no external service. Windows only for now. We tested hook capture in Claude Code. The Codex CLI test used a simulated local provider.
 
-To enable, disable or remove it, paste this into your agent:
+It covers every worktree of the clone. The data is in `<git-common-dir>/aisy/observability/`, where `<git-common-dir>` is the output of `git rev-parse --path-format=absolute --git-common-dir`. `.git` is hidden in Explorer: paste the path into its address bar.
+
+To enable, disable, remove it or check its status, paste this into your agent:
 
 ```
 Fetch and follow the observability setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/ai-toolkit/observability/setup-observability.md

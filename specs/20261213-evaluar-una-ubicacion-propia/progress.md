@@ -58,6 +58,12 @@ Estado: x
 Resumen: Enable instala un gancho post-checkout que prepara los worktrees nuevos con Repair. El camino de Git 2.54 o posterior está sin verificar.
 Evidencia: [plan.md](plan.md) T09
 
+### T11
+
+Estado: x
+Resumen: README de observability, setup-observability.md y los README raíz describen el alcance, Status, la herencia y la ubicación de los datos.
+Evidencia: [plan.md](plan.md) T11
+
 ## Lotes
 
 ### Lote 1
