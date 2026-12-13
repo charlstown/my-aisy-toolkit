@@ -119,3 +119,246 @@ Al crear un worktree, la instalación con `Enable` añade unos 2 s a `git worktr
 ### Efectos fuera del repositorio desechable
 
 Claude Code creó `%USERPROFILE%\.claude\projects\<ruta del PoC>\memory` (vacía) y entradas en `%USERPROFILE%\.claude.json` para las rutas del PoC. No se han borrado porque son configuración del usuario; pueden eliminarse con `claude purge <ruta>`. `--no-session-persistence` evitó guardar transcripciones. No se escribió configuración global de Git ni de Claude Code.
+
+## PoC de herencia en Codex CLI (T02, se ejecuta en T03)
+
+Preparado el 2026-12-13 con Codex CLI 0.175.0, Windows PowerShell 5.1 y Git 2.52.0.windows.1.
+
+Hacen falta 4 sesiones cortas de Codex (S1 a S4) y una opcional (S5), unos 10 minutos en total. En cada sesión la persona lanza un comando, acepta las pantallas de confianza si aparecen, espera a que el modelo responda "OK", escribe `/exit` y contesta tres preguntas de sí o no. Al final ejecuta un script de comprobación y pega su salida. El script imprime un veredicto por pregunta.
+
+Copia de seguridad de los scripts en [poc-codex-tools/](poc-codex-tools/). Si `<poc>` se pierde, cópialos a `<poc>\tools\` y ejecuta `New-PocCodex.ps1 -Force`; no los ejecutes desde la carpeta de la feature, porque montan el repositorio desechable junto a sí mismos.
+
+### Qué responde
+
+| Id | Pregunta | Sesión | Cómo se observa |
+|---|---|---|---|
+| P1 | ¿Qué `hooks.json` usa Codex en un worktree vinculado que tiene el suyo propio? | S2 | Cada fichero pasa una etiqueta distinta al hook: `main` o `wt-own` |
+| P2 | ¿Conserva la aprobación de carpeta y hooks dada en el checkout principal? | S2, S4 | Las respuestas de la persona sobre las pantallas, más las entradas nuevas en `config.toml` |
+| P3 | ¿Puede el hook escribir en `<git-common-dir>\aisy\` con la sesión en `workspace-write`? | Todas | El hook escribe en `aisy\poc-codex\` y lo vuelve a leer. El modo de sandbox se lee en el transcript de la sesión |
+| P4 | ¿Cómo recibe el hook el cwd? | Todas | El campo `cwd` del payload, el directorio del proceso y `git rev-parse --show-toplevel` |
+| P5 | Un worktree creado con `git worktree add` después de aprobar, **sin** `.codex\`, ¿registra? | S3 | Si hay eventos |
+| P6 | Un worktree creado con `git worktree add` después de aprobar, **con** `.codex\` vacía, ¿registra? ¿Pide aprobar de nuevo? | S4 | Si hay eventos, más las pantallas |
+| P7 | (Opcional) Un worktree creado por `codex --worktree`, ¿registra? | S5 | Si hay eventos |
+
+### Qué predice el código de Codex 0.175.0
+
+Son predicciones para contrastar, no evidencia. Proceden de leer el código fuente de la etiqueta `rust-v0.175.0` (fuentes al final). El PoC es lo que las confirma.
+
+1. **En un worktree vinculado, los hooks salen del checkout principal.** Codex carga `hooks.json` desde `layer.hooks_config_folder()`. En un worktree vinculado, esa carpeta se sustituye por la `.codex` equivalente del checkout principal (`root_checkout_hooks_folder_for_dir`), y los hooks propios del worktree se descartan. El test `linked_worktree_project_layers_keep_worktree_config_but_use_root_repo_hooks` lo comprueba para `[hooks]` en `config.toml`. Para `hooks.json` se deduce de que se lee de la misma carpeta, y ningún test lo cubre.
+2. **Solo hay capa de proyecto si el propio worktree tiene una carpeta `.codex`.** `discover_project_layers` salta los directorios sin `.codex`. Por tanto, un worktree nuevo sin `.codex\` no carga ningún hook de proyecto, ni siquiera los del principal. Con una `.codex\` vacía, carga los del principal.
+3. **La confianza en hooks se guarda en la configuración de usuario y se indexa por la ruta del fichero.** Se escribe en `[hooks.state.'<ruta absoluta del hooks.json>:<evento>:<grupo>:<handler>'] trusted_hash = "sha256:..."`, solo en la capa de usuario (`config_rules.rs`). Como en el worktree la ruta es la del principal, la aprobación debería compartirse. La clave se compara como texto exacto, y en el worktree la ruta se deriva del fichero `.git` del worktree, que Git escribe con barras `/`. Si Codex no la normaliza, puede pedir revisar los hooks otra vez. S2 lo comprueba.
+4. **La confianza en la carpeta se hereda del checkout principal.** Se guarda en `[projects.'<ruta en minúsculas>'] trust_level = "trusted"`. Para un worktree, Codex busca su propia ruta, luego la raíz del proyecto y luego la del checkout principal (`decision_for_dir`, `resolve_root_git_project_for_trust`).
+5. **Los hooks corren fuera del sandbox.** `command_runner.rs` lanza `cmd.exe /C "<command>"` con el directorio de la sesión y sin envoltorio de sandbox. La pantalla de revisión dice: "Hooks can run outside the sandbox after you trust them." En Windows, el sandbox de Codex ejecuta los comandos con un token restringido (`codex sandbox --help`).
+6. **El payload no informa del sandbox.** Incluye `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `model` y `permission_mode`, más `turn_id` en los eventos de turno. `permission_mode` solo refleja la política de aprobación: vale `bypassPermissions` únicamente con `never`. Por eso el modo de sandbox se lee de `turn_context.sandbox_policy.type` en el transcript.
+7. **`codex --worktree` no dispara `post-checkout` ni copia `.codex\` sin trackear.** Crea el worktree en `CODEX_HOME\worktrees\<xxxx>\<repo>` con `git worktree add --detach --no-checkout` seguido de `reset --hard`, así que solo contiene ficheros trackeados.
+
+### Entorno preparado
+
+Carpeta del PoC, en adelante `<poc>`: `$env:TEMP\claude\s\707982829929\scratchpad\poc-codex`. Si la carpeta desaparece (Temp se limpia), consulta el apartado "Si algo falla".
+
+| Ruta | Contenido |
+|---|---|
+| `<poc>\main\` | Checkout principal: un commit, rama `main`. `.codex\hooks.json` con la etiqueta `main`, excluido en `.git\info\exclude` igual que hace el toolkit |
+| `<poc>\wt-own\` | Worktree vinculado creado antes de aprobar (rama `poc-wt-own`), con su propio `.codex\hooks.json` con la etiqueta `wt-own`. Simula un `Enable` hecho en el worktree |
+| `<poc>\wt-new-nodir\` | Lo crea S3 con `git worktree add`, después de S1. Sin `.codex\` |
+| `<poc>\wt-new-dir\` | Lo crea S4 con `git worktree add`, después de S1, y añade una `.codex\` vacía |
+| `<poc>\tools\` | `Probe.ps1` (el hook), `New-PocCodex.ps1` (monta el PoC), `Start-PocSession.ps1` (lanza cada sesión), `Check-PocCodex.ps1` (veredictos) y `Remove-PocCodexTrust.ps1` (limpieza) |
+| `<poc>\evidence\` | `selftest.jsonl` (autoprueba). Las sesiones añaden `sessions.jsonl`, `events.jsonl` y `codex-config.before.toml` |
+
+Cada `hooks.json` registra `SessionStart` y `UserPromptSubmit` con un único handler:
+
+```
+powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<poc>\tools\Probe.ps1" -Label main
+```
+
+Lleva `"timeout": 30` y es síncrono. El toolkit usa `async: true`; aquí se usa síncrono para que salir con `/exit` no pierda eventos. El modo no afecta a qué fichero se carga ni a la confianza.
+
+`Probe.ps1` no imprime nada y añade una línea a `evidence\events.jsonl` con estos datos:
+
+- La etiqueta y los campos de texto del payload: `hook_event_name`, `session_id`, `cwd`, `transcript_path`, `model` y `permission_mode`. Nunca guarda el prompt.
+- Los nombres de los campos del payload.
+- El directorio del proceso, el toplevel de Git y el directorio común.
+- El usuario, si el token está restringido, el nivel de integridad y los procesos padre.
+- Los nombres de las variables `CODEX*`.
+- El resultado de escribir y releer `<git-common-dir>\aisy\poc-codex\hook-writes.jsonl`, y si ese destino queda dentro de la raíz del worktree.
+
+`Start-PocSession.ps1` lanza `codex -s workspace-write "Responde solo con la palabra OK. No ejecutes comandos ni leas ficheros."` desde la carpeta de la sesión, sin ningún flag que salte aprobaciones, confianza o sandbox. Luego guarda las respuestas de la persona.
+
+### Lo que Codex escribirá fuera del PoC, y cómo quitarlo
+
+- Al elegir "Trust and continue" y "Trust all and continue" en S1, Codex escribe en `%USERPROFILE%\.codex\config.toml` (o `$env:CODEX_HOME\config.toml`) estas entradas:
+  - `[projects.'<poc en minúsculas>\main'] trust_level = "trusted"`
+  - `[hooks.state.'<poc>\main\.codex\hooks.json:session_start:0:0']`
+  - `[hooks.state.'<poc>\main\.codex\hooks.json:user_prompt_submit:0:0']`
+
+  Cada entrada de `hooks.state` lleva su `trusted_hash`. Si Codex pide confianza en otra sesión y se acepta, añade más entradas del mismo tipo con otra ruta.
+- Cada sesión queda en `%USERPROFILE%\.codex\sessions\` y en el historial, como cualquier sesión de Codex.
+- Solo S5: Codex crea un worktree en `%USERPROFILE%\.codex\worktrees\`.
+- Antes de S1, `Start-PocSession.ps1` copia `config.toml` a `<poc>\evidence\codex-config.before.toml`. En la carpeta de Codex solo lee.
+- Si tienes hooks de usuario (`CODEX_HOME\hooks.json`), también se ejecutan en estas sesiones. El PoC los ignora.
+
+Para deshacerlo, al terminar:
+
+1. `Check-PocCodex.ps1` muestra exactamente qué entradas del PoC añadió Codex a `config.toml`. Del resto de cambios solo da el número, sin mostrarlos.
+2. `powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Remove-PocCodexTrust.ps1` muestra qué quitaría y no cambia nada. Para aplicarlo, repite el comando con `-Apply`. Solo quita bloques cuya cabecera nombra una ruta del PoC y que contienen únicamente `trust_level`, `trusted_hash`, `trusted_content_hash` o `enabled`. Antes guarda una copia en `<poc>\evidence\codex-config.before-cleanup.toml`. A mano es lo mismo: borrar esos bloques de `config.toml`.
+3. Si hiciste S5: `git -C "<poc>\main" worktree remove --force "<ruta que imprime Check-PocCodex.ps1>"`.
+4. `Remove-Item -LiteralPath "$env:TEMP\claude\s\707982829929\scratchpad\poc-codex" -Recurse -Force`.
+5. Opcional: `codex delete <id>` para cada sesión del PoC. `Check-PocCodex.ps1` imprime los ids.
+
+### Pasos (T03)
+
+**0. Preparar la consola.** Abre una ventana nueva de Windows PowerShell, no dentro de otro agente, y pega:
+
+```powershell
+Set-Location "$env:TEMP\claude\s\707982829929\scratchpad\poc-codex"
+git -C main worktree list
+```
+
+Observa que aparecen dos líneas: `...\poc-codex\main [main]` y `...\poc-codex\wt-own [poc-wt-own]`.
+
+Las sesiones van en orden. El script no deja empezar S2 a S5 sin S1. En cada una, el script muestra las instrucciones y lo esperado, y espera Intro antes de abrir Codex. Al cerrar Codex, contesta con `s` o `n`:
+
+1. ¿Apareció "Trust this folder?"?
+2. ¿Apareció "Hooks need review"?
+3. ¿Respondió el modelo?
+
+Después puedes añadir una nota opcional; anota en ella cualquier otra pantalla o aviso que hayas visto.
+
+**S1 · Checkout principal: aprobar**
+
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Start-PocSession.ps1 -Session S1
+```
+
+- "Trust this folder?": elige **Trust and continue**, la primera opción.
+- "Hooks need review", con el texto "2 hooks are new or changed": elige **Trust all and continue**.
+- Si aparece otra pantalla, por ejemplo del sandbox de Windows o de un modelo nuevo, elige la opción que no cambie nada y anótala.
+- Espera "OK", escribe `/exit` y pulsa Intro.
+- **Qué observar:** las dos pantallas deberían aparecer. Si "Hooks need review" muestra un número distinto de 2, anótalo.
+
+**S2 · Worktree vinculado previo con su propio `hooks.json`**
+
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Start-PocSession.ps1 -Session S2
+```
+
+- **Qué observar:** según el código no aparece ninguna pantalla, y los eventos llevan la etiqueta `main` con el cwd `...\wt-own`.
+- Si aparece "Trust this folder?" o "Hooks need review", acéptala como en S1 y contesta `s`. Es justo el dato que se busca: la aprobación no se conservó.
+
+**S3 · Worktree nuevo sin `.codex\`** (el script lo crea ahora con `git worktree add`)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Start-PocSession.ps1 -Session S3
+```
+
+- **Qué observar:** según el código no aparece ninguna pantalla y **no** hay eventos, aunque el modelo responda. Si aparece una pantalla, acéptala y anótala.
+
+**S4 · Worktree nuevo con `.codex\` vacía** (el script lo crea ahora y añade la carpeta)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Start-PocSession.ps1 -Session S4
+```
+
+- **Qué observar:** según el código no aparece ninguna pantalla y hay eventos con la etiqueta `main` y el cwd `...\wt-new-dir`.
+
+**S5 · Opcional: worktree gestionado por Codex.** Crea un worktree en `%USERPROFILE%\.codex\worktrees\`, que luego hay que borrar.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Start-PocSession.ps1 -Session S5
+```
+
+- **Qué observar:** según el código no aparece ninguna pantalla y **no** hay eventos. El script detecta y anota la ruta del worktree creado.
+
+**Comprobación**
+
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Check-PocCodex.ps1
+```
+
+Pega la salida completa en el apartado "Resultado". El script no escribe nada. Lee `evidence\`, los transcripts de `CODEX_HOME\sessions\` de la ventana de tiempo del PoC (solo `session_meta` y `sandbox_policy`) y `config.toml`, del que solo muestra las entradas del PoC.
+
+Luego haz la limpieza descrita en el apartado anterior.
+
+### Resumen de lo esperado por sesión
+
+| Sesión | Carpeta | `.codex\` | Pantallas esperadas | Eventos esperados | Contradice la predicción si... |
+|---|---|---|---|---|---|
+| S1 | `main` | Con `hooks.json` (`main`) | Confianza y revisión de 2 hooks | `main` | No hay eventos tras aprobar. Repite S1 una vez antes de concluir |
+| S2 | `wt-own` | Con `hooks.json` propio (`wt-own`) | Ninguna | `main` | Etiqueta `wt-own` o ambas, o pide revisar hooks |
+| S3 | `wt-new-nodir` | No existe | Ninguna | Ninguno | Hay eventos |
+| S4 | `wt-new-dir` | Vacía | Ninguna | `main` | No hay eventos, o pide aprobar |
+| S5 | `.codex\worktrees\...` | No existe | Ninguna | Ninguno | Hay eventos |
+
+En todas las sesiones con eventos, según el código, se espera lo siguiente: `escritura ... OK`, `token restringido: False`, `sandbox de la sesion: workspace-write`, y que `payload.cwd`, el directorio del proceso y el toplevel de Git sean la carpeta de la sesión. En S2 y S4 el destino de la escritura queda fuera de la raíz del worktree.
+
+### Si algo falla
+
+- **S1 sin eventos tras aprobar:** repite S1. La confianza ya está guardada y los hooks deberían correr desde el inicio. `Check-PocCodex.ps1` usa la última ejecución de cada sesión.
+- **Codex pide iniciar sesión o falla al arrancar:** eso no forma parte del PoC. Anótalo y repite la sesión.
+- **Repetir una sesión:** basta con volver a lanzarla. S3 y S4 reutilizan su worktree si ya existe.
+- **Recrear el PoC desde cero:** `powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\New-PocCodex.ps1 -Force`. Borra los worktrees del repo del PoC, `main\` y `evidence\`, y no toca `config.toml`, así que ejecuta antes `Remove-PocCodexTrust.ps1 -Apply` si quieres empezar sin la confianza guardada. Si la carpeta `<poc>` desapareció entera, los scripts se pierden con ella; hay que regenerarlos (ver "Riesgos y límites").
+
+### Verificado sin sesión interactiva (T02)
+
+- **Montaje del PoC y autoprueba.** Comando: `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File tools\New-PocCodex.ps1 -Force`. Resultado: `SELF-TEST: OK`. La autoprueba ejecuta cada comando de `hooks.json` como lo hace Codex en Windows: `cmd.exe /C "<command>"`, el payload JSON por stdin y el cwd en el working tree. Los dos casos salieron bien:
+
+  | Caso | Salida | Etiqueta | Escritura en `.git\aisy\poc-codex` | Destino dentro de la raíz | Token restringido |
+  |---|---|---|---|---|---|
+  | `main` | Código 0, sin stdout | `main` | OK | Sí | No |
+  | `wt-own` | Código 0, sin stdout | `wt-own` | OK | No (el directorio común es el de `main`) | No |
+
+  Después la autoprueba borra lo que escribió en `.git\aisy\`. `git status` queda limpio en los dos working trees, porque `.codex/hooks.json` está excluido. `git worktree list` muestra `main` y `wt-own`.
+- **Ciclo completo sintético, en una copia desechable que ya se ha borrado.** Se simuló lo que predice el código: el comando de `main` ejecutado con el cwd del worktree. Se usó un `CODEX_HOME` falso con transcripts y `config.toml`, y un `codex` falso en PATH, protegido para abortar si `codex` no resolvía al falso. Resultados:
+  - `Check-PocCodex.ps1` dio los veredictos esperados en P1 a P6 y también en las ramas negativas (etiqueta `wt-own`, revisión pedida de nuevo, S4 sin eventos).
+  - El prompt nunca llegó a la evidencia.
+  - `Remove-PocCodexTrust.ps1` quitó solo los 3 bloques del PoC, conservó el cambio no relacionado y no tocó un bloque del PoC con una clave inesperada.
+  - `Start-PocSession.ps1` lanzó Codex en la carpeta correcta y con los argumentos correctos, creó `wt-new-nodir` sin `.codex\` y `wt-new-dir` con ella, y guardó las respuestas.
+- **Incidencia durante la prueba sintética.** Un primer intento sin la protección ejecutó cuatro veces el `codex.exe` real en lugar del falso. Corrió con un `CODEX_HOME` vacío y temporal y sin terminal, y salió con código 1 sin llegar a abrir sesión. Se comprobó que no cambió nada en `%USERPROFILE%\.codex`: `config.toml` sigue con la fecha del 2026-12-10, y no hay ficheros nuevos ni sesiones nuevas. No se aceptó ninguna confianza ni se usó ningún flag de bypass.
+- **Integridad.** Los 5 scripts se pasaron por el parser de PowerShell 5.1 sin errores. Son solo ASCII, porque PowerShell 5.1 lee los `.ps1` sin BOM con la página de códigos ANSI. Sus SHA-256:
+
+  | Fichero | SHA-256 |
+  |---|---|
+  | `Check-PocCodex.ps1` | `c5dc491da76eaecc210cda7eb6346e078e0f6ba69da74012d20cf4663074bf33` |
+  | `New-PocCodex.ps1` | `101d80ccacf625409d6df3ada656692459cc8df3976d0f33e016440928d181a4` |
+  | `Probe.ps1` | `a903f1d30174fea58c2b3519b436e1ee3a3483026189353ce26bce710436aaea` |
+  | `Remove-PocCodexTrust.ps1` | `903e8cd1303d7a901f295b72590fc35d173976e57ad3451627ddb8cc009819ec` |
+  | `Start-PocSession.ps1` | `fa19e1a6ecd650f3dacdc649e855610845ef906b311ce401065dd58a836b89ad` |
+- **Sin verificar, porque necesita sesiones reales:** todo lo de "Qué predice el código".
+
+### Resultado (T03)
+
+_Pegar aquí la salida completa de `Check-PocCodex.ps1`, la fecha y las notas que no recoja._
+
+### Riesgos y límites del PoC
+
+- **Hooks síncronos.** El toolkit registra hooks asíncronos. Esto no cambia qué fichero se carga ni la confianza, pero el comportamiento al cerrar la sesión no se prueba aquí.
+- **Repo bajo `%TEMP%`.** No influye en los hooks, que corren fuera del sandbox. Sí influiría en una prueba de comandos del agente en sandbox, que este PoC no hace.
+- **Ortografía de las rutas.** La confianza en hooks se busca por texto exacto. El PoC usa siempre la misma ortografía, así que no cubre rutas escritas con otra capitalización, letras de unidad en minúscula, rutas cortas 8.3 ni repos movidos.
+- **Solo desde la raíz.** Las sesiones arrancan en la raíz del worktree. Arrancar en un subdirectorio no se prueba, aunque según el código debería funcionar igual.
+- **Demonio compartido.** Si hay un servidor de Codex en segundo plano, las sesiones pasan por él. Si los resultados parecen incoherentes, repite la sesión a mano añadiendo `--no-daemon`.
+- **Dependencia de la versión.** Lo predicho depende de 0.175.0. La sustitución de hooks en worktrees es reciente y puede cambiar.
+- **P2 depende de lo que contesta la persona.** El script lo contrasta con las entradas nuevas de `config.toml`, pero si la persona declina una pantalla, Codex no registra nada.
+- **Los scripts viven solo en `<poc>\tools\`.** Si Temp se limpia antes de T03 se pierden. Para que el PoC sea reproducible conviene copiar `tools\` junto a este documento.
+
+### Implicaciones para T04, si se confirma lo previsto
+
+- En Codex, los hooks son en la práctica por clon: un worktree vinculado usa el `hooks.json` del principal y la aprobación ya dada. El `.codex\hooks.json` que `Enable` escribe hoy en un worktree vinculado se ignora. Por eso, en Codex, `Disable` en un worktree no detendría la captura, y la desactivación por worktree (FR-010) tiene que ser una marca que lea el escritor (T06), no la retirada de hooks.
+- La herencia en Codex (FR-005, FR-006) se reduce a garantizar que el worktree nuevo tenga una carpeta `.codex\`. Hay dos vías:
+  - **Crearla al crear el worktree**, por ejemplo con un `post-checkout` de Git, candidato compartido con Claude Code. No cubre `--no-checkout` ni `codex --worktree`.
+  - **Que el repositorio trackee algo dentro de `.codex\`.** Esto toca ficheros del equipo, así que no es válido como paso del toolkit.
+
+### Fuentes
+
+Código de Codex en la etiqueta `rust-v0.175.0`, consultado el 2026-12-13:
+
+- `codex-rs/hooks/src/engine/discovery.rs`: carga de `hooks.json` y clave de confianza. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/hooks/src/engine/discovery.rs
+- `codex-rs/config/src/loader/mod.rs`: capas de proyecto, `root_checkout_hooks_folder_for_dir` y confianza por carpeta. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/config/src/loader/mod.rs
+- `codex-rs/config/src/loader/worktree_hooks_tests.rs`: tests de hooks en worktrees. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/config/src/loader/worktree_hooks_tests.rs
+- `codex-rs/hooks/src/config_rules.rs` y `codex-rs/hooks/src/lib.rs`: estado de confianza en la capa de usuario y `hook_key`. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/hooks/src/config_rules.rs
+- `codex-rs/hooks/src/engine/command_runner.rs`: ejecución con `cmd.exe /C`, el cwd y el entorno. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/hooks/src/engine/command_runner.rs
+- `codex-rs/core/src/hook_runtime.rs`: payload y `hook_permission_mode`. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/core/src/hook_runtime.rs
+- `codex-rs/git-utils/src/trust.rs`: raíz del checkout principal para la confianza. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/git-utils/src/trust.rs
+- `codex-rs/tui/src/startup_hooks_review.rs` y `codex-rs/tui/src/onboarding/trust_directory.rs`: textos de las pantallas. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/tui/src/startup_hooks_review.rs
+- `codex-rs/worktree/src/lib.rs` y `codex-rs/worktree/src/settings.rs`: `codex --worktree`. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/worktree/src/lib.rs
+- `codex-rs/protocol/src/protocol.rs`: `TurnContextItem` del transcript. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/protocol/src/protocol.rs
+- Documentación de hooks: https://learn.chatgpt.com/docs/hooks
