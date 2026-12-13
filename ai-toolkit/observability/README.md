@@ -44,11 +44,11 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File <folder>\Set-Obser
 | `Disable -Worktree` | Stops capture only for sessions started in the current worktree. Hooks and config stay. There is no per-worktree enable: the next `Enable` for that runtime clears the mark. |
 | `Remove` | Like `Disable`, and also deletes the scripts, config and worktree marks once no runtime is enabled and no hook in any worktree runs the script. Logs and exclusions stay. |
 | `Status` | Writes nothing. Shows the data paths, the clone state (`enabled`, `paused`, `off` or `unknown`), whether each runtime captures in the current worktree and why not, and whether new worktrees inherit capture. |
-| `Repair` | Adds the hooks of the enabled runtimes to the current worktree only. It turns nothing on and clears no mark. The Git hook runs it; you can too. |
+| `Repair` | Adds the hooks of the runtimes listed in `runtimes` to the current worktree only, also while capture is paused. It turns nothing on and clears no mark. The Git hook runs it; you can too. |
 
 A hooks file that Git tracks or does not ignore, that cannot be parsed as JSON, or that goes through a link, is left untouched. If a run fails, the files it changed are restored. When the script edits a JSON file it keeps every key and value, but re-indents it.
 
-Exit code 0 means done. Exit code 1 means a runtime or a worktree was skipped (the others are done), or the run failed and was undone; the output says why. Two skips are reported but keep exit code 0: Codex in a linked worktree that has a `.codex` folder (it uses the main checkout's hooks), and a locked worktree whose folder is missing. `Repair` always exits 0, and `Status` exits 1 only when it cannot run, such as outside a Git working tree.
+Exit code 0 means done. Exit code 1 means a runtime or a worktree was skipped (the others are done), or the run failed and was undone; the output says why. Two skips are reported but keep exit code 0: in `Enable`, Codex in a linked worktree that has a `.codex` folder (it uses the main checkout's hooks); in `Enable`, `Disable` and `Remove`, a locked worktree whose folder is missing. `Repair` always exits 0, and `Status` exits 1 only when it cannot run, such as outside a Git working tree.
 
 To pause capture in every worktree without removing hooks, set `"enabled": false` in the config file. Each event still starts a PowerShell process.
 
@@ -65,10 +65,10 @@ The hook command uses `-ExecutionPolicy RemoteSigned` for its own process. It wi
 | 2.54 or later | `hook.aisy-observability` in the clone's Git config. It runs next to your own hooks, also with `core.hooksPath`. **This route has not been verified on a real Git 2.54 or later.** |
 | Older | `.git/hooks/post-checkout`, only if that place is free. With your own `post-checkout` or `post-checkout.exe`, or with `core.hooksPath`, there is no automatic inheritance. |
 
-`Enable` warns when it cannot install the hook, without changing the exit code. Your hooks are never moved or edited. To add the hooks to a worktree yourself, run this inside it (`Status` prints the exact command):
+`Enable` warns when it cannot install the hook, without changing the exit code. Your hooks are never moved or edited. To add the hooks to a worktree yourself, run this inside it (`Status` prints it with the full path):
 
-```
-powershell -NoProfile -ExecutionPolicy RemoteSigned -File "<git-common-dir>/aisy/observability/Set-Observability.ps1" -Action Repair
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File "$(git rev-parse --path-format=absolute --git-common-dir)/aisy/observability/Set-Observability.ps1" -Action Repair
 ```
 
 Limits:

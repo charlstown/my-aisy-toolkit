@@ -27,7 +27,7 @@ What should I do with local observability in this repository?
 
   1. Enable (every worktree of this clone)
   2. Disable (every worktree; keep script, config and logs)
-  3. Disable only in this worktree (hooks and config stay; the next Enable clears it)
+  3. Disable only in this worktree (hooks and config stay; the next Enable for that runtime clears it)
   4. Remove (every worktree; also delete scripts and config once nothing uses them; keep logs)
   5. Status (show where the data is and whether it captures; changes nothing)
 ```
@@ -91,9 +91,9 @@ Relay the script's output, and add:
 - after **Enable**, the pending manual steps:
   - **Claude Code:** accept the workspace trust prompt in an interactive session and start a new session (whether a running session reloads hooks is unverified);
   - **Codex CLI:** trust the project and review the hooks with `/hooks`. Codex stores trust for the hook command, so updating `Observe.ps1` does not trigger a new review. Mention the simulated provider test and its limits above;
-- that Enable, Disable and Remove apply to every worktree of the clone, and disabling only one worktree is the sole per-worktree action (the next Enable clears it);
+- that Enable, Disable and Remove apply to every worktree of the clone, and disabling only one worktree is the sole per-worktree action (the next Enable for that runtime clears it);
 - after **Enable**, that new worktrees inherit capture through a Git hook unless the output warns that they will not. With Git 2.54 or later that hook goes in the Git config, a route not yet verified on a real Git. The other limits are in the observability README;
 - where the data is: `<git-common-dir>/aisy/observability/`, with `<git-common-dir>` from `git rev-parse --path-format=absolute --git-common-dir`. `.git` is hidden in Explorer: paste the path into its address bar;
-- that the hooks use an absolute path: after moving the repository, run Enable again;
+- that the hooks use an absolute path: after moving the repository, run `git worktree repair` if it has linked worktrees, then Enable again;
 - that the hooks files are excluded in `.git/info/exclude`, which the team cannot see: to commit one of them later, delete its line first;
 - how to disable, remove or check status (run these instructions again) and how to query the logs (see the observability README).
