@@ -87,4 +87,6 @@ Estado: pending
 
 Punta: f0358dff97fa64356ca23b45739a4d0e03546b1a
 Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+- Hallazgo 1 (T07, T08). Dónde: Set-Observability.ps1, Disable-Worktree, Disable-Observability y Show-Status. Problema: en una instalación anterior el Observe.ps1 instalado no aplica la marca ni `runtimes`, pero Disable y Status dicen que la captura está apagada. Corrección: Disable y Remove, cuando conservan el escritor, lo actualizan si difiere; Status avisa de que falta o está desactualizado en vez de decir excluded, off o capturing.
