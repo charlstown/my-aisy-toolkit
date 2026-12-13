@@ -102,3 +102,16 @@ Resultado: CHANGES_REQUESTED
 Punta: c9fc323b4df9105c5767e34f9860434277acb228
 Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
 Resultado: PASS
+
+### Lote 3
+
+Tareas: T09
+Base: c9fc323b4df9105c5767e34f9860434277acb228
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: 36de90d45dc8887da15275b6d91cb7a77acbaf89
+Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
+Resultado: in_progress
