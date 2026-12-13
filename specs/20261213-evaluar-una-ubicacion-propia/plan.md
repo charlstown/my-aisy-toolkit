@@ -57,7 +57,8 @@ La ubicación no cambia (`aisy/observability/` bajo el directorio Git común) y 
   - Evidence: Script directo sobre repos desechables con worktree vinculado: 34 PASS, failures 0; verify-observability.ps1 solo falla en los 2 casos previstos (T10, T11).
 - [x] T07 · @code-developer · Alcance global y por worktree en Set-Observability: Enable activa todos los worktrees existentes y limpia sus exclusiones. Disable y Remove actúan en todo el clon por defecto. Disable -Worktree excluye solo el actual. Conservar hooks ajenos, registros y rollback. Fuera de un repo Git, avisar de que no hay observabilidad ni worktrees para paralelizar.
   - Evidence: verify-observability.ps1: 25 de 27; fallan el caso de worktrees (alcance ahora global, T10) y el SHA-256 publicado (T11). ParseFile: 0 errores.
-- [ ] T08 · @code-developer · Acción Status: Añadir -Action Status, que sin escribir nada muestra las rutas absolutas de configuración y registros y el estado de la captura, global y del worktree actual, por runtime.
+- [x] T08 · @code-developer · Acción Status: Añadir -Action Status, que sin escribir nada muestra las rutas absolutas de configuración y registros y el estado de la captura, global y del worktree actual, por runtime.
+  - Evidence: Status en repos desechables: sin cambios en disco y exit 0 en cada caso; verify-observability.ps1 solo falla en los 2 casos previstos (T10, T11).
 
 ## Lote 3 · Herencia
 

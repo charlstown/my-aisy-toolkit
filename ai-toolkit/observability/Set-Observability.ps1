@@ -6,11 +6,13 @@
 # Disable  removes the toolkit hooks from every worktree. Script, config and logs stay.
 #          With -Worktree, only stops capture in the current worktree; no hooks file changes.
 # Remove   like Disable, and also deletes the installed scripts and config once nothing uses them. Logs stay.
+# Status   writes nothing: shows where the config and logs are and whether each runtime (default: both)
+#          captures in the current worktree.
 #
 # Exit code 0: done for every requested runtime in every worktree. 1: a runtime or a worktree was skipped
 # (the others are done), or the run failed and was undone.
 param(
-    [Parameter(Mandatory = $true)] [ValidateSet('Enable', 'Disable', 'Remove')] [string] $Action,
+    [Parameter(Mandatory = $true)] [ValidateSet('Enable', 'Disable', 'Remove', 'Status')] [string] $Action,
     [ValidateSet('claude', 'codex', 'both')] [string] $Runtime,
     [switch] $Worktree
 )
@@ -19,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 $encoding = [Text.UTF8Encoding]::new($false)
 # An empty value cannot be assigned back to a parameter with a validation set.
 if ($Runtime) { $Runtime = $Runtime.ToLowerInvariant() }
-$runtimes = if ($Runtime -eq 'both') { @('claude', 'codex') } else { @($Runtime) }
+$runtimes = if ($Runtime -eq 'both' -or ($Action -eq 'Status' -and -not $Runtime)) { @('claude', 'codex') } else { @($Runtime) }
 
 $hooksFiles = @{ claude = '.claude/settings.local.json'; codex = '.codex/hooks.json' }
 $events = @{
@@ -178,9 +180,9 @@ function New-Handler([string] $Name) {
     return Read-Json "{`"type`":`"command`",`"command`":$(ConvertTo-JsonString $command),`"async`":true,`"timeout`":30}"
 }
 
-# A handler is ours when its command plus args names the installed script and this runtime.
-function Test-OurHandler($Handler, [string] $Name) {
-    if ($Handler.kind -ne 'object') { return $false }
+# The command plus args of a handler as one line, with forward slashes and no quotes.
+function Get-HandlerText($Handler) {
+    if ($Handler.kind -ne 'object') { return '' }
     $values = @()
     $command = Find-Member $Handler 'command'
     if ($command) { $values += $command.value }
@@ -188,7 +190,12 @@ function Test-OurHandler($Handler, [string] $Name) {
     if ($arguments -and $arguments.value.kind -eq 'array') { $values += $arguments.value.items }
     $text = @($values | Where-Object { $_.kind -eq 'value' -and $_.raw.StartsWith('"') } |
         ForEach-Object { ConvertFrom-JsonString $_.raw }) -join ' '
-    $text = $text.Replace('\', '/').Replace('"', '')
+    return $text.Replace('\', '/').Replace('"', '')
+}
+
+# A handler is ours when its command plus args names the installed script and this runtime.
+function Test-OurHandler($Handler, [string] $Name) {
+    $text = Get-HandlerText $Handler
     return $text -match $scriptPattern -and $text -match "-Runtime $Name(\s|$)"
 }
 
@@ -718,6 +725,147 @@ function Disable-Observability {
     Write-Output "Logs, if any, were kept in: $(Join-Path $installDirectory 'logs')"
 }
 
+# --- Status -----------------------------------------------------------------------------------------
+# Read-only: no backups, exclusions, folders or config initialisation.
+
+# Missing: an event has no toolkit handler. Moved: a toolkit handler runs a script from another path.
+function Get-HooksState($Document, [string] $Name) {
+    $state = @{ Missing = $false; Moved = $false }
+    $expected = $installedScript.Replace('\', '/')
+    $hooks = Find-Member $Document 'hooks'
+    foreach ($eventName in $events[$Name]) {
+        $entry = if ($hooks) { Find-Member $hooks.value $eventName }
+        $ours = @(if ($entry) {
+            foreach ($group in $entry.value.items) {
+                $handlers = Get-Handlers $group
+                if ($handlers) { $handlers.value.items | Where-Object { Test-OurHandler $_ $Name } }
+            }
+        })
+        if (-not $ours.Count) { $state.Missing = $true }
+        foreach ($handler in $ours) {
+            if ((Get-HandlerText $handler).IndexOf($expected, [StringComparison]::OrdinalIgnoreCase) -lt 0) { $state.Moved = $true }
+        }
+    }
+    return $state
+}
+
+# Why the hooks of a runtime do not capture in the current worktree. Nothing if they do. RepairIn is the
+# worktree where Repair would add what is missing.
+function Get-HooksProblem([string] $Name, $Current, $Worktrees) {
+    # Codex reads the hooks of the main checkout in every worktree, so that file is the one that counts.
+    $trees = @(if ($Name -eq 'codex') { $Worktrees | Where-Object { $_.IsMain } } else { $Current })
+    $plan = Get-RuntimeTargets $Name $trees
+    if (-not $plan.Targets.Count) {
+        return @{ Reason = if ($plan.Reason) { $plan.Reason } else { $plan.Skipped[0].Reason } }
+    }
+    $target = $plan.Targets[0]
+    $state = Get-HooksState $target.Document $Name
+    $relative = $hooksFiles[$Name]
+    $moved = "the hooks in $relative run a script from another path (was the repository moved?): run Enable"
+    if ($Name -eq 'claude') {
+        if ($state.Missing) { return @{ Reason = "hooks are missing in $relative"; RepairIn = $Current.Path } }
+        if ($state.Moved) { return @{ Reason = $moved } }
+        return
+    }
+    if ($state.Moved) { return @{ Reason = $moved } }
+    if ($state.Missing) {
+        return @{ Reason = "hooks are missing in $relative of the main checkout"; RepairIn = $target.Tree.Path }
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $Current.Path '.codex') -PathType Container)) {
+        return @{ Reason = 'there is no .codex folder here, so Codex loads no hooks'; RepairIn = $Current.Path }
+    }
+}
+
+# How new worktrees get their hooks: the Git config hook, a post-checkout file, or why neither is there.
+function Get-InheritanceState {
+    $version = if ((Invoke-Git @('version')).Lines -join ' ' -match '(\d+\.\d+)') { [version] $Matches[1] }
+    $configHooks = $version -ge [version] '2.54'
+    $command = (Invoke-Git @('-C', $root, 'config', '--local', '--get', 'hook.aisy-observability.command')).Lines -join ' '
+    if ($command) {
+        $hookEvents = (Invoke-Git @('-C', $root, 'config', '--local', '--get-all', 'hook.aisy-observability.event')).Lines
+        if ($command.Replace('\', '/') -notmatch '/aisy/observability/post-checkout' -or $hookEvents -cnotcontains 'post-checkout') {
+            return "changed by someone else -- $(Join-Path $commonDirectory 'config')"
+        }
+        if (-not $configHooks) { return 'not installed -- the Git config hook needs Git 2.54 or later' }
+        if (-not [IO.File]::Exists($installedCheckout)) { return "not installed -- $installedCheckout is missing" }
+        return 'Git config hook (Git 2.54+)'
+    }
+    $hook = Join-Path $commonDirectory 'hooks\post-checkout'
+    $hooksPath = (Invoke-Git @('-C', $root, 'config', '--get', 'core.hooksPath')).Code -eq 0
+    if ([IO.File]::Exists($hook) -and
+        [IO.File]::ReadAllText($hook).Contains('# aisy-observability post-checkout')) {
+        # Intact means identical to the copy installed with the writer.
+        if (-not [IO.File]::Exists($installedCheckout) -or
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($hook)) -cne
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($installedCheckout))) {
+            return "changed by someone else -- $hook"
+        }
+        if ($hooksPath) { return 'not installed -- core.hooksPath is set, so Git does not run the toolkit hook' }
+        return "Git hook $hook"
+    }
+    if (-not $configHooks -and $hooksPath) {
+        return 'not installed -- core.hooksPath is set and Git is older than 2.54: update Git and run Enable'
+    }
+    if (-not $configHooks -and [IO.File]::Exists($hook)) {
+        return "not installed -- $hook is not the toolkit's and Git is older than 2.54: update Git and run Enable"
+    }
+    return 'not installed -- this clone has no toolkit post-checkout hook'
+}
+
+function Show-Status {
+    Write-Output "Data: $installDirectory"
+    Write-Output "Config: $configPath"
+    Write-Output "Logs: $(Join-Path $installDirectory 'logs')"
+    Write-Output 'For tools: the output of "git rev-parse --path-format=absolute --git-common-dir" + /aisy/observability/'
+    Write-Output '.git is hidden in Explorer: paste a path into its address bar.'
+
+    $config = $null
+    $broken = $null
+    try { $config = Read-Config } catch { $broken = $_.Exception.Message }
+    # Without "runtimes" the writer captures both, so they are evaluated the same way here.
+    $recorded = $config -and (Find-Member $config 'runtimes')
+    $listed = @(if ($recorded) { Get-Runtimes $config } elseif ($config) { 'claude', 'codex' })
+    $enabled = $config -and (Test-CaptureEnabled $config)
+    $active = @($listed | Where-Object { $_ -cin @('claude', 'codex') })
+    $clone = if (-not $active.Count) { 'off' } elseif ($enabled) { 'enabled' } else { 'paused' }
+    $names = if ($config -and -not $recorded) { 'not recorded (run Enable)' }
+        elseif ($active.Count) { $active -join ', ' } else { 'none' }
+    Write-Output "Clone: $clone, runtimes: $names"
+    if ($broken) { Write-Output "WARNING: $broken" }
+
+    $state = Get-StateDirectory $root
+    Write-Output "Worktree: $root"
+    Write-Output "Worktree state: $state"
+
+    $worktrees = @(Get-Worktrees)
+    $gitDirectory = (Invoke-Git @('-C', $root, 'rev-parse', '--path-format=absolute', '--git-dir')).Lines[0]
+    $current = @{ Path = $root; IsMain = [IO.Path]::GetFullPath($gitDirectory) -eq $commonDirectory; Problem = $null }
+    foreach ($name in $runtimes) {
+        if ($active -cnotcontains $name) {
+            $why = if ($broken) { 'the config cannot be read' } elseif (-not $config) { 'no config: run Enable' }
+                else { '"runtimes" does not list it' }
+            Write-Output "$name`: not capturing here -- off in the clone ($why)"
+            continue
+        }
+        $problem = if ($state -and [IO.File]::Exists((Join-Path $state "off.$name"))) {
+            @{ Reason = 'excluded with Disable -Worktree (Enable clears it)' }
+        } else { Get-HooksProblem $name $current $worktrees }
+        $line = if (-not $enabled) {
+            "paused in the clone; $(if ($problem) { $problem.Reason } else { 'will capture here when "enabled" is true' })"
+        } elseif ($problem) { "not capturing here -- $($problem.Reason)" }
+        else { "capturing in sessions started at $root" }
+        Write-Output "$name`: $line"
+        if ($problem -and $problem.RepairIn) {
+            # Repair does nothing without "runtimes", and needs the installed copy of this script.
+            if ($recorded -and [IO.File]::Exists($installedInstaller)) {
+                Write-Output "  To add them, run in $($problem.RepairIn):"
+                Write-Output "  powershell -NoProfile -ExecutionPolicy RemoteSigned -File `"$installedInstaller`" -Action Repair"
+            } else { Write-Output '  To add them, run Enable.' }
+        }
+    }
+    Write-Output "Inheritance by new worktrees: $(Get-InheritanceState)"
+}
+
 # --- Main -------------------------------------------------------------------------------------------
 
 $skipped = $false
@@ -726,7 +874,7 @@ if ($Worktree -and $Action -ne 'Disable') {
     Write-Output 'ERROR: -Worktree only goes with -Action Disable. Nothing was written.'
     exit 1
 }
-if (-not $Runtime) {
+if (-not $Runtime -and $Action -ne 'Status') {
     Write-Output "ERROR: -Action $Action needs -Runtime claude, codex or both. Nothing was written."
     exit 1
 }
@@ -758,6 +906,7 @@ try {
         'Enable' { Enable-Observability }
         'Disable' { if ($Worktree) { Disable-Worktree } else { Disable-Observability } }
         'Remove' { Disable-Observability }
+        'Status' { Show-Status }
     }
 } catch {
     Write-Output "ERROR: $($_.Exception.Message)"

@@ -46,6 +46,12 @@ Estado: x
 Resumen: Enable, Disable y Remove actúan en todo el clon, con Disable -Worktree y aviso fuera de Git. Si se salta algún runtime o worktree, sale con 1.
 Evidencia: [plan.md](plan.md) T07
 
+### T08
+
+Estado: x
+Resumen: La acción Status muestra rutas, estado del clon y del worktree y motivo por runtime sin escribir nada.
+Evidencia: [plan.md](plan.md) T08
+
 ## Lotes
 
 ### Lote 1
