@@ -182,3 +182,16 @@ Resultado: CHANGES_REQUESTED
 Punta: 1bc76bc76d31296b37cd485d786b0be2b00d9504
 Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
 Resultado: PASS
+
+### Lote 5
+
+Tareas: T13, T14, T15
+Base: 1bc76bc76d31296b37cd485d786b0be2b00d9504
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: dadc9135a82185622d2c27de30805573c01c30c5
+Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
+Resultado: in_progress
