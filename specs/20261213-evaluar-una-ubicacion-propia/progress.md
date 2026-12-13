@@ -147,7 +147,7 @@ Resultado: PASS
 Tareas: T10, T11, T12
 Base: 0784eb263274318b34997e81bc51102498596b77
 Ciclo: 1
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
@@ -163,4 +163,4 @@ Resultado: CHANGES_REQUESTED
 
 Punta: 1bc76bc76d31296b37cd485d786b0be2b00d9504
 Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
-Resultado: in_progress
+Resultado: PASS
