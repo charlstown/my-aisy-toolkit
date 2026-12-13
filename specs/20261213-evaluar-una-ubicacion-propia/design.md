@@ -133,6 +133,7 @@ En Codex, `Repair` escribe en el worktree vinculado un `.codex/hooks.json` igual
   - **`Enable`, `Disable` y `Remove`** la inicializan antes de hacer la unión o la resta (`Initialize-Runtimes`). Entra cada runtime que tenga al menos un hook del toolkit (`Test-OurHandler`) en el `.claude/settings.local.json` o el `.codex/hooks.json` de algún worktree. Un fichero que no se puede analizar cuenta si su texto nombra el script y `-Runtime <r>` (`Test-ReferencesScript`). Así, un `Enable -Runtime claude` no enciende Codex si nunca se activó, y tampoco apaga un Codex que ya registraba.
   - **`Disable -Worktree`** calcula la misma lista para decidir, pero no la guarda. `Repair` y `Status` no la calculan.
 - **Captura efectiva** de un runtime en una sesión: `enabled` vale exactamente `true`, el runtime está en `runtimes`, el runtime carga los hooks y no existe `off.<runtime>` en el `<estado>` del worktree donde arrancó la sesión.
+- **Escritor instalado.** Las marcas y `runtimes` solo valen si `<common>/aisy/observability/Observe.ps1` es idéntico a la copia que está junto al script que se ejecuta: el escritor de una instalación anterior las ignora. Con un escritor desactualizado no se puede dar la captura por apagada (regla en §4).
 - **Las marcas y `checked`** desaparecen con `git worktree remove` y con `git worktree prune` (comprobación 9).
 
 ## 4. Contrato de `Set-Observability.ps1`
@@ -159,6 +160,8 @@ En Codex, `Repair` escribe en el worktree vinculado un `.codex/hooks.json` igual
 - **`Get-BlockReason`** recibe el worktree y ejecuta `git -C <wt> ls-files`.
 
 **El comando de cada hook no cambia** (`New-Handler`): si cambiara, Codex volvería a pedir que se revisen hooks ya aprobados.
+
+**Escritor desactualizado.** `Disable -Worktree`, y `Disable` y `Remove` cuando conservan el escritor, sustituyen el instalado por la copia que está junto al script si difieren, con copia de seguridad para el rollback. Sin configuración o sin escritor instalado no se registra nada y no se toca. Si no hay copia junto al script o no se puede escribir, no dicen que la captura está apagada: piden ejecutar `Enable` y salen con 1. `Status`, sin escribir, cuando hay configuración y el escritor falta, difiere o no se puede comparar, da ese motivo en cada runtime (`the installed writer is missing: run Enable`, `... is outdated: run Enable`) en lugar de excluido, apagado o capturando, y muestra el clon como `unknown` en lugar de `off`.
 
 ### `Enable -Runtime R`: todo el clon
 

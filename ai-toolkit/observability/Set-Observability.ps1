@@ -6,6 +6,7 @@
 # Disable  removes the toolkit hooks from every worktree. Script, config and logs stay.
 #          With -Worktree, only stops capture in the current worktree; no hooks file changes.
 # Remove   like Disable, and also deletes the installed scripts and config once nothing uses them. Logs stay.
+#          Disable and Remove also replace an outdated installed writer when they keep it.
 # Status   writes nothing: shows where the config and logs are and whether each runtime (default: both)
 #          captures in the current worktree.
 #
@@ -597,6 +598,41 @@ function Enable-Observability {
     Write-Output "Script, config and logs: $installDirectory"
 }
 
+# --- Installed writer -------------------------------------------------------------------------------
+# A writer installed by an older version ignores the off marks and "runtimes": while it stays, capture
+# cannot be called off.
+
+# Why the installed writer is not the copy next to this script. Nothing if it is.
+function Get-WriterProblem {
+    if (-not [IO.File]::Exists($installedScript)) { return 'the installed writer is missing: run Enable' }
+    $source = Join-Path $PSScriptRoot 'Observe.ps1'
+    if (-not [IO.File]::Exists($source)) {
+        return 'the installed writer cannot be checked without Observe.ps1 next to this script: run Enable'
+    }
+    if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($source)) -cne
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes($installedScript))) {
+        return 'the installed writer is outdated: run Enable'
+    }
+}
+
+# Replaces an outdated installed writer with the copy next to this script. Failure: why it is still outdated.
+function Update-Writer {
+    $result = @{ Updated = $false; Failure = $null }
+    # Without a config or a writer nothing is recorded.
+    if (-not [IO.File]::Exists($configPath) -or -not [IO.File]::Exists($installedScript) -or
+        -not (Get-WriterProblem)) { return $result }
+    $source = Join-Path $PSScriptRoot 'Observe.ps1'
+    if (-not [IO.File]::Exists($source)) {
+        $result.Failure = 'Observe.ps1 is not next to this script, so the installed writer cannot be checked'
+        return $result
+    }
+    try {
+        Save-File $installedScript ([IO.File]::ReadAllBytes($source))
+        $result.Updated = $true
+    } catch { $result.Failure = "the installed writer is outdated and could not be replaced: $($_.Exception.Message)" }
+    return $result
+}
+
 # --- Disable and Remove -----------------------------------------------------------------------------
 
 function Get-WorktreesUsingScript($Worktrees) {
@@ -622,7 +658,11 @@ function Remove-StateFile([string] $Path) {
 function Disable-Worktree {
     try { $config = Read-Config } catch { throw "$($_.Exception.Message). Nothing was written." }
     $listed = @()
+    $writer = @{ Updated = $false }
     if ($config) {
+        $writer = Update-Writer
+        if ($writer.Failure) { throw "$($writer.Failure). Capture may still be recording: run Enable. Nothing was written." }
+        if ($writer.Updated) { Write-Output "Updated the installed writer: $installedScript" }
         # In memory only: this action does not write the config.
         Initialize-Runtimes $config @(Get-Worktrees)
         $listed = @(Get-Runtimes $config)
@@ -631,7 +671,8 @@ function Disable-Worktree {
     if (-not $state) { throw 'Git cannot read this worktree. Nothing was written.' }
     foreach ($name in $runtimes) {
         if ($listed -cnotcontains $name) {
-            Write-Output "$name`: capture is already off in the whole clone; nothing written"
+            $note = if (-not $writer.Updated) { '; nothing written' }
+            Write-Output "$name`: capture is already off in the whole clone$note"
             continue
         }
         $mark = Join-Path $state "off.$name"
@@ -663,6 +704,7 @@ function Disable-Observability {
         if ((Format-Json $config) -cne $original) { Save-Json $configPath $config }
     }
 
+    $blockedNames = @()
     foreach ($name in $runtimes) {
         $relative = $hooksFiles[$name]
         $removed = 0
@@ -695,7 +737,7 @@ function Disable-Observability {
         } elseif (-not $blocked) {
             Write-Output "$name`: no toolkit hooks in $relative"
         }
-        if ($blocked -and $config) { Write-Output "$name`: capture is off anyway: config no longer lists $name" }
+        if ($blocked -and $config) { $blockedNames += $name }
     }
 
     $inUse = @(Get-WorktreesUsingScript $worktrees)
@@ -704,6 +746,14 @@ function Disable-Observability {
     # A worktree that could not be looked at may still have hooks that run the script.
     $unknown = @($worktrees | Where-Object { $_.Problem })
     if ($Action -eq 'Disable' -or $inUse.Count -or $listed.Count -or $unknown.Count) {
+        $writer = Update-Writer
+        if ($writer.Updated) { Write-Output "Updated the installed writer: $installedScript" }
+        if ($writer.Failure) {
+            $script:skipped = $true
+            Write-Output "WARNING: $($writer.Failure). Capture may still be recording: run Enable"
+        } else {
+            foreach ($name in $blockedNames) { Write-Output "$name`: capture is off anyway: config no longer lists $name" }
+        }
         Write-Output "Kept script, config and logs: $installDirectory"
         return
     }
@@ -827,7 +877,9 @@ function Show-Status {
     $listed = @(if ($recorded) { Get-Runtimes $config } elseif ($config) { 'claude', 'codex' })
     $enabled = $config -and (Test-CaptureEnabled $config)
     $active = @($listed | Where-Object { $_ -cin @('claude', 'codex') })
-    $clone = if (-not $active.Count) { 'off' } elseif ($enabled) { 'enabled' } else { 'paused' }
+    # Without a config nothing is recorded, whatever writer is there.
+    $writerProblem = if ([IO.File]::Exists($configPath)) { Get-WriterProblem }
+    $clone = if (-not $active.Count) { if ($writerProblem) { 'unknown' } else { 'off' } } elseif ($enabled) { 'enabled' } else { 'paused' }
     $names = if ($config -and -not $recorded) { 'not recorded (run Enable)' }
         elseif ($active.Count) { $active -join ', ' } else { 'none' }
     Write-Output "Clone: $clone, runtimes: $names"
@@ -841,6 +893,7 @@ function Show-Status {
     $gitDirectory = (Invoke-Git @('-C', $root, 'rev-parse', '--path-format=absolute', '--git-dir')).Lines[0]
     $current = @{ Path = $root; IsMain = [IO.Path]::GetFullPath($gitDirectory) -eq $commonDirectory; Problem = $null }
     foreach ($name in $runtimes) {
+        if ($writerProblem) { Write-Output "$name`: $writerProblem"; continue }
         if ($active -cnotcontains $name) {
             $why = if ($broken) { 'the config cannot be read' } elseif (-not $config) { 'no config: run Enable' }
                 else { '"runtimes" does not list it' }
