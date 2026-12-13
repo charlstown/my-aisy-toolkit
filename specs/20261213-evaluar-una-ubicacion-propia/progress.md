@@ -35,3 +35,16 @@ Resumen: Diseño aprobado con D1 a D6 según las recomendaciones. En carpetas si
 Evidencia: [design.md](design.md)
 
 ## Lotes
+
+### Lote 1
+
+Tareas: T01, T02, T03, T04, T05
+Base: dd7c9a6796234728d0103f2cecb1d385c5885311
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: 5f0dbf94c859ccfc4b4521df4f1668a10231bf85
+Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
+Resultado: in_progress
