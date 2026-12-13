@@ -130,15 +130,15 @@ From the target repository, the user asks the agent to follow `ai-toolkit/observ
 
 | Action | Effect |
 |---|---|
-| `Enable` | Turns capture on for the whole clone: every existing worktree, and worktrees created later with `git worktree add`, from the terminal or a toolkit skill, which record from their first session without any manual step. Clears any per-worktree exclusion. |
+| `Enable` | Turns capture on for the whole clone: every existing worktree, and worktrees created later with `git worktree add`, from the terminal or a toolkit skill, which record from their first session without any manual step. Clears the per-worktree exclusions of the chosen runtime in every worktree. |
 | `Disable` | Turns capture off in every worktree. Script, config and logs stay. |
-| `Disable -Worktree` | Optional, never the default: stops capture only for sessions started in the current worktree, until the next `Enable`. There is no per-worktree activation; with the clone off, no worktree records. |
+| `Disable -Worktree` | Optional, never the default: stops capture only for sessions started in the current worktree, until the next `Enable` for that runtime. There is no per-worktree activation; with the clone off, no worktree records. |
 | `Remove` | Like `Disable`, and also removes the shared script and config once nothing uses them. |
 | `Status` | Changes nothing. Shows the absolute paths of the config and logs, whether capture is on in the clone and in the current worktree for each runtime, and how new worktrees inherit capture. |
 
 No action deletes logs or changes the user's own agent hooks or Git hooks. The shared Git directory holds `aisy/observability/`, with logs from every worktree and `config.local.json` with `enabled`, `runtimes`, `level` (`basic` or `diagnostic`), `rotationBytes` (10 MB by default), and `retentionDays` (7 days by default). External tools find it with `git rev-parse --path-format=absolute --git-common-dir` + `/aisy/observability/`. Because `.git` is hidden in Windows Explorer, people paste the path from `Status` into the address bar. The per-worktree files `.claude/settings.local.json` and `.codex/hooks.json` preserve existing hooks and are excluded through Git's `info/exclude`.
 
-Logs survive removing a linked worktree, but deleting the main checkout deletes them with `.git`. After moving the repository, the user runs `Enable` again. A new worktree needs a manual `Repair` (`Status` shows the command) when an agent's own worktree feature created it (`claude --worktree` for Codex, `codex --worktree` for both runtimes), when it was created with `--no-checkout` and has not been checked out yet, or with Git older than 2.54 when the repository uses `core.hooksPath` or its own `post-checkout` hook.
+Logs survive removing a linked worktree, but deleting the main checkout deletes them with `.git`. After moving the repository, the user runs `git worktree repair` if there are linked worktrees, then `Enable` again. A new worktree needs a manual `Repair` (`Status` shows the command) when an agent's own worktree feature created it (`claude --worktree` for Codex, `codex --worktree` for both runtimes), when it was created with `--no-checkout` and has not been checked out yet, or with Git older than 2.54 when the repository uses `core.hooksPath` or its own `post-checkout` hook.
 
 ### Unattended execution (optional)
 
