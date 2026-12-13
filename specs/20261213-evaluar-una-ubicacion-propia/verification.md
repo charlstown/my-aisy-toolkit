@@ -327,7 +327,26 @@ En todas las sesiones con eventos, según el código, se espera lo siguiente: `e
 
 ### Resultado (T03)
 
-_Pegar aquí la salida completa de `Check-PocCodex.ps1`, la fecha y las notas que no recoja._
+Fecha: 2026-12-13. Codex CLI 0.175.0. La persona propietaria del repo ejecutó S1 a S4 y respondió las preguntas de cada sesión (S5 no se ejecutó). `Check-PocCodex.ps1` se ejecutó después sobre esa evidencia (4 sesiones, 6 eventos, autoprueba OK).
+
+| Sesión | Carpeta | Pantallas | Eventos | Escritura en `<git-common-dir>\aisy\` |
+|---|---|---|---|---|
+| S1 | `main` | Confianza y revisión de hooks | `main` | OK |
+| S2 | `wt-own`, con `hooks.json` propio | Ninguna | `main` | OK (destino fuera de la raíz del worktree) |
+| S3 | `wt-new-nodir`, sin `.codex\` | Ninguna | Ninguno | No aplica |
+| S4 | `wt-new-dir`, con `.codex\` vacía | Ninguna | `main` | OK (destino fuera de la raíz del worktree) |
+
+| Id | Veredicto |
+|---|---|
+| P1 | En un worktree vinculado se usa el `hooks.json` del checkout principal; el propio del worktree se ignora |
+| P2 | La aprobación se conserva: no pidió nada en S2 ni en S4 |
+| P3 | El hook escribe en `<git-common-dir>\aisy\` con sandbox `workspace-write`, también desde un worktree vinculado; token no restringido |
+| P4 | `payload.cwd`, el directorio del proceso y el toplevel de Git son la carpeta de la sesión |
+| P5 | Un worktree nuevo sin `.codex\` no registra, y no pide aprobación |
+| P6 | Un worktree nuevo con `.codex\` vacía registra desde la primera sesión, sin pedir aprobación |
+| P7 | No probado |
+
+En `config.toml`, Codex añadió solo la confianza de la carpeta `main` y la de los dos hooks, todas con rutas del PoC.
 
 ### Riesgos y límites del PoC
 

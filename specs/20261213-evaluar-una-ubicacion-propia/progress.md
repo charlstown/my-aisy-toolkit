@@ -16,4 +16,10 @@ Estado: x
 Resumen: PoC de Codex CLI montado, con pasos manuales para T03 y scripts copiados en poc-codex-tools. Ninguna sesión real ejecutada todavía.
 Evidencia: [verification.md](verification.md#poc-de-herencia-en-codex-cli-t02-se-ejecuta-en-t03)
 
+### T03
+
+Estado: x
+Resumen: Sesiones reales de Codex: usa los hooks del checkout principal, conserva la aprobación y un worktree nuevo solo registra si tiene carpeta .codex.
+Evidencia: [verification.md](verification.md#resultado-t03)
+
 ## Lotes
