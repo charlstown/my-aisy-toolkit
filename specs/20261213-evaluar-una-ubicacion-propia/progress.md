@@ -41,7 +41,7 @@ Evidencia: [design.md](design.md)
 Tareas: T01, T02, T03, T04, T05
 Base: dd7c9a6796234728d0103f2cecb1d385c5885311
 Ciclo: 1
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
@@ -56,4 +56,4 @@ Resultado: CHANGES_REQUESTED
 
 Punta: 2c984313de33b37c277e768224f3c9804d289da5
 Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
-Resultado: in_progress
+Resultado: PASS
