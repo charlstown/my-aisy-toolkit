@@ -1,5 +1,5 @@
 # Arguments are read by hand: a param() binding error would reach stderr, and hooks must stay silent.
-# -Project is the Claude Code project root, needed only to confirm slash command skills.
+# -Project is the Claude Code project root, used to confirm slash command skills and to find the session's worktree.
 $Runtime = if ($args.Count -in @(2, 4) -and $args[0] -eq '-Runtime') { [string] $args[1] }
 $Project = if ($args.Count -eq 4 -and $args[2] -eq '-Project') { [string] $args[3] }
 
@@ -52,6 +52,29 @@ function ConvertFrom-JsonObject([string] $Json) {
     $serializer.MaxJsonLength = [int]::MaxValue
     $value = $serializer.DeserializeObject($Json)
     if ($value -is [Collections.IDictionary]) { return $value }
+}
+
+# The Git directory of the worktree the session started in, found without running git: hooks fire on every
+# event. Claude Code passes its project root; Codex starts the hook in the session directory.
+function Get-SessionGitDirectory {
+    $directory = [IO.Path]::GetFullPath($(if ($Project) { $Project } else { [Environment]::CurrentDirectory }))
+    for ($level = 0; $level -le 64 -and $directory; $level++) {
+        $dotGit = [IO.Path]::Combine($directory, '.git')
+        if ([IO.Directory]::Exists($dotGit)) { return $dotGit }
+        if ([IO.File]::Exists($dotGit)) {
+            if ([IO.File]::ReadAllText($dotGit) -cnotmatch '^gitdir: ([^\r\n]+)') { throw 'unreadable .git file' }
+            # Relative with worktree.useRelativePaths, and then relative to the folder that holds .git.
+            return [IO.Path]::GetFullPath([IO.Path]::Combine($directory, $Matches[1]))
+        }
+        $directory = [IO.Path]::GetDirectoryName($directory)
+    }
+}
+
+# Disable -Worktree leaves an off.<runtime> mark in the Git directory of the excluded worktree.
+function Test-WorktreeExcluded {
+    $gitDirectory = Get-SessionGitDirectory
+    return $gitDirectory -and
+        [IO.File]::Exists([IO.Path]::Combine($gitDirectory, "aisy/observability-worktree/off.$Runtime"))
 }
 
 # Hook payloads are UTF-8; [Console]::In would decode them with the console code page.
@@ -198,6 +221,10 @@ try {
         -not [IO.File]::Exists($configPath)) { return }
     $config = ConvertFrom-JsonObject ([IO.File]::ReadAllText($configPath))
     if ($config.enabled -isnot [bool] -or -not $config.enabled) { return }
+    # Installations from before "runtimes" existed have no such key and keep capturing both.
+    if ($config.ContainsKey('runtimes') -and
+        ($config['runtimes'] -isnot [array] -or $Runtime -cnotin $config['runtimes'])) { return }
+    if (Test-WorktreeExcluded) { return }
     $eventData = ConvertFrom-JsonObject (Read-StandardInput)
     $record = New-Record $eventData ($config.level -ceq 'diagnostic')
     if (-not $record) { return }

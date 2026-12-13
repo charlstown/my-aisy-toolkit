@@ -4,7 +4,7 @@
 > | **Status** | 🟡 Draft |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-11 |
+> | **Updated** | 2026-12-13 |
 > | **Version** | v0.1 |
 
 ## 🎯 Vision
@@ -64,7 +64,7 @@ flowchart LR
 - **setup-other (experimental)** — asks for the product and, when relevant, its variant or version in free text. It uses official documentation to preview each candidate as a direct copy, verified adaptation, or omission with a reason. Agents derive only from `agents.claude` and are omitted if the destination cannot preserve equally restrictive tool permissions. It requests authorization before replacing each different existing file, writes only to documented paths in the selected repo, and reports writing, detection, and execution separately.
 - **Global launcher** — optional user-level `aisy-setup-ai` shortcut for the selected target only. At the end of the local installation, Step 6 checks only that target's existing root, asks once, and copies its literal template idempotently. It never creates a missing root, reads or writes the other agent's root, self-updates, or treats unavailable discovery as a failed installation.
 - **my-aisy-toolkit (catalog)** — single source of truth for shared skills in `/ai-toolkit/skills/<name>/SKILL.md`, native agents in `/ai-toolkit/agents/claude/*.md` and `/ai-toolkit/agents/codex/*.toml`, and the literal `/catalog.yaml` manifest. The repo's internal `.claude/` setup is for toolkit development. Optional observability is distributed separately from the catalog.
-- **Local observability (optional)** — enabled per repository through `ai-toolkit/observability/setup-observability.md`, independently of `setup-ai`. It verifies the downloads of `Observe.ps1` and `Set-Observability.ps1` before using the latter to register asynchronous native hooks while preserving existing hooks.
+- **Local observability (optional)** — enabled per Git clone through `ai-toolkit/observability/setup-observability.md`, independently of `setup-ai`. It verifies the downloads of `Observe.ps1` and `Set-Observability.ps1` before using the latter to register asynchronous native hooks in every worktree, including those created later, while preserving existing hooks.
 - **Target repo** — receives the installed files and becomes operational for spec-driven development through the corresponding AI agent's skills. Each skill/agent's internal logic lives in its own self-documented file.
 
 ## 🛠️ Interfaces
@@ -126,9 +126,19 @@ Reruns bring the latest catalog, including newly declared profile artifacts and 
 
 ### Local observability (optional)
 
-From the target repository, the user asks the agent to follow `ai-toolkit/observability/setup-observability.md`. The user chooses `Enable`, `Disable` (removes the toolkit hooks in this worktree), or `Remove` (also removes the shared script and config once no worktree uses them, retaining logs). The target is explicitly `claude`, `codex`, or `both`. Capture requires Windows with `powershell.exe`.
+From the target repository, the user asks the agent to follow `ai-toolkit/observability/setup-observability.md` and chooses an action and a runtime: `claude`, `codex`, or `both`. Capture requires Windows with `powershell.exe`.
 
-The shared Git directory holds `aisy/observability/config.local.json` with `enabled`, `level` (`basic` or `diagnostic`), `rotationBytes` (10 MB by default), and `retentionDays` (7 days by default). The per-worktree files `.claude/settings.local.json` and `.codex/hooks.json` preserve existing hooks and are excluded through Git's `info/exclude`.
+| Action | Effect |
+|---|---|
+| `Enable` | Turns capture on for the whole clone: every existing worktree, and worktrees created later with `git worktree add`, from the terminal or a toolkit skill, which record from their first session without any manual step. Clears the per-worktree exclusions of the chosen runtime in every worktree. |
+| `Disable` | Turns capture off in every worktree. Script, config and logs stay. |
+| `Disable -Worktree` | Optional, never the default: stops capture only for sessions started in the current worktree, until the next `Enable` for that runtime. There is no per-worktree activation; with the clone off, no worktree records. |
+| `Remove` | Like `Disable`, and also removes the shared script and config once nothing uses them. |
+| `Status` | Changes nothing. Shows the absolute paths of the config and logs, whether capture is on in the clone and in the current worktree for each runtime, and how new worktrees inherit capture. |
+
+No action deletes logs or changes the user's own agent hooks or Git hooks. The shared Git directory holds `aisy/observability/`, with logs from every worktree and `config.local.json` with `enabled`, `runtimes`, `level` (`basic` or `diagnostic`), `rotationBytes` (10 MB by default), and `retentionDays` (7 days by default). External tools find it with `git rev-parse --path-format=absolute --git-common-dir` + `/aisy/observability/`. Because `.git` is hidden in Windows Explorer, people paste the path from `Status` into the address bar. The per-worktree files `.claude/settings.local.json` and `.codex/hooks.json` preserve existing hooks and are excluded through Git's `info/exclude`.
+
+Logs survive removing a linked worktree, but deleting the main checkout deletes them with `.git`. After moving the repository, the user runs `git worktree repair` if there are linked worktrees, then `Enable` again. A new worktree needs a manual `Repair` (`Status` shows the command) when an agent's own worktree feature created it (`claude --worktree` or `EnterWorktree` for Codex, `codex --worktree` for both runtimes), after `git clean -fdx` removed the hooks files, when it was created with `--no-checkout` and has not been checked out yet, or with Git older than 2.54 when the repository uses `core.hooksPath` or its own `post-checkout` hook.
 
 ### Unattended execution (optional)
 

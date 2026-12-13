@@ -4,7 +4,7 @@
 > | **Status** | 🟡 Draft |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-11 |
+> | **Updated** | 2026-12-13 |
 > | **Version** | v0.1 |
 > | **ProductSpec** | [[product-spec]] |
 
@@ -25,7 +25,7 @@ This document covers `setup-ai`, its `default` and `ui-ux` profiles and `packs.u
 | Agents — Codex | TOML (`ai-toolkit/agents/codex/*.toml`) | — | Native Codex agent artifacts, copied literally to `.codex/agents/` |
 | File transport | Direct HTTPS to `raw.githubusercontent.com` | — | The agent evaluates compatible direct methods once, reuses the most stable byte-preserving method, and never substitutes search, cache, listing, or another URL |
 | Experimental installation | Agent-interpreted Markdown (`setup-other.md`) | — | The selected product's official documentation determines project destinations and allowed transformations. |
-| Local observability (optional) | `Observe.ps1`, `Set-Observability.ps1`, native asynchronous hooks and local JSONL | Windows PowerShell 5.1 | Deterministic activation and capture with Windows and Git. |
+| Local observability (optional) | `Observe.ps1`, `Set-Observability.ps1`, native asynchronous hooks, a Git `post-checkout` hook and local JSONL | Windows PowerShell 5.1 | Deterministic activation and capture with Windows and Git. |
 | Feature execution state | Markdown `plan.md` (format v1, YAML frontmatter) and `progress.md`, versioned in Git | `aisy_plan: 1` | One human-readable state that any agent can resume, with Git as its history (ADR-011, ADR-015). |
 | Unattended runner (optional, not distributed) | `tools/unattended/aisy_unattended.py`, standard library only | Python 3 | Shell-free process launch, strict JSON validation and timeouts, testable on Windows and Unix (ADR-016). |
 
@@ -65,7 +65,9 @@ flowchart TB
     SA -.->|"Step 6: selected native template copied verbatim after one authorization"| GL["~/.claude/commands/aisy-setup-ai.md<br/>or ~/.codex/skills/aisy-setup-ai/SKILL.md<br/>(global launcher, outside any repo)"]
     INT[".claude/<br/>(internal only, not distributed)"]
     OBS[setup-observability.md] --> SET[Set-Observability.ps1]
-    SET --> HOOKS[Worktree hooks]
+    SET --> HOOKS[Hooks in every worktree]
+    SET --> GH[Git post-checkout hook]
+    GH -->|"Repair in a new worktree"| HOOKS
     HOOKS --> WRITER[Observe.ps1]
     WRITER --> LOGS[(Local JSONL in shared Git directory)]
 ```
@@ -120,9 +122,26 @@ Other can derive agents only from `profiles.<profile>.agents.claude`. The Claude
 
 #### `ai-toolkit/observability/` — Opt-in hooks
 
-`setup-observability.md` asks for the action and runtime, stages two scripts, validates their pinned SHA-256, invokes activation, and reports the result. `Set-Observability.ps1` implements `Enable`, `Disable`, and `Remove`, stages updates with rollback on failure, and preserves existing hooks. `Observe.ps1` is invoked asynchronously by each registered event and writes sanitized JSONL when capture is enabled.
+`setup-observability.md` asks for the action and runtime, stages two scripts, validates their pinned SHA-256, invokes activation, and reports the result. `Set-Observability.ps1` stages updates with rollback on failure and preserves existing hooks. `Observe.ps1` is invoked asynchronously by each registered event and writes sanitized JSONL when capture is on for that runtime in the worktree where the session started (ADR-010).
 
-Hooks are stored per worktree in `.claude/settings.local.json` or `.codex/hooks.json`. Git's `info/exclude` covers the local hook file. The writer, `config.local.json`, and logs live under `aisy/observability/` in the path returned by `git rev-parse --git-common-dir`. `Disable` removes the toolkit hooks from the current worktree. `Remove` also deletes the shared writer and config after the last worktree stops using them. Logs and exclusions are retained.
+| Action | Scope | Effect |
+|---|---|---|
+| `Enable` | Clone | Installs the writer, a copy of the installer and a `post-checkout` script, sets `enabled` to `true`, adds the runtime to `runtimes`, clears that runtime's `off.<runtime>` mark in every worktree, writes hooks in every worktree and installs the Git hook for new worktrees. |
+| `Disable` | Clone | Removes the runtime from `runtimes` and its hooks from every worktree. Removes the Git hook when no runtime is left. Writer, config, marks and logs stay. |
+| `Disable -Worktree` | Current worktree | Writes only an `off.<runtime>` mark for sessions started in this worktree. `-Worktree` with another action is an error. |
+| `Remove` | Clone | Like `Disable`. Once `runtimes` is empty and no worktree's hooks run the writer, also deletes the writer, the installer copy, the `post-checkout` script, the config and every mark. |
+| `Status` | Current worktree | Writes nothing. Shows the absolute paths of data, config and logs, the lookup rule, the clone state (`enabled`, `paused`, `off`, or `unknown` with a missing or outdated writer) and, per runtime, whether sessions started here capture or why not, with the exact `Repair` command when hooks are missing. It also shows how new worktrees inherit. |
+| `Repair` | Current worktree | Internal; the Git hook runs it and it can be run by hand. Adds the hooks of the runtimes in `runtimes`, also while capture is paused. Never turns a runtime on or clears an exclusion. Writes `checked` even after a failure and always exits 0. |
+
+Exit code 1 means a runtime or worktree was skipped while the rest was done, or the run failed and was undone. Outside a Git working tree nothing is written, and the script warns that there is no observability and no worktrees for parallel tasks. Data and state are shared as follows, with `<common>` being `git rev-parse --path-format=absolute --git-common-dir`:
+
+| Scope | Location | Content |
+|---|---|---|
+| Clone | `<common>/aisy/observability/` | `Observe.ps1`, installed `Set-Observability.ps1`, `post-checkout` script, `config.local.json` (`enabled`, `runtimes`, `level`, `rotationBytes`, `retentionDays`) and `logs/` |
+| Clone | `hook.aisy-observability` in `<common>/config` (Git 2.54 or later), or `<common>/hooks/post-checkout`; `<common>/info/exclude` | Inheritance hook; exclusion of the hook files |
+| Worktree | `git rev-parse --git-path aisy/observability-worktree` | `off.claude`, `off.codex` and `checked`, deleted by Git with the worktree |
+| Working tree | `.claude/settings.local.json` | Claude Code hooks, read in the worktree where the session starts |
+| Working tree | `.codex/hooks.json` | Codex hooks. Codex 0.175 uses the main checkout's file in every worktree; a linked worktree's copy keeps its `.codex/` folder, without which Codex loads no hooks |
 
 #### `tools/unattended/` — Unattended runner
 
@@ -150,7 +169,9 @@ Presents the kit, documents both installation methods and the experimental Other
 | Resolve requirements for Other | Read the product's official documentation | Chosen platform | Verify project locations, names and formats, restrictions, and runtime checks. |
 | Write a candidate for Other | Compare, preview, authorize any conflict, and read back | Documented paths in target repo | Record the source-to-output transformations and the writing, detection, and execution outcomes. |
 | Stage observability scripts | Direct download and pinned SHA-256 verification | `ai-toolkit/observability/` on GitHub | The temporary downloads are removed when setup ends. |
-| Register observability hooks | Windows PowerShell and Git | Native local hook files and shared Git directory | Activation uses process-scoped `RemoteSigned` and preserves existing hooks. |
+| Register observability hooks | Windows PowerShell and Git | Native hook files in every worktree and shared Git directory | Clone-wide. Activation uses process-scoped `RemoteSigned` and preserves existing hooks. |
+| Prepare a new worktree | Git `post-checkout` hook runs the installed `Set-Observability.ps1 -Action Repair` | Local Git | Registered in the clone's Git config with Git 2.54 or later, otherwise as `<common>/hooks/post-checkout` only when that place is free. |
+| Report observability state | `Set-Observability.ps1 -Action Status` | Local Git and files | Read-only. |
 | Capture events | Asynchronous runtime hooks invoke the writer | Git-local JSONL | No external service. Failed writes are silent. |
 | Isolate and record plan execution | `git worktree`, validated-tree commits | Local Git | One worktree per plan; one commit per task result and per review record. |
 | Deliver a completed plan | `git push` without force, `gh pr list` / `gh pr create` | Repository remote and GitHub | The PR cites `Refs #N`; `clean-feature` closes the issue later. |
@@ -171,7 +192,11 @@ Presents the kit, documents both installation methods and the experimental Other
 | Writing to target repo | File already exists | Compare literal bytes and transient SHA-256; write only if different, then read back and verify hash/frontmatter | Each artifact is `created`, `updated`, `unchanged`, or `failed`; a failure does not block remaining artifacts. |
 | Target agent selection | No explicit target selected | Ask and wait for Claude Code, Codex CLI, explicit `both`, or Other | Target is never inferred from folders. |
 | Other candidate | Compatibility is unconfirmed or replacement permission is declined | Preserve the existing file when present and report the omission with its reason | An unavailable runtime check is reported as `unverified`. |
-| Observability activation | Unsupported environment, SHA-256 mismatch, tracked or invalid hook configuration, or a failed command check | Stop the attempted change, restore affected files on failure, and report the cause | An existing tracked or invalid hook file is left untouched. |
+| Observability activation | Unsupported environment, no Git working tree, SHA-256 mismatch, or a failed command check | Stop the attempted change, restore affected files on failure, and report the cause | A failed run restores every file it changed, including the clone's Git config. |
+| Observability hook file | Tracked, invalid or linked hook file in a worktree | Skip that worktree, report the reason, finish the rest and exit 1 | The file is left untouched. For Codex, a blocked file in the main checkout skips the whole clone. `Disable` first removes the runtime from `runtimes`, so the writer stops anyway. |
+| Observability inheritance | Git older than 2.54 with `core.hooksPath`, someone else's `post-checkout` or `post-checkout.exe`, a link, or someone else's `hook.aisy-observability` section | `Enable` warns that new worktrees will not inherit capture and how to fix it; its exit code does not change | Foreign Git hooks are never moved or edited. A toolkit hook changed by someone else is kept, and `Status` reports it. |
+| Observability `Repair` | Any failure inside `git worktree add` | Restore its files, print one line, write `checked` and exit 0 | The worktree is created anyway; `Status` shows the missing hooks and the `Repair` command. |
+| Observability writer update | The installed writer predates `runtimes` and the worktree marks | `Disable`, `Disable -Worktree` and `Remove` replace it, with a backup, when they keep it; if they cannot, they ask for `Enable` and exit 1 | Capture is never reported as off while an older writer may still record. `Status` reports the missing or outdated writer instead of a capture state. |
 | Observability writer | Timeout, unwritable directory, or invalid event data | Drop the failed write or omit invalid fields | Capture failures do not interrupt the agent. |
 | Plan execution | Unverifiable copy, ambiguous interrupted state, failed commit, or no worktree support | Stop that plan and preserve worktree, index and commits | Never `reset`, `stash`, `--force` or `--no-verify`; no fallback to the main working tree. |
 | Unattended runner | Invalid invocation, `blocked`, session limit, session failure or invalid result | Exit with the code defined in ADR-016 and keep the worktree | No interactive questions and no permission escalation. |
@@ -188,7 +213,7 @@ The experimental route keeps one report entry per candidate with separate write,
 
 Manual verification: compare the selected target's `aisy-<name>` skills and native agents with the literal paths selected in root `/catalog.yaml`. Confirm source and destination by transient SHA-256 over literal bytes, without persisting hashes in the catalog. Staging, if necessary, may exist only at `.claude/.aisy-setup-tmp/` for Claude or `.agents/.aisy-setup-tmp/` for Codex, after target/profile confirmation, and must be removed at run completion. For Step 6, verify only the selected global destination: path, bytes, transient SHA-256 and native frontmatter. Run discovery only when exposed by the active session; otherwise record the limitation.
 
-For Other, verify the output against the preview and record discovery and invocation only when the target documents a check the session can run. For observability, check the installed hook command and the Git exclusion for the hook file used in that worktree.
+For Other, verify the output against the preview and record discovery and invocation only when the target documents a check the session can run. For observability, run `Set-Observability.ps1 -Action Status` in the worktree: it writes nothing and reports the data paths, the capture state of the clone and of that worktree per runtime, and inheritance. Check the Git exclusion of the hook files with `git check-ignore`.
 
 ## 📋 Logging
 
@@ -224,7 +249,7 @@ Verify launcher scenarios independently in the same temporary-HOME run: Claude, 
 
 The persistent contract test `.github/scripts/verify-setup-fetch-contract.test.sh` checks the written fetch-recovery rules without making network requests. It must cover bootstrap/catalog/artifact direct-download recovery, structural-method memory, exact-URL-only behavior, and the absence of launcher auto-update, including the `CRYPT_E_NO_REVOCATION_CHECK` diagnosis. Manual scratch-repo verification remains necessary for real agent behavior and destination writes.
 
-The `.github/workflows/verify.yml` Windows job runs `verify-aisy-install-matrix.ps1`, `verify-aisy-prefix.ps1`, and `verify-observability.ps1`. The first two check simulated installation and catalog naming. The observability runner checks script hashes, event sanitization and storage, rotation and retention, activation, rollback, and preservation of existing hooks.
+The `.github/workflows/verify.yml` Windows job runs `verify-aisy-install-matrix.ps1`, `verify-aisy-prefix.ps1`, and `verify-observability.ps1`. The first two check simulated installation and catalog naming. The observability runner checks script hashes, event sanitization and storage, rotation and retention, activation, rollback, preservation of existing hooks, inheritance by new worktrees, per-worktree exclusion, `Status`, and foreign Git hooks.
 
 The unattended runner has `unittest` tests that replace the agent runtime with mocks or fake scripts: `python -m unittest discover -s tools/unattended -p "test_*.py"` (`py -3` also works on Windows). They are run manually; `verify.yml` does not include them. The workflow skills are instructions, verified through disposable Git repositories and agent sessions.
 
@@ -381,11 +406,24 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 
 ### ADR-010: Git-local storage and asynchronous hook contract
 
-**Decision**: Store the writer, configuration, and logs in the shared Git directory. Register hooks per worktree, append them after existing groups, and exclude the local hook file through `info/exclude`. Hooks are asynchronous. Codex uses a 30-second timeout, `Stop` is best-effort, and `SessionEnd` is omitted. Each writer uses its own active JSONL file. Use the native prompt or turn ID for correlation, and omit missing fields and unreported measurements.
+**Decision**:
 
-**Context**: Git-local storage keeps branch changes from replacing the hook writer. Per-worktree registration keeps activation local to the selected checkout. Appending preserves existing hook order and trust keys. Asynchronous events avoid adding capture latency to agent turns.
+- **Location.** The writer, `config.local.json` and logs stay in `aisy/observability/` under `git rev-parse --git-common-dir`, with no migration. Tools find them with `git rev-parse --path-format=absolute --git-common-dir` + `/aisy/observability/`, and `Status` prints the absolute paths.
+- **Scope.** `Enable`, `Disable` and `Remove` act on every worktree of the clone. The writer records a runtime only if `enabled` is exactly `true`, `runtimes` lists that runtime, and the worktree where the session started has no `off.<runtime>` mark. Only `Disable -Worktree` writes that mark, in the worktree's own Git directory (`git rev-parse --git-path aisy/observability-worktree`); `Enable -Runtime R` clears the marks of the runtimes in R in every worktree. There is no per-worktree activation.
+- **Hooks.** Written in `.claude/settings.local.json` and `.codex/hooks.json` of every worktree, appended after existing groups and excluded through `info/exclude`. The hook command stays the same across versions, so Codex keeps its approval.
+- **Inheritance.** `Enable` installs a Git `post-checkout` hook. On a branch checkout in a worktree without its `checked` mark, such as the one `git worktree add` performs, it runs the installed copy of `Set-Observability.ps1 -Action Repair`, which writes the same hook files for the runtimes in `runtimes`. With Git 2.54 or later the hook goes in the clone's local config (`hook.aisy-observability`), which Git runs alongside `.git/hooks` and `core.hooksPath` without replacing them. **This route follows Git's documentation and source code and is not verified on a real Git 2.54 or later.** With an older Git it is written as `<common>/hooks/post-checkout` only when `core.hooksPath` is not set and neither `post-checkout` nor `post-checkout.exe` belongs to someone else (Git for Windows runs the `.exe` when there is no `post-checkout`). Otherwise it is not installed and `Enable` warns.
+- **Capture.** Hooks are asynchronous. Codex uses a 30-second timeout, `Stop` is best-effort, and `SessionEnd` is omitted. Each writer uses its own active JSONL file. Use the native prompt or turn ID for correlation, and omit missing fields and unreported measurements.
 
-**Consequences**: Existing hooks are preserved. Cleanup touches only closed files. Abrupt termination can lose pending events. Codex events cannot be attributed to skills, and the toolkit records no costs. Moving the repository requires enabling the hooks again because they reference the writer by absolute path.
+**Discarded alternatives**: a working-tree folder such as `.aisy/observability/`; a user-level hook in `~/.claude/settings.json`; Claude Code's `WorktreeCreate` hook; repair started by the writer; a `reference-transaction` Git hook; wrapping someone else's `post-checkout` or writing into `core.hooksPath`; excluding a worktree by removing its hooks.
+
+**Context**: Git-local storage keeps branch changes from replacing the hook writer, is shared by every worktree, and Codex `workspace-write` sessions can write there, also from a linked worktree. A working-tree folder would exist once per worktree and `git clean -fdx` would delete it. Claude Code reads hooks only in the worktree where the session starts, and a new worktree has none. Codex 0.175 uses the main checkout's `hooks.json` and its approval in a linked worktree, but only if that worktree has a `.codex/` folder. A user-level hook runs in every repository and duplicates records. `WorktreeCreate` covers only Claude Code's own worktrees, which already copy `settings.local.json`. Repair from the writer cannot guarantee the first session, and `reference-transaction` runs on every reference update without identifying a `--no-checkout` worktree. Touching someone else's Git hooks breaks the rule of preserving them. A mark is needed because Claude Code copies `settings.local.json` into its own worktrees and Codex ignores a linked worktree's file. Appending preserves existing hook order and trust keys. Asynchronous events avoid adding capture latency to agent turns.
+
+**Consequences**:
+
+- **Data lifecycle.** No action deletes logs. `Disable` keeps writer, config, marks and logs. `Remove` deletes writer, installer copy, `post-checkout` script, config and marks once `runtimes` is empty and no worktree's hooks run the writer. Removing a linked worktree keeps its logs; `git worktree remove` and `git worktree prune` delete only its marks. Deleting the main checkout deletes `.git`, and the logs with it. An installation without `runtimes` keeps capturing both runtimes until the next `Enable`, `Disable` or `Remove` initializes it from the hooks present.
+- **Locating the data.** `.git` is hidden in Windows Explorer, so people use `Status` or paste the path into the address bar.
+- **Moving the repository.** Hooks reference the writer by absolute path and stop recording. The Git hook does not make checkouts fail: the file has no absolute path and the config command checks that the script exists. `Status` detects the old path. Run `git worktree repair` when there are linked worktrees, then `Enable`; Codex asks for trust again.
+- Existing agent hooks and Git hooks are preserved. Cleanup touches only closed files. Abrupt termination can lose pending events. Codex events cannot be attributed to skills, and the toolkit records no costs. Inheritance gaps are listed in Known Limitations.
 
 ### ADR-011: One feature identity and a Markdown plan format v1
 
@@ -472,8 +510,11 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 
 - CI verifies the simulated installation matrix, prefix contract, and observability scripts. The network-free shell test for setup fetch recovery runs separately. Checking the behavior of installation in a real agent session still requires a scratch repo.
 - Other is experimental and project-scoped. The evidence available for each product and session determines which artifacts can be installed and which checks can be verified.
-- Observability v1 requires Windows. Claude Code was tested in non-interactive `claude -p` sessions and Codex CLI in an interactive session with a simulated provider. Those tests preceded the current activation script and Git-local hook command. The current commands were verified by direct execution. Authenticated Codex providers, subagent hooks, hook reloading, and abrupt shutdown remain unverified.
+- Observability v1 requires Windows. Claude Code was tested in non-interactive `claude -p` sessions and Codex CLI in an interactive session with a simulated provider. Those tests preceded the current activation script and Git-local hook command. In later real sessions (Claude Code 2.1.346 and Codex CLI, version not recorded; Git 2.52, `post-checkout` file route) a worktree made with `git worktree add` without `Enable` recorded events for both runtimes, with the current hooks and writer. Authenticated Codex providers, subagent hooks, hook reloading, and abrupt shutdown remain unverified.
 - Observability may lose asynchronous events on exit. Use `UserPromptSubmit` to count executions. Claude Code main-session events do not supply model or token counts, and neither runtime's hooks expose cost.
+- Observability inheritance was verified with `git worktree add` in disposable repositories on Git 2.52, which uses the `post-checkout` file. The Git config route for Git 2.54 or later is not verified on a real Git, and a tool that runs an older Git ignores it without warning. Real Claude Code and Codex sessions in an inherited worktree recorded events; whether Codex asks to approve the hooks again there, and Claude Code's trust dialog there, are not verified. Codex relies on 0.175 using the main checkout's hooks and approval, and a version that reads each worktree's file would need approval in every worktree.
+- Accepted inheritance gaps, where `Status` shows the `Repair` command: Git older than 2.54 with `core.hooksPath` or someone else's `post-checkout` or `post-checkout.exe` (until Git is updated and `Enable` runs again); `git worktree add --no-checkout` (prepared on the first checkout of a branch); `claude --worktree` and `EnterWorktree` for Codex (Claude Code copies its own file); and `codex --worktree` for both runtimes, deduced from Codex's code. A repository that tracks any file under `.codex/` gives Codex a `.codex/` folder in every worktree; the toolkit never adds one.
+- Observability does not capture where a hooks file is tracked: a tracked `.claude/settings.local.json` excludes that worktree, and a tracked `.codex/hooks.json` in the main checkout excludes Codex in every worktree. Claude Code on Windows reads settings only from the folder where the session starts, so sessions opened in a subfolder do not record; Codex was not tested there. `Enable` running in parallel with `Repair` is not protected.
 - Codex CLI support is best-effort. Real sessions (0.175.0) exercised native-agent planning, integration-branch resolution, the spec audit in `clean-feature` and the `@human` pause; task delegation, parallel execution, publication and the `quick-fix` hand-off remain unverified, and unattended mode is unsupported.
 - Unattended mode was verified end to end only with Claude Code on Windows, with one two-task batch. Judge corrections, batch blocking, interrupted-session recovery and the minimal permission rules were not exercised in real sessions.
 - A new feature branch starts from the main working tree's `HEAD`; a dependency that is complete but not yet merged into that base is not detected.

@@ -4,7 +4,7 @@
 > | **Status** | 🟢 Locked for F1.4 |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-11 |
+> | **Updated** | 2026-12-13 |
 > | **Version** | v0.1 |
 
 ---
@@ -146,7 +146,7 @@ Además de estos 3 badges estáticos `flat-square`, el README incluye un cuarto 
 
 #### Observabilidad local opcional
 
-La sección **Optional local observability** aparece justo antes de **Project structure**. Explica que la función está desactivada por defecto y que, al activarla en Windows, los hooks nativos escriben JSONL en el directorio Git del repositorio. Describe el alcance de las pruebas, muestra el prompt de `setup-observability.md` para activar, desactivar o eliminar la configuración y enlaza `ai-toolkit/observability/README.md`. La activación es independiente de `setup-ai`.
+La sección **Optional local observability** aparece justo antes de **Project structure**. Explica que la función está desactivada por defecto y que, al activarla en Windows, los hooks nativos escriben JSONL en el directorio Git del repositorio. La activación cubre todo el clon, también los worktrees creados después. Para localizar los registros, la sección indica que están en `aisy/observability/logs/` bajo el directorio Git común, que la acción `Status` muestra sus rutas absolutas y que `.git` está oculto en el Explorador de Windows. Describe el alcance de las pruebas, muestra el prompt de `setup-observability.md` para activar, desactivar, eliminar o consultar el estado y enlaza `ai-toolkit/observability/README.md`, que detalla los alcances y los límites. La activación es independiente de `setup-ai`.
 
 #### Project structure — árbol reducido
 

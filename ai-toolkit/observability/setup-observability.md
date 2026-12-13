@@ -1,6 +1,6 @@
 # Set up optional local observability
 
-Turn local hook logging on or off for one repository by asking an AI agent to fetch and follow this file:
+Turn local hook logging on or off for one repository, or check its status, by asking an AI agent to fetch and follow this file:
 
 ```
 Fetch and follow the observability setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/ai-toolkit/observability/setup-observability.md
@@ -8,7 +8,7 @@ Fetch and follow the observability setup instructions at https://raw.githubuserc
 
 This is separate from `setup-ai.md`: nothing here is installed unless the user asks for it. Schema, queries and limitations are in the [observability README](https://github.com/charlstown/my-aisy-toolkit/blob/main/ai-toolkit/observability/README.md).
 
-Native hooks were tested in interactive Codex CLI 0.174.0 with a simulated local provider and a temporary profile. Authenticated providers, subagent hooks, hook reloading and abrupt shutdown remain unverified. The current hook location and command have not yet been tried from a real agent session.
+Native hooks were tested in interactive Codex CLI 0.174.0 with a simulated local provider and a temporary profile. Authenticated providers, subagent hooks, hook reloading and abrupt shutdown remain unverified. In real sessions (Claude Code 2.1.346 and Codex CLI, version not recorded; Git 2.52, `post-checkout` file route) a worktree made with `git worktree add` without Enable recorded events for both runtimes, with the current hooks and writer. Not verified: the Git config route of Git 2.54 or later, whether Codex asks to approve the hooks again in the new worktree, and Claude Code's trust dialog there.
 
 ---
 
@@ -16,19 +16,23 @@ Native hooks were tested in interactive Codex CLI 0.174.0 with a simulated local
 
 Your job is to ask, download, run and report. `Set-Observability.ps1` makes every change: do not edit hooks files, Git exclusions or the installed files yourself, never write global or user configuration (`~/.claude/`, `~/.codex/`), never change an execution policy, and never accept a trust prompt for the user.
 
-Capture needs Windows with `powershell.exe` and a Git repository. On another platform, say so and stop.
+Capture needs Windows with `powershell.exe` and a Git repository. On another platform, say so and stop. Outside Git, say that there is no observability and there are no worktrees to run tasks in parallel, and stop.
 
 ### Step 1 — ask
 
-Ask with `AskUserQuestion` in Claude Code or `ask_user_question` in Codex CLI when it is available; otherwise ask conversationally and wait. In Codex, keep exactly one question pending per turn, with numbered options. Ask in the language of the user's last message (English if none can be detected). A missing or ambiguous answer is asked again; nothing is downloaded or written until both are answered.
+Ask with `AskUserQuestion` in Claude Code or `ask_user_question` in Codex CLI when it is available and accepts all the options; otherwise ask conversationally and wait. In Codex, keep exactly one question pending per turn, with numbered options. Ask in the language of the user's last message (English if none can be detected). A missing or ambiguous answer is asked again; nothing is downloaded or written until every question is answered.
 
 ```
 What should I do with local observability in this repository?
 
-  1. Enable
-  2. Disable (remove the hooks from this working tree; keep script, config and logs)
-  3. Remove (also delete script and config once no working tree uses them; keep logs)
+  1. Enable (every worktree of this clone)
+  2. Disable (every worktree; keep script, config and logs)
+  3. Disable only in this worktree (hooks and config stay; the next Enable for that runtime clears it)
+  4. Remove (every worktree; also delete scripts and config once nothing uses them; keep logs)
+  5. Status (show where the data is and whether it captures; changes nothing)
 ```
+
+For Status, skip the next question.
 
 ```
 Which agent?
@@ -61,8 +65,8 @@ Both SHA-256 values must match (case does not matter):
 
 | File | SHA-256 |
 |---|---|
-| `Set-Observability.ps1` | `2feb970724e79fdf95ad049ec48aa364dd5d311dc3debeb36fce623d1fd49dbd` |
-| `Observe.ps1` | `63e5d49a6df2144980aed208aebd532699391e8fb8c92d426ec4c3f68ed02e23` |
+| `Set-Observability.ps1` | `4ceee324e05f2f0f70367bf209be00c26dda5cd7c3fe3672cb495a6cc7993899` |
+| `Observe.ps1` | `b912c3e74e7aee9253da2480d3623c45b5b2725eb235d5bc97b4fa88dd903088` |
 
 If a download fails or a hash differs, report the method and the cause and stop. Run nothing.
 
@@ -74,9 +78,11 @@ From the repository the user selected, with `<folder>` from Step 2, `<Action>` =
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<folder>\Set-Observability.ps1" -Action <Action> -Runtime <runtime>
 ```
 
-The script writes inside the repository, including its `.git` directory, so your agent may ask the user for permission. If it reports that the script is not signed, the file carries a download mark: tell the user and let them decide whether to inspect and unblock it.
+For "only in this worktree", run it from that worktree with `-Action Disable -Worktree`. For Status, use `-Action Status` without `-Runtime`.
 
-Exit code 0 means it was done for every requested runtime. Exit code 1 means a runtime was skipped or the run failed and its changes were undone; the output says why. Do not work around it by hand. Delete `<folder>` afterwards.
+Except for Status, the script writes inside the repository, including its `.git` directory, so your agent may ask the user for permission. If it reports that the script is not signed, the file carries a download mark: tell the user and let them decide whether to inspect and unblock it.
+
+Exit code 0 means done. Exit code 1 means a runtime or a worktree was skipped (the others are done), or the run failed and its changes were undone; the output says why. Do not work around it by hand. Delete `<folder>` afterwards.
 
 ### Step 4 — report
 
@@ -85,7 +91,9 @@ Relay the script's output, and add:
 - after **Enable**, the pending manual steps:
   - **Claude Code:** accept the workspace trust prompt in an interactive session and start a new session (whether a running session reloads hooks is unverified);
   - **Codex CLI:** trust the project and review the hooks with `/hooks`. Codex stores trust for the hook command, so updating `Observe.ps1` does not trigger a new review. Mention the simulated provider test and its limits above;
-- that hooks apply to this working tree only (another worktree needs its own activation), while script, config and logs are shared by all worktrees of the clone;
-- that the hooks use an absolute path: after moving the repository, run Enable again;
+- that Enable, Disable and Remove apply to every worktree of the clone, and disabling only one worktree is the sole per-worktree action (the next Enable for that runtime clears it);
+- after **Enable**, that new worktrees inherit capture through a Git hook unless the output warns that they will not. With Git 2.54 or later that hook goes in the Git config, a route not yet verified on a real Git. The other limits are in the observability README;
+- where the data is: `<git-common-dir>/aisy/observability/`, with `<git-common-dir>` from `git rev-parse --path-format=absolute --git-common-dir`. `.git` is hidden in Explorer: paste the path into its address bar;
+- that the hooks use an absolute path: after moving the repository, run `git worktree repair` if it has linked worktrees, then Enable again;
 - that the hooks files are excluded in `.git/info/exclude`, which the team cannot see: to commit one of them later, delete its line first;
-- how to disable or remove (run these instructions again) and how to query the logs (see the observability README).
+- how to disable, remove or check status (run these instructions again) and how to query the logs (see the observability README).
