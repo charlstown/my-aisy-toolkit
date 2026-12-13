@@ -45,8 +45,9 @@ La ubicación no cambia (`aisy/observability/` bajo el directorio Git común) y 
   - Evidence: [verification.md](verification.md#poc-de-herencia-en-codex-cli-t02-se-ejecuta-en-t03): New-PocCodex.ps1 -Force imprime SELF-TEST OK; pasos manuales listados.
 - [x] T03 · @human · Ejecutar las sesiones de Codex CLI del PoC: Seguir los pasos de verification.md, aprobar los hooks cuando Codex lo pida y confirmar qué registros aparecen en el checkout principal y en el worktree vinculado.
   - Evidence: Confirmación de la persona propietaria (2026-12-13): ejecutó S1 a S4. Veredictos en [verification.md](verification.md#resultado-t03).
-- [ ] T04 · @architect · Diseñar herencia y alcances: Escribir design.md con el mecanismo por runtime, el contrato de Enable, Disable, Disable -Worktree, Remove y Status por runtime, la marca por worktree vía git rev-parse --git-path, y el trato de core.hooksPath, hooks ajenos, fichero trackeado y repo movido.
+- [x] T04 · @architect · Diseñar herencia y alcances: Escribir design.md con el mecanismo por runtime, el contrato de Enable, Disable, Disable -Worktree, Remove y Status por runtime, la marca por worktree vía git rev-parse --git-path, y el trato de core.hooksPath, hooks ajenos, fichero trackeado y repo movido.
   - Check: cada FR-003 a FR-012 vigente tiene respuesta en design.md o figura como no alcanzable
+  - Evidence: [design.md](design.md): cada FR-003 a FR-012 tiene respuesta; los casos no cubiertos son las decisiones D1 a D6, pendientes de T05.
 - [ ] T05 · @human · Aprobar el diseño: Revisar design.md. Si el PoC muestra que FR-005 o FR-006 no pueden cumplirse sin pasos manuales en algún caso, decidir si se acepta el límite o se replantea la feature.
 
 ## Lote 2 · Alcances y Status

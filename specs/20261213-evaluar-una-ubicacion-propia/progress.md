@@ -22,4 +22,10 @@ Estado: x
 Resumen: Sesiones reales de Codex: usa los hooks del checkout principal, conserva la aprobación y un worktree nuevo solo registra si tiene carpeta .codex.
 Evidencia: [verification.md](verification.md#resultado-t03)
 
+### T04
+
+Estado: x
+Resumen: Diseño escrito: gancho post-checkout con acción Repair, marcas por worktree y seis decisiones D1 a D6 para la persona.
+Evidencia: [design.md](design.md)
+
 ## Lotes
