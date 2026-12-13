@@ -114,4 +114,6 @@ Estado: pending
 
 Punta: 36de90d45dc8887da15275b6d91cb7a77acbaf89
 Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+- Hallazgo 1 (T09). Dónde: Set-Observability.ps1, Install-InheritanceHook y Get-InheritanceState. Problema: con Git anterior a 2.54, Enable escribe `post-checkout` aunque exista `post-checkout.exe` del usuario, que deja de ejecutarse sin aviso. Corrección: tratar el sitio como ocupado si existe el `.exe`, no escribir nada y dar el motivo también en Status.
