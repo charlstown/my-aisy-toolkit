@@ -51,3 +51,9 @@ Resultado: CHANGES_REQUESTED
 
 - Hallazgo 1 (T04). Dónde: design.md §3 y §4. Problema: en una instalación sin la clave `runtimes` las reglas de Enable y Disable son ambiguas y pueden activar o apagar un runtime no pedido. Corrección: inicializar `runtimes` desde los hooks presentes en el clon antes de unir o restar, y añadir solo runtimes con algún destino escrito.
 - Hallazgo 2 (T04). Dónde: design.md §4, Repair y Disable -Worktree. Problema: con `enabled: false` un worktree nuevo no se prepara nunca y la exclusión por worktree se descarta. Corrección: preparar hooks y crear la marca según `runtimes`, sea cual sea `enabled`, y ajustar Status.
+
+#### Ronda 2
+
+Punta: 2c984313de33b37c277e768224f3c9804d289da5
+Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
+Resultado: in_progress
