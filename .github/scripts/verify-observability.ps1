@@ -279,6 +279,15 @@ function Test-Records($Session, [string] $Runtime) {
   return (Get-LogText $Session).Contains($id)
 }
 
+# Pauses or resumes capture by hand, as a user edits the config; every other key stays.
+function Set-CaptureEnabled([string] $Main, [bool] $Enabled) {
+  $path = Join-Path $Main '.git\aisy\observability\config.local.json'
+  $value = if ($Enabled) { 'true' } else { 'false' }
+  $text = [IO.File]::ReadAllText($path) -replace '"enabled"\s*:\s*(true|false)', "`"enabled`": $value"
+  Assert-True ($text -cmatch "`"enabled`": $value") 'the config has an "enabled" key'
+  Write-Text $path $text
+}
+
 # Toolkit handlers in the hooks file of a runtime in a worktree; 0 if there is no file.
 function Get-HandlerCount([string] $Tree, [string] $Runtime) {
   $relative = if ($Runtime -eq 'claude') { '.claude\settings.local.json' } else { '.codex\hooks.json' }
@@ -924,6 +933,115 @@ try {
       $status = Join-Output (Invoke-Installer $repo.Root 'Status')
       Assert-True ($status.Contains('Inheritance by new worktrees: not installed')) "status: $status"
     }
+  }
+
+  Test-Case 'an installation without "runtimes" keeps Codex when Claude Code is turned on or off' {
+    $path = New-GitRepo 'old-config'
+    [void] (Invoke-Installer $path 'Enable' 'codex')
+    $configPath = Join-Path $path '.git\aisy\observability\config.local.json'
+    $steps = @(
+      @{ Old = $true; Action = 'Disable'; Expected = 'codex' }
+      @{ Old = $true; Action = 'Enable'; Expected = 'codex,claude' }
+      @{ Old = $false; Action = 'Disable'; Expected = 'codex' }
+    )
+    foreach ($step in $steps) {
+      if ($step.Old) { Write-Text $configPath '{"enabled": true}' }
+      [void] (Invoke-Installer $path $step.Action 'claude')
+      $runtimes = @((Read-JsonFile $configPath)['runtimes']) -join ','
+      Assert-Equal $step.Expected $runtimes "runtimes after $($step.Action) claude"
+    }
+  }
+
+  Test-Case 'with capture paused, new worktrees are prepared and exclusions hold when it resumes' {
+    $main = New-CommittedRepo 'paused'
+    [void] (Invoke-Installer $main 'Enable' 'both')
+    Set-CaptureEnabled $main $false
+    $linked = New-LinkedWorktree $main 'paused-linked'
+    $session = Get-SessionRepo $main $linked
+    Assert-Equal $claudeEvents.Count (Get-HandlerCount $linked 'claude') 'claude hooks'
+    Assert-Equal $codexEvents.Count (Get-HandlerCount $linked 'codex') 'codex hooks'
+    Assert-True (Test-Path -LiteralPath (Join-Path (Get-WorktreeState $linked) 'checked')) 'marked as checked'
+    Assert-True (-not (Test-Records $session 'claude')) 'nothing is recorded while paused'
+    Set-CaptureEnabled $main $true
+    Assert-True (Test-Records $session 'claude') 'records after resuming, without Repair'
+
+    Set-CaptureEnabled $main $false
+    [void] (Invoke-Installer $linked 'Disable' 'claude' -Worktree)
+    Assert-True (Test-Path -LiteralPath (Join-Path (Get-WorktreeState $linked) 'off.claude')) 'mark created while paused'
+    $status = Join-Output (Invoke-Installer $linked 'Status')
+    Assert-True ($status.Contains('claude: paused in the clone; excluded with Disable -Worktree')) "excluded: $status"
+    Assert-True ($status.Contains('codex: paused in the clone; will capture here when "enabled" is true')) "resume: $status"
+    Set-CaptureEnabled $main $true
+    Assert-True (-not (Test-Records $session 'claude')) 'still excluded after resuming'
+    Assert-True (Test-Records (Get-SessionRepo $main $main) 'claude') 'another worktree records'
+  }
+
+  Test-Case 'a worktree added with --no-checkout is prepared by its first checkout' {
+    $main = New-CommittedRepo 'no-checkout'
+    [void] (Invoke-TestGit $main @('branch', 'feature'))
+    [void] (Invoke-Installer $main 'Enable' 'both')
+    $linked = Join-Path $tempRoot 'no-checkout-linked'
+    [void] (Invoke-TestGit $main @('worktree', 'add', '-q', '--no-checkout', '--detach', $linked))
+    Assert-Equal 0 (Get-HandlerCount $linked 'claude') 'control: Git runs no hook yet'
+    [void] (Invoke-TestGit $linked @('checkout', '-q', 'feature'))
+    Assert-Equal $claudeEvents.Count (Get-HandlerCount $linked 'claude') 'claude hooks'
+    Assert-Equal $codexEvents.Count (Get-HandlerCount $linked 'codex') 'codex hooks'
+    Assert-True (Test-Records (Get-SessionRepo $main $linked) 'claude') 'records'
+  }
+
+  Test-Case 'core.hooksPath and the hooks in it are left intact' {
+    $main = New-CommittedRepo 'hooks-path'
+    $folder = Join-Path $main '.git\user-hooks'
+    Write-Text (Join-Path $folder 'post-checkout') "#!/bin/sh`necho ran >> `"`$(git rev-parse --git-common-dir)/user-hook-ran`"`n"
+    $value = $folder.Replace('\', '/')
+    [void] (Invoke-TestGit $main @('config', '--local', 'core.hooksPath', $value))
+    $snapshot = Get-Snapshot @($folder)
+
+    $output = Invoke-Installer $main 'Enable' 'both'
+    $linked = New-LinkedWorktree $main 'hooks-path-linked'
+    Assert-True (Test-Path -LiteralPath (Join-Path $main '.git\user-hook-ran')) 'the user hook still runs'
+    if ($gitHasConfigHooks) {
+      Assert-Equal $claudeEvents.Count (Get-HandlerCount $linked 'claude') 'inherited through the config hook'
+    } else {
+      Assert-True ((Join-Output $output).Contains('new worktrees will not inherit capture')) "warning: $output"
+      Assert-Equal 0 (Get-HandlerCount $linked 'claude') 'no inheritance with core.hooksPath'
+    }
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $main '.git\hooks\post-checkout'))) 'no hook file written'
+    [void] (Invoke-Installer $main 'Remove' 'both')
+    Assert-Equal $value (@(Invoke-TestGit $main @('config', '--local', '--get', 'core.hooksPath')) -join '') 'core.hooksPath'
+    Assert-True ($snapshot -ceq (Get-Snapshot @($folder))) 'the hooks folder is unchanged'
+  }
+
+  # worktree.useRelativePaths exists from Git 2.48; an older Git ignores it and writes an absolute path.
+  if ($gitVersion -ge [version] '2.48') {
+    Test-Case 'the exclusion mark is honoured when .git holds a relative path' {
+      $main = New-CommittedRepo 'relative'
+      [void] (Invoke-TestGit $main @('config', '--local', 'worktree.useRelativePaths', 'true'))
+      [void] (Invoke-Installer $main 'Enable' 'both')
+      $linked = New-LinkedWorktree $main 'relative-linked'
+      $dotGit = [IO.File]::ReadAllText((Join-Path $linked '.git'))
+      Assert-True ($dotGit -cmatch '^gitdir: \.\./') "control: relative path expected, got $dotGit"
+
+      [void] (Invoke-Installer $linked 'Disable' 'claude' -Worktree)
+      Assert-True (-not (Test-Records (Get-SessionRepo $main $linked) 'claude')) 'excluded'
+      Assert-True (Test-Records (Get-SessionRepo $main $linked) 'codex') 'the other runtime records'
+    }
+  } else {
+    Write-Host "SKIP: the exclusion mark with a relative .git path (Git $gitVersion has no worktree.useRelativePaths)"
+  }
+
+  Test-Case 'git worktree remove keeps the logs' {
+    $main = New-CommittedRepo 'removed'
+    [void] (Invoke-Installer $main 'Enable' 'both')
+    $linked = New-LinkedWorktree $main 'removed-linked'
+    $session = Get-SessionRepo $main $linked
+    Assert-True (Test-Records $session 'claude') 'control: recorded from the linked worktree'
+    $logs = Get-LogText $session
+
+    # Without --force: the hooks files are excluded, so they do not make the worktree dirty.
+    [void] (Invoke-TestGit $main @('worktree', 'remove', $linked))
+    Assert-True (-not (Test-Path -LiteralPath $linked)) 'worktree removed'
+    Assert-Equal $logs (Get-LogText $session) 'logs kept'
   }
 
   Test-Case 'setup-observability.md publishes the SHA-256 of both scripts' {
