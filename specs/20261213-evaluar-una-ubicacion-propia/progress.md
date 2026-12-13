@@ -70,6 +70,12 @@ Estado: x
 Resumen: Las pruebas cubren alcance global, herencia, exclusión por worktree, Status, ganchos ajenos, rollback y las dos regresiones de la revisión.
 Evidencia: [plan.md](plan.md) T10
 
+### T12
+
+Estado: x
+Resumen: ADR-010 y las specs confirman la ubicación, el alcance por clon y worktree, el ciclo de vida de los datos y los límites; el camino Git 2.54+ consta como sin verificar.
+Evidencia: [plan.md](plan.md) T12
+
 ## Lotes
 
 ### Lote 1
