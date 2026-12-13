@@ -406,3 +406,22 @@ OK: 40 observability checks passed against ai-toolkit/observability/.
 
 - **La ruta de Git 2.54 o posterior (hook definido en la configuración del clon) no se ha ejercitado.** Las comprobaciones que dependen de la versión solo verificaron la rama de Git anterior a 2.54.
 - **No se abrió ninguna sesión real de Claude Code ni de Codex CLI.** Los eventos son sintéticos, enviados por stdin a `Observe.ps1`. La invocación de los hooks por cada runtime y la herencia en sesiones reales quedan para T14.
+
+## Herencia en sesiones reales (T14)
+
+Prueba hecha por la persona el 2026-12-13 en un repositorio desechable temporal, con Git 2.52.0 en Windows (gancho en fichero) y Claude Code 2.1.346.
+
+1. `Enable -Runtime both` en el checkout principal (preparado por el agente) y una sesión de cada runtime en él para aceptar la confianza y los hooks: ambas registraron.
+2. `git worktree add ..\wt`, sin ejecutar `Enable`: imprimió `aisy observability: capture set up for this worktree (claude, codex)`.
+3. Una sesión de Claude Code y otra de Codex CLI en el worktree, con un prompt cada una.
+
+Resultado, descartando las sesiones del checkout principal:
+
+```
+claude settings en wt: True
+carpeta .codex en wt:  True
+claude : 4 registros, 1 prompts despues de crear el worktree
+codex : 4 registros, 1 prompts despues de crear el worktree
+```
+
+Límites: no se anotó si Codex volvió a pedir la aprobación de los hooks en el worktree; no se ha probado el gancho vía configuración de Git 2.54 o posterior.

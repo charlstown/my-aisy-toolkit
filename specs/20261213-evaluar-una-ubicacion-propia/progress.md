@@ -82,6 +82,12 @@ Estado: x
 Resumen: verify-observability.ps1 completo pasa tras el último cambio; resultado anotado en verification.md.
 Evidencia: [plan.md](plan.md) T13
 
+### T14
+
+Estado: x
+Resumen: La herencia en worktrees nuevos se confirma en sesiones reales de Claude Code y Codex CLI.
+Evidencia: [plan.md](plan.md) T14
+
 ## Lotes
 
 ### Lote 1
