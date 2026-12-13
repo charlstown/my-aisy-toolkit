@@ -64,6 +64,12 @@ Estado: x
 Resumen: README de observability, setup-observability.md y los README raíz describen el alcance, Status, la herencia y la ubicación de los datos.
 Evidencia: [plan.md](plan.md) T11
 
+### T10
+
+Estado: x
+Resumen: Las pruebas cubren alcance global, herencia, exclusión por worktree, Status, ganchos ajenos, rollback y las dos regresiones de la revisión.
+Evidencia: [plan.md](plan.md) T10
+
 ## Lotes
 
 ### Lote 1

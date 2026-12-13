@@ -172,10 +172,12 @@ function Write-Text([string] $Path, [string] $Text) {
 }
 
 # Runs Set-Observability.ps1 in a repository and checks its exit code. Returns its output.
-function Invoke-Installer([string] $Directory, [string] $Action, [string] $Runtime, [int] $ExitCode = 0) {
+function Invoke-Installer([string] $Directory, [string] $Action, [string] $Runtime, [int] $ExitCode = 0, [switch] $Worktree) {
   $info = [Diagnostics.ProcessStartInfo]::new()
   $info.FileName = $powershell
-  $info.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$installer`" -Action $Action -Runtime $Runtime"
+  $info.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$installer`" -Action $Action"
+  if ($Runtime) { $info.Arguments += " -Runtime $Runtime" }
+  if ($Worktree) { $info.Arguments += ' -Worktree' }
   $info.WorkingDirectory = $Directory
   $info.CreateNoWindow = $true
   $run = Start-Hook $info
@@ -244,8 +246,76 @@ function New-ActivationRepo([string] $Name) {
   }
 }
 
+# --- Worktree helpers ---
+
+# A repository with one commit, which "git worktree add" needs.
+function New-CommittedRepo([string] $Name) {
+  $path = New-GitRepo $Name
+  [void] (Invoke-TestGit $path @('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'init'))
+  return $path
+}
+
+function New-LinkedWorktree([string] $Main, [string] $Name) {
+  $path = Join-Path $tempRoot $Name
+  [void] (Invoke-TestGit $Main @('worktree', 'add', '-q', '--detach', $path))
+  return $path
+}
+
+# Where a worktree keeps its own marks (off.<runtime>, checked).
+function Get-WorktreeState([string] $Path) {
+  return [IO.Path]::GetFullPath((Invoke-TestGit $Path @('rev-parse', '--path-format=absolute', '--git-path', 'aisy/observability-worktree')))
+}
+
+# The installed writer of a clone, run as a hook of a session started in one of its worktrees.
+function Get-SessionRepo([string] $Main, [string] $Tree) {
+  $directory = Join-Path $Main '.git\aisy\observability'
+  return [pscustomobject]@{ Root = $Tree; Script = (Join-Path $directory 'Observe.ps1'); Logs = (Join-Path $directory 'logs') }
+}
+
+# Sends one SessionStart and says whether it reached the log.
+function Test-Records($Session, [string] $Runtime) {
+  $id = 's-' + [guid]::NewGuid().ToString('N')
+  Invoke-Observer $Session $Runtime @{ hook_event_name = 'SessionStart'; session_id = $id }
+  return (Get-LogText $Session).Contains($id)
+}
+
+# Toolkit handlers in the hooks file of a runtime in a worktree; 0 if there is no file.
+function Get-HandlerCount([string] $Tree, [string] $Runtime) {
+  $relative = if ($Runtime -eq 'claude') { '.claude\settings.local.json' } else { '.codex\hooks.json' }
+  $path = Join-Path $Tree $relative
+  if (-not [IO.File]::Exists($path)) { return 0 }
+  $document = Read-JsonFile $path
+  if (-not $document.ContainsKey('hooks')) { return 0 }
+  $names = if ($Runtime -eq 'claude') { $claudeEvents } else { $codexEvents }
+  return @($names | Where-Object { $document['hooks'].ContainsKey($_) } |
+    ForEach-Object { Get-ToolkitHandlers $document $_ }).Count
+}
+
+# Every folder and file, with its content.
+function Get-Snapshot([string[]] $Directories) {
+  return @(foreach ($directory in $Directories) {
+    Get-ChildItem -LiteralPath $directory -Recurse -Force | Sort-Object FullName | ForEach-Object {
+      if ($_.PSIsContainer) { $_.FullName } else { "$($_.FullName)=$(Get-Bytes $_.FullName)" }
+    }
+  }) -join "`n"
+}
+
+# Long lines of a redirected Windows PowerShell can be wrapped.
+function Join-Output([string] $Text) {
+  return $Text -replace "`r?`n", ''
+}
+
+$gitConfigGlobal = $env:GIT_CONFIG_GLOBAL
+$gitConfigNoSystem = $env:GIT_CONFIG_NOSYSTEM
 try {
   [void] [IO.Directory]::CreateDirectory($tempRoot)
+  # A core.hooksPath or a hook of this machine must not change what the Git cases see. Nothing is written there.
+  $env:GIT_CONFIG_GLOBAL = Join-Path $tempRoot 'no-global-gitconfig'
+  $env:GIT_CONFIG_NOSYSTEM = '1'
+  # Git 2.54 or later gets the hook in the clone's config; an older Git gets a file in .git/hooks.
+  $gitVersion = [version] [regex]::Match([string] (& git version), '\d+\.\d+').Value
+  $gitHasConfigHooks = $gitVersion -ge [version] '2.54'
+  Write-Host "Git $gitVersion`: inheritance is tested through the $(if ($gitHasConfigHooks) { 'config hook' } else { 'hook file' }) route."
 
   # --- Normalization ---
 
@@ -644,14 +714,33 @@ try {
 
   Test-Case 'a failed Enable restores every file it changed' {
     $repo = New-ActivationRepo 'restore'
-    # A negated rule makes Git keep seeing the Codex file, which is detected after info/exclude is written.
-    Write-Text (Join-Path $repo.Root '.gitignore') "!/.codex/hooks.json`n"
-    $files = @($repo.Claude, $repo.Codex, $repo.Exclude)
+    # The Git hook is the last step, after the hooks are written. Block it for both routes: a locked config
+    # (Git 2.54 or later) and a file where the hooks folder goes (older Git).
+    Write-Text (Join-Path $repo.Root '.git\config.lock') ''
+    $hooksFolder = Join-Path $repo.Root '.git\hooks'
+    if (Test-Path -LiteralPath $hooksFolder) { Remove-Item -LiteralPath $hooksFolder -Recurse -Force }
+    Write-Text $hooksFolder 'occupied'
+    $files = @($repo.Claude, $repo.Codex, $repo.Exclude, (Join-Path $repo.Root '.git\config'), $hooksFolder)
     $before = @($files | ForEach-Object { Get-Bytes $_ })
     $output = Invoke-Installer $repo.Root 'Enable' 'both' 1
-    Assert-True ($output.Contains('restored')) "restore is reported: $output"
+    Assert-True ((Join-Output $output).Contains('restored')) "restore is reported: $output"
     for ($i = 0; $i -lt $files.Count; $i++) { Assert-Equal $before[$i] (Get-Bytes $files[$i]) "restored: $($files[$i])" }
-    Assert-True (-not (Test-Path -LiteralPath (Join-Path $repo.Installed 'Observe.ps1'))) 'script not installed'
+    foreach ($name in @('Observe.ps1', 'Set-Observability.ps1', 'post-checkout', 'config.local.json')) {
+      Assert-True (-not (Test-Path -LiteralPath (Join-Path $repo.Installed $name))) "$name not installed"
+    }
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path (Get-WorktreeState $repo.Root) 'checked'))) 'checked mark removed'
+  }
+
+  Test-Case 'a .gitignore that un-ignores a hooks file only skips that runtime' {
+    $repo = New-ActivationRepo 'unignored'
+    Write-Text (Join-Path $repo.Root '.gitignore') "!/.codex/hooks.json`n"
+    $codex = Get-Bytes $repo.Codex
+    $output = Invoke-Installer $repo.Root 'Enable' 'both' 1
+    Assert-True ((Join-Output $output).Contains('codex: skipped')) "skip is reported: $output"
+    Assert-Equal $codex (Get-Bytes $repo.Codex) 'the visible file is untouched'
+    Assert-Equal $claudeEvents.Count (Get-HandlerCount $repo.Root 'claude') 'the other runtime is enabled'
+    $config = Read-JsonFile (Join-Path $repo.Installed 'config.local.json')
+    Assert-Equal 'claude' (@($config['runtimes']) -join ',') 'a skipped runtime is not recorded'
   }
 
   Test-Case 'the registered hook command lines record events from a path with spaces and non-ASCII characters' {
@@ -689,20 +778,152 @@ try {
     Assert-Equal 'local-skill' @($records | Where-Object { $_.runtime -eq 'claude' })[0].skill 'skill found through -Project'
   }
 
-  Test-Case 'linked worktrees share one script, which Remove keeps while any of them uses it' {
-    $main = New-GitRepo 'main'
-    [void] (Invoke-TestGit $main @('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'init'))
-    $linked = Join-Path $tempRoot 'linked'
-    [void] (Invoke-TestGit $main @('worktree', 'add', '-q', '--detach', $linked))
-    [void] (Invoke-Installer $linked 'Enable' 'claude')
-    [void] (Invoke-Installer $main 'Enable' 'claude')
+  Test-Case 'Enable and Remove cover every worktree; the shared script stays while a hooks file runs it' {
+    $main = New-CommittedRepo 'main'
+    $linked = New-LinkedWorktree $main 'linked'
+    $output = Invoke-Installer $linked 'Enable' 'claude'
+    Assert-True ((Join-Output $output).Contains('claude: enabled in 2 worktrees')) "both are reported: $output"
+    foreach ($tree in @($main, $linked)) { Assert-Equal $claudeEvents.Count (Get-HandlerCount $tree 'claude') "hooks in $tree" }
     $script = Join-Path $main '.git\aisy\observability\Observe.ps1'
     Assert-True (Test-Path -LiteralPath $script) 'installed under the common Git directory'
 
-    [void] (Invoke-Installer $linked 'Remove' 'claude')
-    Assert-True (Test-Path -LiteralPath $script) 'still used by the main worktree'
+    # A file that cannot be edited keeps running the script, so the script must stay and capture must be off.
+    $settings = Join-Path $linked '.claude\settings.local.json'
+    $enabledSettings = [IO.File]::ReadAllText($settings)
+    Write-Text $settings "// user comment`n$enabledSettings"
+    [void] (Invoke-Installer $main 'Remove' 'claude' 1)
+    Assert-Equal 0 (Get-HandlerCount $main 'claude') 'hooks removed where possible'
+    Assert-True (Test-Path -LiteralPath $script) 'still referenced by the linked worktree'
+    Assert-True (-not (Test-Records (Get-SessionRepo $main $linked) 'claude')) 'the remaining hook records nothing'
+
+    Write-Text $settings $enabledSettings
     [void] (Invoke-Installer $main 'Remove' 'claude')
+    Assert-Equal 0 (Get-HandlerCount $linked 'claude') 'linked hooks removed from the main checkout'
     Assert-True (-not (Test-Path -LiteralPath $script)) 'deleted once unused'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path (Get-WorktreeState $linked) 'checked'))) 'worktree state removed'
+    $later = New-LinkedWorktree $main 'after-remove'
+    Assert-Equal 0 (Get-HandlerCount $later 'claude') 'a new worktree gets nothing after Remove'
+  }
+
+  Test-Case 'a worktree created with git worktree add inherits capture for both runtimes' {
+    $main = New-CommittedRepo 'inherit'
+    [void] (Invoke-Installer $main 'Enable' 'both')
+    $linked = New-LinkedWorktree $main 'inherit-linked'
+
+    Assert-Equal $claudeEvents.Count (Get-HandlerCount $linked 'claude') 'claude hooks'
+    Assert-Equal $codexEvents.Count (Get-HandlerCount $linked 'codex') 'codex hooks'
+    Assert-True (Test-Path -LiteralPath (Join-Path (Get-WorktreeState $linked) 'checked')) 'marked as checked'
+    Assert-Equal '' (@(Invoke-TestGit $linked @('status', '--porcelain', '--untracked-files=all')) -join ';') 'git status'
+    $session = Get-SessionRepo $main $linked
+    Assert-True (Test-Records $session 'claude') 'claude records from the new worktree'
+    Assert-True (Test-Records $session 'codex') 'codex records from the new worktree'
+  }
+
+  Test-Case 'Disable -Worktree excludes one worktree, Status says so without writing, and Enable clears it' {
+    $main = New-CommittedRepo 'exclude'
+    $linked = New-LinkedWorktree $main 'exclude-linked'
+    [void] (Invoke-Installer $main 'Enable' 'both')
+    $hookFiles = @(foreach ($tree in @($main, $linked)) {
+        Join-Path $tree '.claude\settings.local.json'
+        Join-Path $tree '.codex\hooks.json'
+      })
+    $before = @($hookFiles | ForEach-Object { Get-Bytes $_ })
+
+    [void] (Invoke-Installer $linked 'Disable' 'claude' -Worktree)
+    for ($i = 0; $i -lt $hookFiles.Count; $i++) { Assert-Equal $before[$i] (Get-Bytes $hookFiles[$i]) "unchanged: $($hookFiles[$i])" }
+    $mark = Join-Path (Get-WorktreeState $linked) 'off.claude'
+    Assert-True (Test-Path -LiteralPath $mark) 'exclusion mark'
+    Assert-True (-not (Test-Records (Get-SessionRepo $main $linked) 'claude')) 'excluded runtime and worktree'
+    Assert-True (Test-Records (Get-SessionRepo $main $linked) 'codex') 'the other runtime still records there'
+    Assert-True (Test-Records (Get-SessionRepo $main $main) 'claude') 'the other worktree still records'
+
+    $snapshot = Get-Snapshot @($main, $linked)
+    $excluded = Join-Output (Invoke-Installer $linked 'Status')
+    $other = Join-Output (Invoke-Installer $main 'Status')
+    Assert-True ($snapshot -ceq (Get-Snapshot @($main, $linked))) 'Status writes nothing'
+    Assert-True ($excluded.Contains('Clone: enabled, runtimes: claude, codex')) "clone state: $excluded"
+    Assert-True ($excluded.Contains('claude: not capturing here -- excluded with Disable -Worktree')) "exclusion: $excluded"
+    Assert-True ($excluded.Contains('codex: capturing in sessions started at ')) "other runtime: $excluded"
+    Assert-True ($other.Contains('claude: capturing in sessions started at ')) "other worktree: $other"
+
+    [void] (Invoke-Installer $main 'Enable' 'both')
+    Assert-True (-not (Test-Path -LiteralPath $mark)) 'Enable from another worktree clears the mark'
+    Assert-True (Test-Records (Get-SessionRepo $main $linked) 'claude') 'records again'
+  }
+
+  Test-Case 'a user post-checkout hook is never changed and keeps running' {
+    $main = New-CommittedRepo 'foreign'
+    $hook = Join-Path $main '.git\hooks\post-checkout'
+    Write-Text $hook "#!/bin/sh`necho ran >> `"`$(git rev-parse --git-common-dir)/user-hook-ran`"`n"
+    $original = Get-Bytes $hook
+
+    $output = Invoke-Installer $main 'Enable' 'both'
+    Assert-Equal $original (Get-Bytes $hook) 'unchanged by Enable'
+    $linked = New-LinkedWorktree $main 'foreign-linked'
+    Assert-True (Test-Path -LiteralPath (Join-Path $main '.git\user-hook-ran')) 'the user hook still runs'
+    if ($gitHasConfigHooks) {
+      Assert-Equal $claudeEvents.Count (Get-HandlerCount $linked 'claude') 'inherited next to the user hook'
+    } else {
+      Assert-True ((Join-Output $output).Contains('new worktrees will not inherit capture')) "warning: $output"
+      Assert-Equal 0 (Get-HandlerCount $linked 'claude') 'no inheritance without a free hook'
+    }
+    [void] (Invoke-Installer $main 'Remove' 'both')
+    Assert-Equal $original (Get-Bytes $hook) 'unchanged by Remove'
+  }
+
+  Test-Case 'a failed Remove restores the hooks files, the config and the Git hook' {
+    $main = New-CommittedRepo 'rollback'
+    [void] (Invoke-Installer $main 'Enable' 'both')
+    $installed = Join-Path $main '.git\aisy\observability'
+    # The Git hook is in .git\config or in .git\hooks, depending on the Git version.
+    $files = @(@('.git\config', '.git\hooks\post-checkout', '.claude\settings.local.json', '.codex\hooks.json') |
+        ForEach-Object { Join-Path $main $_ })
+    $files += @(@('Observe.ps1', 'Set-Observability.ps1', 'config.local.json') | ForEach-Object { Join-Path $installed $_ })
+    $before = @($files | ForEach-Object { Get-Bytes $_ })
+
+    # An open handle makes the deletion fail after the Git hook and some scripts are already gone.
+    $lock = [IO.File]::Open((Join-Path $installed 'post-checkout'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try { $output = Invoke-Installer $main 'Remove' 'both' 1 } finally { $lock.Dispose() }
+    Assert-True ((Join-Output $output).Contains('restored')) "restore is reported: $output"
+    for ($i = 0; $i -lt $files.Count; $i++) { Assert-Equal $before[$i] (Get-Bytes $files[$i]) "restored: $($files[$i])" }
+    $linked = New-LinkedWorktree $main 'rollback-linked'
+    Assert-Equal $claudeEvents.Count (Get-HandlerCount $linked 'claude') 'inheritance still works'
+  }
+
+  Test-Case 'Disable -Worktree replaces an older installed writer, which then stops recording there' {
+    $main = New-CommittedRepo 'older'
+    $linked = New-LinkedWorktree $main 'older-linked'
+    [void] (Invoke-Installer $main 'Enable' 'claude')
+    $installed = Join-Path $main '.git\aisy\observability'
+    $script = Join-Path $installed 'Observe.ps1'
+    # An older installation: a writer that knows neither marks nor "runtimes", and a config without them.
+    Write-Text $script (@('$logs = Join-Path $PSScriptRoot ''logs''',
+        '[IO.File]::AppendAllText((Join-Path $logs ''old.current.jsonl''), [Console]::In.ReadToEnd() + "`n")') -join "`n")
+    Write-Text (Join-Path $installed 'config.local.json') '{"enabled": true}'
+    $session = Get-SessionRepo $main $linked
+    Assert-True (Test-Records $session 'claude') 'control: the older writer records'
+    $status = Join-Output (Invoke-Installer $linked 'Status')
+    Assert-True ($status.Contains('claude: the installed writer is outdated: run Enable')) "status: $status"
+
+    [void] (Invoke-Installer $linked 'Disable' 'claude' -Worktree)
+    Assert-Equal (Get-Bytes $source) (Get-Bytes $script) 'writer replaced'
+    Assert-True (-not (Test-Records $session 'claude')) 'excluded worktree records nothing'
+    Assert-True (Test-Records (Get-SessionRepo $main $main) 'claude') 'the rest of the clone still records'
+  }
+
+  Test-Case 'a user post-checkout.exe is not shadowed by a hook file' {
+    $repo = New-ActivationRepo 'exe-hook'
+    $exe = Join-Path $repo.Root '.git\hooks\post-checkout.exe'
+    Write-Text $exe 'placeholder'
+    $output = Invoke-Installer $repo.Root 'Enable' 'claude'
+    # Git for Windows stops running the .exe as soon as a file without extension exists.
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $repo.Root '.git\hooks\post-checkout'))) 'no hook file written'
+    Assert-Equal 'placeholder' ([IO.File]::ReadAllText($exe)) 'the user hook is untouched'
+    if (-not $gitHasConfigHooks) {
+      Assert-True ((Join-Output $output).Contains('new worktrees will not inherit capture')) "warning: $output"
+      $status = Join-Output (Invoke-Installer $repo.Root 'Status')
+      Assert-True ($status.Contains('Inheritance by new worktrees: not installed')) "status: $status"
+    }
   }
 
   Test-Case 'setup-observability.md publishes the SHA-256 of both scripts' {
@@ -719,6 +940,8 @@ try {
   }
 }
 finally {
+  $env:GIT_CONFIG_GLOBAL = $gitConfigGlobal
+  $env:GIT_CONFIG_NOSYSTEM = $gitConfigNoSystem
   foreach ($process in $processes) {
     if (-not $process.HasExited) { $process.Kill(); [void] $process.WaitForExit(5000) }
     $process.Dispose()
