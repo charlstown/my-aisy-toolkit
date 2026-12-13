@@ -3,18 +3,19 @@
 > |---|---|
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-10 |
+> | **Updated** | 2026-12-13 |
 > | **Parent specs** | [[product-spec]] · [[tech-spec]] |
 > | **Tracking** | GitHub Issues |
 
-## ⏳ Phase 2 — *TBD*
+## 🟢 Phase 2 — *TBD*
 
-**Status** — ⏳ Planned
+**Status** — 🟢 Active
 
 **Goal** — *TBD*
 
 | ID | Feature | Depends on | Status | Issue |
 |---|---|---|---|---|
+| F2.1 | Evaluar una ubicación propia para la observabilidad local | — | 📝 Specified | [#76](https://github.com/charlstown/my-aisy-toolkit/issues/76) |
 
 **Gate**
 
