@@ -185,8 +185,8 @@ Un fallo restaura todo lo que se cambió, también `<common>/config` (copia de s
 
 ### `Disable -Worktree -Runtime R`: solo el worktree actual
 
-- Si r no está activo en el clon (no hay configuración, `enabled` no es `true` o r no está en `runtimes`, inicializada en memoria si falta, §3): `r: capture is already off in the whole clone; nothing written`.
-- Si lo está: crear `<estado>/off.<r>` y decirlo. No toca ningún fichero de hooks ni otro worktree. Salida 0.
+- Si r no está activo en el clon (no hay configuración, o r no está en `runtimes`, inicializada en memoria si falta, §3): `r: capture is already off in the whole clone; nothing written`.
+- Si lo está, valga lo que valga `enabled`: crear `<estado>/off.<r>` y decirlo. Con la captura en pausa (`enabled` no es `true`), se añade `capture is paused in the clone; this worktree stays excluded when it resumes`. No toca ningún fichero de hooks ni otro worktree. Salida 0.
 - La exclusión afecta a las sesiones que **arrancan** en ese worktree.
 
 ### `Remove -Runtime R`
@@ -204,8 +204,8 @@ No escribe nada: ni copias de seguridad, ni exclusiones, ni carpetas. Sale con 0
 - Que `.git` está oculto en el Explorador: pegar la ruta en la barra de direcciones.
 - **Clon:** `enabled`, `paused` (`enabled: false`) u `off`, más `runtimes`. Si falta `runtimes`: `not recorded (run Enable)`.
 - **Este worktree:** su raíz y su `<estado>`.
-- **Por runtime:** `capturing in sessions started at <raíz>`, o `not capturing here -- <motivo>`. Los motivos, en este orden:
-  1. Apagado en el clon.
+- **Por runtime:** `capturing in sessions started at <raíz>`, o `not capturing here -- <motivo>`. Con la captura en pausa, la línea empieza por `paused in the clone` y dice qué pasará al reanudar: `will capture here when "enabled" is true` o el motivo, de los puntos 2 a 6. Los motivos, en este orden:
+  1. Apagado en el clon: no hay configuración o el runtime no está en `runtimes`.
   2. Excluido con `Disable -Worktree`.
   3. Fichero bloqueado.
   4. Faltan hooks.
@@ -217,8 +217,9 @@ No escribe nada: ni copias de seguridad, ni exclusiones, ni carpetas. Sale con 0
 
 ### `Repair`: interna; la llama el gancho y se puede lanzar a mano
 
-- **Qué es.** No es una activación por worktree: no enciende un runtime apagado en el clon, no borra exclusiones y no toca otros worktrees ni el gancho de Git.
-- **Si no hay nada que preparar.** Sin configuración, con `enabled` distinto de `true` o con `runtimes` vacía o ausente, solo escribe `checked`. Con `runtimes` ausente, imprime además `run Enable`.
+- **Qué es.** No es una activación por worktree: no enciende un runtime que no esté en `runtimes`, no borra exclusiones y no toca otros worktrees ni el gancho de Git.
+- **Con la captura en pausa** (`enabled` no es `true`), prepara el worktree igual. Los hooks quedan inertes por la puerta del escritor y registran en cuanto `enabled` vuelve a `true`, sin `Repair` manual.
+- **Si no hay nada que preparar.** Sin configuración o con `runtimes` vacía o ausente, solo escribe `checked`. Con `runtimes` ausente, imprime además `run Enable`.
 - **Qué hace.** Para cada runtime de `runtimes`, fusiona los hooks en el fichero de este worktree, salvo que esté bloqueado. Asegura las líneas de `info/exclude`. No ejecuta `Test-HookCommand`. Escribe `checked`, también si algo falla, para que un fallo no se repita en cada checkout.
 - **Salida.** Una línea si escribió algo (`aisy observability: capture set up for this worktree (claude, codex)`), una por cada runtime saltado y nada en otro caso.
 - **Ante un error,** restaura los ficheros e imprime una línea. Siempre sale con 0 (C7c).
@@ -334,7 +335,7 @@ T06 y T07 pueden empezar a la vez, porque los nombres de §3 quedan fijados aqu�
 | T09.1 | code-developer | Plantilla del script `post-checkout`, e instalarlo en `<common>/aisy/observability/` | T07.4 |
 | T09.2 | code-developer | `Install-`/`Uninstall-InheritanceHook`, conectadas a `Enable`, `Disable` y `Remove`, con rollback de `<common>/config` | T09.0, T09.1 |
 | T09.3 | code-developer | Acción `Repair`, y medir cuánto añade a `git worktree add` (objetivo: 1,5 s o menos) | T09.1 |
-| T10 | test-developer | Casos: puerta y marca en el escritor (`.git` absoluto y relativo); `Enable` desde un vinculado; instalación anterior sin `runtimes` y solo con hooks de Codex, donde `Enable -Runtime claude` deja `[codex, claude]` y `Disable -Runtime claude` deja `[codex]`; un runtime saltado en todo el clon no entra en `runtimes`; `Disable` con un fichero bloqueado; `-Worktree` y su limpieza; `Status` sin cambios en ningún fichero; herencia con `git worktree add`; `--no-checkout` seguido de checkout; un gancho ajeno y `core.hooksPath` intactos; rollback de `<common>/config`; reescribir `linked worktrees share one script...`. La ruta de Git depende de la versión: el test dice cuál probó (en local 2.52, fichero; en CI, la que haya) | T06–T09 |
+| T10 | test-developer | Casos: puerta y marca en el escritor (`.git` absoluto y relativo); `Enable` desde un vinculado; instalación anterior sin `runtimes` y solo con hooks de Codex, donde `Enable -Runtime claude` deja `[codex, claude]` y `Disable -Runtime claude` deja `[codex]`; un runtime saltado en todo el clon no entra en `runtimes`; `Disable` con un fichero bloqueado; `-Worktree` y su limpieza; con `"enabled": false`, un worktree creado con `git worktree add` recibe hooks y `checked`, no registra, y registra al volver a `true` sin `Repair`; con `"enabled": false`, `Disable -Worktree` crea la marca y, al reanudar, ese worktree no registra y otro sí; `Status` en pausa muestra `paused in the clone` y lo que pasará al reanudar; `Status` sin cambios en ningún fichero; herencia con `git worktree add`; `--no-checkout` seguido de checkout; un gancho ajeno y `core.hooksPath` intactos; rollback de `<common>/config`; reescribir `linked worktrees share one script...`. La ruta de Git depende de la versión: el test dice cuál probó (en local 2.52, fichero; en CI, la que haya) | T06–T09 |
 | T11 | code-developer | README de observabilidad (alcances, ficheros, `Status`, `Repair`, límites D2 a D6, la opción c) de D4, la regla de localización y el Explorador, consultas con `--path-format=absolute`); `setup-observability.md` (opciones "solo este worktree" y "estado", paso 4 sin "otro worktree necesita su activación", hashes); README raíz | T10 |
 | T12 | architect | ADR-010 y specs: hooks por clon, `<estado>` por worktree, gancho de Git, `runtimes` | T11 |
 
