@@ -59,7 +59,7 @@ La ubicación no cambia (`aisy/observability/` bajo el directorio Git común) y 
 
 ## Lote 3 · Herencia
 
-- [ ] T09 · @code-developer · Implementar la herencia en worktrees nuevos: Según design.md, para Claude Code y Codex CLI. Enable instala el mecanismo encadenando hooks ajenos, Disable y Remove lo retiran, y un fallo restaura lo que había.
+- [ ] T09 · @code-developer · Implementar la herencia en worktrees nuevos: Según design.md, para Claude Code y Codex CLI. Enable instala el mecanismo sin mover ni editar hooks ajenos, Disable y Remove lo retiran, y un fallo restaura lo que había.
 
 ## Lote 4 · Pruebas y documentación
 
