@@ -425,3 +425,7 @@ codex : 4 registros, 1 prompts despues de crear el worktree
 ```
 
 Límites: no se anotó si Codex volvió a pedir la aprobación de los hooks en el worktree; tampoco se anotó si Claude Code mostró su aviso de confianza en el worktree nuevo; no se ha probado el gancho vía configuración de Git 2.54 o posterior.
+
+## Revisión final (T15)
+
+El agente `judge` contrastó la entrega con requirements.md y design.md. Primera pasada (3a6e00c): `CHANGES_REQUESTED`, con un bloqueante (textos que daban la herencia por no probada tras T14), corregido en b891839. Segunda pasada (6fe1f1a): `VERDICT: PASS`.

@@ -88,6 +88,12 @@ Estado: x
 Resumen: La herencia en worktrees nuevos se confirma en sesiones reales de Claude Code y Codex CLI.
 Evidencia: [plan.md](plan.md) T14
 
+### T15
+
+Estado: x
+Resumen: La entrega cumple requirements.md y design.md según el judge.
+Evidencia: [plan.md](plan.md) T15
+
 ## Lotes
 
 ### Lote 1

@@ -81,4 +81,5 @@ La ubicación no cambia (`aisy/observability/` bajo el directorio Git común) y 
   - Evidence: [Comprobaciones de observabilidad](verification.md#comprobaciones-de-observabilidad-t13): 40 PASS, 0 FAIL, exit 0 (Git 2.52, gancho en fichero).
 - [x] T14 · @human · Comprobar la herencia en sesiones reales: Con la captura activada, crear un worktree con git worktree add, abrir una sesión de Claude Code y otra de Codex CLI sin ejecutar Enable, y confirmar que ambas generan registros.
   - Evidence: Confirmado por la persona el 2026-12-13: en un worktree nuevo sin Enable, Claude Code y Codex CLI registraron 4 eventos y 1 prompt cada uno. [Detalle](verification.md#herencia-en-sesiones-reales-t14).
-- [ ] T15 · @judge · Revisar la entrega: Contrastar el diff con requirements.md y design.md, incluidos la conservación de hooks ajenos, la claridad de la documentación y el estilo editorial.
+- [x] T15 · @judge · Revisar la entrega: Contrastar el diff con requirements.md y design.md, incluidos la conservación de hooks ajenos, la claridad de la documentación y el estilo editorial.
+  - Evidence: [Revisión final](verification.md#revisión-final-t15): VERDICT PASS sobre 6fe1f1a tras corregir un bloqueante.
