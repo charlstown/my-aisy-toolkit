@@ -153,4 +153,8 @@ Estado: pending
 
 Punta: a1fc9836fa1105d1bebf7392cfb15e9ad96a0a7f
 Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+- Hallazgo 1 (T10). Dónde: verify-observability.ps1, casos de worktrees. Problema: faltan casos que exige design.md §10 (runtimes en instalaciones antiguas, pausa, --no-checkout, core.hooksPath, .git relativo, git worktree remove). Corrección: un caso por regla.
+- Hallazgo 2 (T12). Dónde: tech-spec.md y product-spec.md. Problema: dicen que Enable borra todas las exclusiones; solo borra las de los runtimes indicados. Corrección: ajustar el texto.
+- Hallazgo 3 (T11). Dónde: README.md y README-ES.md frente a ui-spec.md. Problema: ui-spec describe contenido que los README no tienen. Corrección: añadirlo a ambos README.
