@@ -269,6 +269,7 @@ Retirar el gancho borra la sección `hook.aisy-observability` y el fichero solo 
 
 | Caso | Comportamiento |
 |---|---|
+| Carpeta sin Git | No se escribe nada y se avisa: sin Git no hay observabilidad ni worktrees para paralelizar tareas. Es un aviso de la observabilidad; el modo sin Git de `implement-feature` queda fuera de esta feature |
 | `core.hooksPath` | Con Git 2.54 o posterior no importa (D1). Con un Git anterior, sin herencia y con aviso (D2). Nunca se escribe en esa carpeta |
 | `post-checkout` ajeno | Con Git 2.54 o posterior se ejecuta igual, después del del toolkit. Con un Git anterior, D2. Nunca se mueve ni se edita |
 | Gancho del toolkit reemplazado por otra herramienta | `Status` muestra `changed by someone else`. `Enable` lo trata como ajeno |

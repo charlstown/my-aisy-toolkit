@@ -53,7 +53,7 @@ La ubicación no cambia (`aisy/observability/` bajo el directorio Git común) y 
 ## Lote 2 · Alcances y Status
 
 - [ ] T06 · @code-developer · Exclusión por worktree en el escritor: Observe.ps1 no registra si el worktree de la sesión tiene la marca de exclusión para ese runtime, según design.md, sin lanzar git en cada evento y manteniendo el fallo silencioso.
-- [ ] T07 · @code-developer · Alcance global y por worktree en Set-Observability: Enable activa todos los worktrees existentes y limpia sus exclusiones. Disable y Remove actúan en todo el clon por defecto. Disable -Worktree excluye solo el actual. Conservar hooks ajenos, registros y rollback.
+- [ ] T07 · @code-developer · Alcance global y por worktree en Set-Observability: Enable activa todos los worktrees existentes y limpia sus exclusiones. Disable y Remove actúan en todo el clon por defecto. Disable -Worktree excluye solo el actual. Conservar hooks ajenos, registros y rollback. Fuera de un repo Git, avisar de que no hay observabilidad ni worktrees para paralelizar.
 - [ ] T08 · @code-developer · Acción Status: Añadir -Action Status, que sin escribir nada muestra las rutas absolutas de configuración y registros y el estado de la captura, global y del worktree actual, por runtime.
 
 ## Lote 3 · Herencia

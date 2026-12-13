@@ -46,6 +46,7 @@ Acceptance Scenarios:
 
 - ¿Qué ocurre si el repositorio ya tiene un hook de Git que el mecanismo de herencia necesita, o usa `core.hooksPath`?
 - ¿Qué ocurre con un worktree creado con `--no-checkout`?
+- En una carpeta sin Git, el instalador avisa de que no habrá observabilidad ni worktrees para paralelizar tareas, y no escribe nada.
 - ¿Qué ocurre al mover el repositorio?
 - ¿Qué ocurre al eliminar el checkout principal o un worktree vinculado?
 - ¿Qué ocurre si la configuración o los hooks de un worktree nuevo no pueden escribirse sin tocar un fichero trackeado por Git?
