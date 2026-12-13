@@ -28,4 +28,10 @@ Estado: x
 Resumen: Diseño escrito: gancho post-checkout con acción Repair, marcas por worktree y seis decisiones D1 a D6 para la persona.
 Evidencia: [design.md](design.md)
 
+### T05
+
+Estado: x
+Resumen: Diseño aprobado con D1 a D6 según las recomendaciones. En carpetas sin Git se avisa y no se bloquea.
+Evidencia: [design.md](design.md)
+
 ## Lotes
