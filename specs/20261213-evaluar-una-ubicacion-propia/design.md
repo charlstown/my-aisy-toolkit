@@ -128,7 +128,10 @@ En Codex, `Repair` escribe en el worktree vinculado un `.codex/hooks.json` igual
 | `[hook "aisy-observability"]` en `<common>/config`, o bien `<common>/hooks/post-checkout` | Clon | `Enable`; los retiran `Disable` y `Remove` | Git |
 | `<common>/info/exclude` | Clon | `Enable`, `Repair` (sin cambios) | Git |
 
-- **`runtimes`** es una lista con `claude`, `codex` o ambos. Si falta (instalaciones anteriores), cuenta como los dos. Si no es una lista, no se captura.
+- **`runtimes`** es una lista con `claude`, `codex` o ambos. Si no es una lista, no se captura. Si falta, como en las instalaciones anteriores:
+  - **El escritor** la lee como si contuviera los dos, así que una instalación actualizada sigue registrando lo mismo que antes. Esta regla es solo de lectura y solo del escritor.
+  - **`Enable`, `Disable` y `Remove`** la inicializan antes de hacer la unión o la resta (`Initialize-Runtimes`). Entra cada runtime que tenga al menos un hook del toolkit (`Test-OurHandler`) en el `.claude/settings.local.json` o el `.codex/hooks.json` de algún worktree. Un fichero que no se puede analizar cuenta si su texto nombra el script y `-Runtime <r>` (`Test-ReferencesScript`). Así, un `Enable -Runtime claude` no enciende Codex si nunca se activó, y tampoco apaga un Codex que ya registraba.
+  - **`Disable -Worktree`** calcula la misma lista para decidir, pero no la guarda. `Repair` y `Status` no la calculan.
 - **Captura efectiva** de un runtime en una sesión: `enabled` vale exactamente `true`, el runtime está en `runtimes`, el runtime carga los hooks y no existe `off.<runtime>` en el `<estado>` del worktree donde arrancó la sesión.
 - **Las marcas y `checked`** desaparecen con `git worktree remove` y con `git worktree prune` (comprobación 9).
 
@@ -163,7 +166,7 @@ En Codex, `Repair` escribe en el worktree vinculado un `.codex/hooks.json` igual
 2. Enumerar los worktrees y calcular los destinos y bloqueos.
 3. Añadir las líneas de `info/exclude`, como hoy.
 4. Instalar `Observe.ps1`, la copia de sí mismo y el script `post-checkout`.
-5. En la configuración, `enabled` pasa a `true` y `runtimes` pasa a ser la unión con R. Las demás claves se conservan.
+5. En la configuración, `enabled` pasa a `true`. Si `runtimes` falta, se inicializa (§3). Después recibe cada runtime de R que tenga al menos un destino del paso 2 donde sus hooks quedan escritos o ya estaban: para Claude, el fichero de algún worktree; para Codex, el del principal. Un runtime de R saltado en todo el clon no entra; si ya estaba en `runtimes`, se queda. Las demás claves se conservan. La configuración se escribe antes de los hooks porque `Test-HookCommand` pasa por la puerta del escritor; si un paso posterior falla, se restaura.
 6. Borrar `off.<r>`, para cada r de R, en todos los `<estado>`. Se recorren `<common>/aisy/observability-worktree/` y `<common>/worktrees/*/aisy/observability-worktree/`.
 7. Ejecutar `Test-HookCommand` una vez por runtime, en el worktree actual.
 8. Fusionar los hooks en cada destino y escribir `checked` en cada worktree procesado.
@@ -174,7 +177,7 @@ Un fallo restaura todo lo que se cambió, también `<common>/config` (copia de s
 
 ### `Disable -Runtime R`: todo el clon
 
-1. Quitar R de `runtimes`. El escritor deja de registrar al momento, también donde quede un hook que no se pudo quitar.
+1. Si `runtimes` falta, inicializarla (§3); después, quitar R. Sin configuración no hay nada que actualizar. El escritor deja de registrar al momento, también donde quede un hook que no se pudo quitar.
 2. Quitar los hooks de R de todos los ficheros de todos los worktrees: Claude en cada uno; Codex en el principal y en los vinculados.
 3. Si un fichero está bloqueado, se lista y la salida es 1, con la línea `capture is off anyway: config no longer lists <r>`.
 4. Si `runtimes` queda vacía, retirar el gancho de Git.
@@ -182,13 +185,13 @@ Un fallo restaura todo lo que se cambió, también `<common>/config` (copia de s
 
 ### `Disable -Worktree -Runtime R`: solo el worktree actual
 
-- Si r no está activo en el clon (no hay configuración, `enabled` no es `true` o r no está en `runtimes`): `r: capture is already off in the whole clone; nothing written`.
+- Si r no está activo en el clon (no hay configuración, `enabled` no es `true` o r no está en `runtimes`, inicializada en memoria si falta, §3): `r: capture is already off in the whole clone; nothing written`.
 - Si lo está: crear `<estado>/off.<r>` y decirlo. No toca ningún fichero de hooks ni otro worktree. Salida 0.
 - La exclusión afecta a las sesiones que **arrancan** en ese worktree.
 
 ### `Remove -Runtime R`
 
-- Hace lo mismo que `Disable -Runtime R`.
+- Hace lo mismo que `Disable -Runtime R`, incluida la inicialización de `runtimes` si falta (§3).
 - Si `runtimes` queda vacía y ningún fichero de ningún worktree sigue apuntando al script (`Get-WorktreesUsingScript`), borra `Observe.ps1`, la copia del instalador, `post-checkout`, `config.local.json` y todos los `<estado>`.
 - Conserva los registros y las líneas de `info/exclude`. Si no puede borrar, dice por qué.
 
@@ -215,7 +218,7 @@ No escribe nada: ni copias de seguridad, ni exclusiones, ni carpetas. Sale con 0
 ### `Repair`: interna; la llama el gancho y se puede lanzar a mano
 
 - **Qué es.** No es una activación por worktree: no enciende un runtime apagado en el clon, no borra exclusiones y no toca otros worktrees ni el gancho de Git.
-- **Si no hay nada que preparar.** Sin configuración, con `enabled` distinto de `true` o con `runtimes` vacía, solo escribe `checked`.
+- **Si no hay nada que preparar.** Sin configuración, con `enabled` distinto de `true` o con `runtimes` vacía o ausente, solo escribe `checked`. Con `runtimes` ausente, imprime además `run Enable`.
 - **Qué hace.** Para cada runtime de `runtimes`, fusiona los hooks en el fichero de este worktree, salvo que esté bloqueado. Asegura las líneas de `info/exclude`. No ejecuta `Test-HookCommand`. Escribe `checked`, también si algo falla, para que un fallo no se repita en cada checkout.
 - **Salida.** Una línea si escribió algo (`aisy observability: capture set up for this worktree (claude, codex)`), una por cada runtime saltado y nada en otro caso.
 - **Ante un error,** restaura los ficheros e imprime una línea. Siempre sale con 0 (C7c).
@@ -322,7 +325,7 @@ T06 y T07 pueden empezar a la vez, porque los nombres de §3 quedan fijados aqu�
 | T06.1 | code-developer | Puerta `runtimes` en `Observe.ps1` | — |
 | T06.2 | code-developer | `Get-SessionGitDirectory` y `Test-WorktreeExcluded` (§5) | — |
 | T07.1 | code-developer | Parámetros (`-Worktree`, `-Runtime` opcional) y validación | — |
-| T07.2 | code-developer | `Get-Worktrees`, `<estado>` por worktree y helpers de `runtimes` sobre `Read-Json`/`Format-Json` | T07.1 |
+| T07.2 | code-developer | `Get-Worktrees`, `<estado>` por worktree, helpers de `runtimes` sobre `Read-Json`/`Format-Json` e `Initialize-Runtimes` (§3) | T07.1 |
 | T07.3 | code-developer | `Get-RuntimeTargets`, con `Get-BlockReason` por worktree y la regla de Codex del principal | T07.2 |
 | T07.4 | code-developer | `Enable` de todo el clon: borrado de marcas, `checked`, copia del instalador y rollback | T07.3 |
 | T07.5 | code-developer | `Disable`/`Remove` de todo el clon y `Disable -Worktree` | T07.3 |
@@ -331,7 +334,7 @@ T06 y T07 pueden empezar a la vez, porque los nombres de §3 quedan fijados aqu�
 | T09.1 | code-developer | Plantilla del script `post-checkout`, e instalarlo en `<common>/aisy/observability/` | T07.4 |
 | T09.2 | code-developer | `Install-`/`Uninstall-InheritanceHook`, conectadas a `Enable`, `Disable` y `Remove`, con rollback de `<common>/config` | T09.0, T09.1 |
 | T09.3 | code-developer | Acción `Repair`, y medir cuánto añade a `git worktree add` (objetivo: 1,5 s o menos) | T09.1 |
-| T10 | test-developer | Casos: puerta y marca en el escritor (`.git` absoluto y relativo); `Enable` desde un vinculado; `Disable` con un fichero bloqueado; `-Worktree` y su limpieza; `Status` sin cambios en ningún fichero; herencia con `git worktree add`; `--no-checkout` seguido de checkout; un gancho ajeno y `core.hooksPath` intactos; rollback de `<common>/config`; reescribir `linked worktrees share one script...`. La ruta de Git depende de la versión: el test dice cuál probó (en local 2.52, fichero; en CI, la que haya) | T06–T09 |
+| T10 | test-developer | Casos: puerta y marca en el escritor (`.git` absoluto y relativo); `Enable` desde un vinculado; instalación anterior sin `runtimes` y solo con hooks de Codex, donde `Enable -Runtime claude` deja `[codex, claude]` y `Disable -Runtime claude` deja `[codex]`; un runtime saltado en todo el clon no entra en `runtimes`; `Disable` con un fichero bloqueado; `-Worktree` y su limpieza; `Status` sin cambios en ningún fichero; herencia con `git worktree add`; `--no-checkout` seguido de checkout; un gancho ajeno y `core.hooksPath` intactos; rollback de `<common>/config`; reescribir `linked worktrees share one script...`. La ruta de Git depende de la versión: el test dice cuál probó (en local 2.52, fichero; en CI, la que haya) | T06–T09 |
 | T11 | code-developer | README de observabilidad (alcances, ficheros, `Status`, `Repair`, límites D2 a D6, la opción c) de D4, la regla de localización y el Explorador, consultas con `--path-format=absolute`); `setup-observability.md` (opciones "solo este worktree" y "estado", paso 4 sin "otro worktree necesita su activación", hashes); README raíz | T10 |
 | T12 | architect | ADR-010 y specs: hooks por clon, `<estado>` por worktree, gancho de Git, `runtimes` | T11 |
 
