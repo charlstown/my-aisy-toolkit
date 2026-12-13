@@ -76,6 +76,12 @@ Estado: x
 Resumen: ADR-010 y las specs confirman la ubicación, el alcance por clon y worktree, el ciclo de vida de los datos y los límites; el camino Git 2.54+ consta como sin verificar.
 Evidencia: [plan.md](plan.md) T12
 
+### T13
+
+Estado: x
+Resumen: verify-observability.ps1 completo pasa tras el último cambio; resultado anotado en verification.md.
+Evidencia: [plan.md](plan.md) T13
+
 ## Lotes
 
 ### Lote 1

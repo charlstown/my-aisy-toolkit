@@ -77,6 +77,7 @@ La ubicación no cambia (`aisy/observability/` bajo el directorio Git común) y 
 
 ## Lote 5 · Verificación
 
-- [ ] T13 · @tester · Ejecutar las comprobaciones de observabilidad: Ejecutar .github/scripts/verify-observability.ps1 completo tras el último cambio y anotar comando y resultado en verification.md.
+- [x] T13 · @tester · Ejecutar las comprobaciones de observabilidad: Ejecutar .github/scripts/verify-observability.ps1 completo tras el último cambio y anotar comando y resultado en verification.md.
+  - Evidence: [Comprobaciones de observabilidad](verification.md#comprobaciones-de-observabilidad-t13): 40 PASS, 0 FAIL, exit 0 (Git 2.52, gancho en fichero).
 - [ ] T14 · @human · Comprobar la herencia en sesiones reales: Con la captura activada, crear un worktree con git worktree add, abrir una sesión de Claude Code y otra de Codex CLI sin ejecutar Enable, y confirmar que ambas generan registros.
 - [ ] T15 · @judge · Revisar la entrega: Contrastar el diff con requirements.md y design.md, incluidos la conservación de hooks ajenos, la claridad de la documentación y el estilo editorial.

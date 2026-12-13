@@ -154,7 +154,7 @@ Son predicciones para contrastar, no evidencia. Proceden de leer el código fuen
 
 ### Entorno preparado
 
-Carpeta del PoC, en adelante `<poc>`: `$env:TEMP\claude\s\707982829929\scratchpad\poc-codex`. Si la carpeta desaparece (Temp se limpia), consulta el apartado "Si algo falla".
+Carpeta del PoC, en adelante `<poc>`: `poc-codex`, una carpeta temporal de la sesión de trabajo que preparó el PoC (bajo `%TEMP%`). Su ruta no sirve fuera de aquella sesión; en los comandos de abajo, sustituye `<poc>` por la carpeta donde lo montes. Si la carpeta desaparece (Temp se limpia), consulta el apartado "Si algo falla".
 
 | Ruta | Contenido |
 |---|---|
@@ -202,7 +202,7 @@ Para deshacerlo, al terminar:
 1. `Check-PocCodex.ps1` muestra exactamente qué entradas del PoC añadió Codex a `config.toml`. Del resto de cambios solo da el número, sin mostrarlos.
 2. `powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Remove-PocCodexTrust.ps1` muestra qué quitaría y no cambia nada. Para aplicarlo, repite el comando con `-Apply`. Solo quita bloques cuya cabecera nombra una ruta del PoC y que contienen únicamente `trust_level`, `trusted_hash`, `trusted_content_hash` o `enabled`. Antes guarda una copia en `<poc>\evidence\codex-config.before-cleanup.toml`. A mano es lo mismo: borrar esos bloques de `config.toml`.
 3. Si hiciste S5: `git -C "<poc>\main" worktree remove --force "<ruta que imprime Check-PocCodex.ps1>"`.
-4. `Remove-Item -LiteralPath "$env:TEMP\claude\s\707982829929\scratchpad\poc-codex" -Recurse -Force`.
+4. `Remove-Item -LiteralPath "<poc>" -Recurse -Force`.
 5. Opcional: `codex delete <id>` para cada sesión del PoC. `Check-PocCodex.ps1` imprime los ids.
 
 ### Pasos (T03)
@@ -210,7 +210,7 @@ Para deshacerlo, al terminar:
 **0. Preparar la consola.** Abre una ventana nueva de Windows PowerShell, no dentro de otro agente, y pega:
 
 ```powershell
-Set-Location "$env:TEMP\claude\s\707982829929\scratchpad\poc-codex"
+Set-Location "<poc>"
 git -C main worktree list
 ```
 
@@ -296,7 +296,7 @@ En todas las sesiones con eventos, según el código, se espera lo siguiente: `e
 - **S1 sin eventos tras aprobar:** repite S1. La confianza ya está guardada y los hooks deberían correr desde el inicio. `Check-PocCodex.ps1` usa la última ejecución de cada sesión.
 - **Codex pide iniciar sesión o falla al arrancar:** eso no forma parte del PoC. Anótalo y repite la sesión.
 - **Repetir una sesión:** basta con volver a lanzarla. S3 y S4 reutilizan su worktree si ya existe.
-- **Recrear el PoC desde cero:** `powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\New-PocCodex.ps1 -Force`. Borra los worktrees del repo del PoC, `main\` y `evidence\`, y no toca `config.toml`, así que ejecuta antes `Remove-PocCodexTrust.ps1 -Apply` si quieres empezar sin la confianza guardada. Si la carpeta `<poc>` desapareció entera, los scripts se pierden con ella; hay que regenerarlos (ver "Riesgos y límites").
+- **Recrear el PoC desde cero:** `powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\New-PocCodex.ps1 -Force`. Borra los worktrees del repo del PoC, `main\` y `evidence\`, y no toca `config.toml`, así que ejecuta antes `Remove-PocCodexTrust.ps1 -Apply` si quieres empezar sin la confianza guardada. Si la carpeta `<poc>` desapareció entera, cópialos desde [poc-codex-tools/](poc-codex-tools/) a `<poc>\tools\`.
 
 ### Verificado sin sesión interactiva (T02)
 
@@ -357,7 +357,7 @@ En `config.toml`, Codex añadió solo la confianza de la carpeta `main` y la de 
 - **Demonio compartido.** Si hay un servidor de Codex en segundo plano, las sesiones pasan por él. Si los resultados parecen incoherentes, repite la sesión a mano añadiendo `--no-daemon`.
 - **Dependencia de la versión.** Lo predicho depende de 0.175.0. La sustitución de hooks en worktrees es reciente y puede cambiar.
 - **P2 depende de lo que contesta la persona.** El script lo contrasta con las entradas nuevas de `config.toml`, pero si la persona declina una pantalla, Codex no registra nada.
-- **Los scripts viven solo en `<poc>\tools\`.** Si Temp se limpia antes de T03 se pierden. Para que el PoC sea reproducible conviene copiar `tools\` junto a este documento.
+- **Los scripts se ejecutan desde `<poc>\tools\`.** Era una carpeta temporal de aquella sesión, que puede haberse limpiado. La copia de seguridad está en [poc-codex-tools/](poc-codex-tools/).
 
 ### Implicaciones para T04, si se confirma lo previsto
 
@@ -381,3 +381,28 @@ Código de Codex en la etiqueta `rust-v0.175.0`, consultado el 2026-12-13:
 - `codex-rs/worktree/src/lib.rs` y `codex-rs/worktree/src/settings.rs`: `codex --worktree`. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/worktree/src/lib.rs
 - `codex-rs/protocol/src/protocol.rs`: `TurnContextItem` del transcript. https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/protocol/src/protocol.rs
 - Documentación de hooks: https://learn.chatgpt.com/docs/hooks
+
+## Comprobaciones de observabilidad (T13)
+
+Fecha: 2026-12-13. Se ejecutó el script completo sobre el commit `a097b45`, desde la raíz de este worktree y sin cambios pendientes.
+
+Comando, con Windows PowerShell 5.1.26100.10248:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-observability.ps1
+```
+
+Resultado: exit 0 en 84 s. **40 comprobaciones, 40 PASS, 0 FAIL, 0 SKIP.** Última línea de la salida:
+
+```text
+OK: 40 observability checks passed against ai-toolkit/observability/.
+```
+
+- Git 2.52.0.windows.1.
+- Ruta de herencia probada: **fichero de hook** (`Git 2.52: inheritance is tested through the hook file route.`).
+- El script sustituye la configuración global de Git por un fichero inexistente y desactiva la de sistema (`GIT_CONFIG_GLOBAL` y `GIT_CONFIG_NOSYSTEM`), y trabaja en repositorios temporales que borra al terminar.
+
+### Límites
+
+- **La ruta de Git 2.54 o posterior (hook definido en la configuración del clon) no se ha ejercitado.** Las comprobaciones que dependen de la versión solo verificaron la rama de Git anterior a 2.54.
+- **No se abrió ninguna sesión real de Claude Code ni de Codex CLI.** Los eventos son sintéticos, enviados por stdin a `Observe.ps1`. La invocación de los hooks por cada runtime y la herencia en sesiones reales quedan para T14.
