@@ -11,6 +11,8 @@ depends_on: []
 
 # Plan · Ubicación propia para la observabilidad local y herencia en worktrees
 
+Batch review: required
+
 La ubicación no cambia (`aisy/observability/` bajo el directorio Git común) y no hay migración. El trabajo es herencia en worktrees, desactivación global o por worktree y la acción `Status`. El primer lote es un PoC: si no puede cumplirse FR-005 o FR-006, se decide con la persona antes de implementar.
 
 **Decisión tomada al planificar:** un `Enable` global limpia las desactivaciones por worktree. No hay opción para reactivar un único worktree.
