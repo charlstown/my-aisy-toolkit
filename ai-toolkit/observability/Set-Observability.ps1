@@ -1,19 +1,24 @@
-# Turns local hook observability on or off for the Git working tree in the current directory.
+# Turns local hook observability on or off for the Git clone of the current directory.
 # powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File Set-Observability.ps1 -Action Enable -Runtime claude
 #
-# Enable   installs Observe.ps1 (the copy next to this file) under the Git common directory and adds hooks.
-# Disable  removes the toolkit hooks from this working tree. Script, config and logs stay.
-# Remove   same, and also deletes the installed script and config once no working tree uses them. Logs stay.
+# Enable   installs Observe.ps1 (the copy next to this file) and this script under the Git common directory,
+#          adds hooks to every worktree and clears the worktree exclusions.
+# Disable  removes the toolkit hooks from every worktree. Script, config and logs stay.
+#          With -Worktree, only stops capture in the current worktree; no hooks file changes.
+# Remove   like Disable, and also deletes the installed scripts and config once nothing uses them. Logs stay.
 #
-# Exit code 0: done for every requested runtime. 1: a runtime was skipped, or the run failed and was undone.
+# Exit code 0: done for every requested runtime in every worktree. 1: a runtime or a worktree was skipped
+# (the others are done), or the run failed and was undone.
 param(
     [Parameter(Mandatory = $true)] [ValidateSet('Enable', 'Disable', 'Remove')] [string] $Action,
-    [Parameter(Mandatory = $true)] [ValidateSet('claude', 'codex', 'both')] [string] $Runtime
+    [ValidateSet('claude', 'codex', 'both')] [string] $Runtime,
+    [switch] $Worktree
 )
 
 $ErrorActionPreference = 'Stop'
 $encoding = [Text.UTF8Encoding]::new($false)
-$Runtime = $Runtime.ToLowerInvariant()
+# An empty value cannot be assigned back to a parameter with a validation set.
+if ($Runtime) { $Runtime = $Runtime.ToLowerInvariant() }
 $runtimes = if ($Runtime -eq 'both') { @('claude', 'codex') } else { @($Runtime) }
 
 $hooksFiles = @{ claude = '.claude/settings.local.json'; codex = '.codex/hooks.json' }
@@ -146,7 +151,10 @@ function Restore-Files {
     foreach ($path in $script:backups.Keys) {
         try {
             if ($null -eq $script:backups[$path]) { [IO.File]::Delete($path) }
-            else { [IO.File]::WriteAllBytes($path, $script:backups[$path]) }
+            else {
+                [void] [IO.Directory]::CreateDirectory((Split-Path -Parent $path))
+                [IO.File]::WriteAllBytes($path, $script:backups[$path])
+            }
         } catch { Write-Output "WARNING: could not restore $path -- $($_.Exception.Message)" }
     }
 }
@@ -282,16 +290,126 @@ function Save-Json([string] $Path, $Document) {
     [void] (Read-Json ([IO.File]::ReadAllText($Path)))
 }
 
-# Returns why a runtime's hooks file must not be written, if there is a reason.
-function Get-BlockReason([string] $Name) {
+# Returns why a runtime's hooks file in a worktree must not be written, if there is a reason.
+function Get-BlockReason([string] $Name, $Tree) {
+    if ($Tree.Problem) { return $Tree.Problem }
     $relative = $hooksFiles[$Name]
-    $path = Join-Path $root $relative
-    if ((Invoke-Git @('-C', $root, 'ls-files', '--', ":(icase)$relative")).Lines.Count) {
+    $path = Join-Path $Tree.Path $relative
+    if ((Invoke-Git @('-C', $Tree.Path, 'ls-files', '--', ":(icase)$relative")).Lines.Count) {
         return "$relative is tracked by Git: changing it would share the change with the team"
     }
     if (-not (Test-PlainPath (Split-Path -Parent $path)) -or -not (Test-PlainPath $path)) {
         return "$relative goes through a symbolic link or junction"
     }
+}
+
+# --- Worktrees --------------------------------------------------------------------------------------
+
+# Where a worktree keeps its own files (off.claude, off.codex, checked). Nothing if Git cannot read it.
+function Get-StateDirectory([string] $Path) {
+    $result = Invoke-Git @('-C', $Path, 'rev-parse', '--path-format=absolute', '--git-path', 'aisy/observability-worktree')
+    if ($result.Code -eq 0 -and $result.Lines.Count) { return [IO.Path]::GetFullPath($result.Lines[0]) }
+}
+
+# The state folders of the main checkout and of every linked worktree Git knows, also prunable ones.
+function Get-StateDirectories {
+    Join-Path $commonDirectory 'aisy\observability-worktree'
+    $linked = Join-Path $commonDirectory 'worktrees'
+    if (Test-Path -LiteralPath $linked -PathType Container) {
+        foreach ($directory in (Get-ChildItem -LiteralPath $linked -Directory -Force)) {
+            Join-Path $directory.FullName 'aisy\observability-worktree'
+        }
+    }
+}
+
+# The worktrees to work on, main one first: not a bare entry, not prunable ones and not missing folders.
+# Problem says why a listed worktree cannot be used.
+function Get-Worktrees {
+    $entries = [Collections.Generic.List[object]]::new()
+    foreach ($line in (Invoke-Git @('-C', $root, 'worktree', 'list', '--porcelain')).Lines) {
+        if ($line -match '^worktree (.+)$') {
+            $entries.Add(@{ Path = [IO.Path]::GetFullPath($Matches[1]); IsMain = -not $entries.Count; Skip = $false; Problem = $null; State = $null })
+        } elseif ($line -cmatch '^(bare$|prunable)') {
+            $entries[$entries.Count - 1].Skip = $true
+        }
+    }
+    $gitDirectory = (Invoke-Git @('-C', $root, 'rev-parse', '--path-format=absolute', '--git-dir')).Lines[0]
+    foreach ($entry in $entries) {
+        if ($entry.Skip) { continue }
+        # In submodules and --separate-git-dir clones, Git lists the Git directory as the main worktree.
+        if ($entry.IsMain) {
+            if ([IO.Path]::GetFullPath($gitDirectory) -eq $commonDirectory) { $entry.Path = $root }
+            else {
+                $result = Invoke-Git @('-C', $entry.Path, 'rev-parse', '--show-toplevel')
+                if ($result.Code -eq 0 -and $result.Lines.Count) { $entry.Path = [IO.Path]::GetFullPath($result.Lines[0]) }
+                else { $entry.Problem = 'the main checkout cannot be located from here: run this from it' }
+            }
+        }
+        if (-not (Test-Path -LiteralPath $entry.Path -PathType Container)) { continue }
+        if (-not $entry.Problem) {
+            $entry.State = Get-StateDirectory $entry.Path
+            if (-not $entry.State) { $entry.Problem = 'Git cannot read this worktree' }
+        }
+        $entry
+    }
+}
+
+# --- Runtimes in the config -------------------------------------------------------------------------
+
+# The runtimes the config lists. Anything that is not a list captures nothing.
+function Get-Runtimes($Config) {
+    $member = Find-Member $Config 'runtimes'
+    if (-not $member -or $member.value.kind -ne 'array') { return }
+    foreach ($item in $member.value.items) {
+        if ($item.kind -eq 'value' -and $item.raw.StartsWith('"')) { ConvertFrom-JsonString $item.raw }
+    }
+}
+
+function Set-Runtimes($Config, [string[]] $Names) {
+    $value = Read-Json "[$(@($Names | ForEach-Object { ConvertTo-JsonString $_ }) -join ',')]"
+    $member = Find-Member $Config 'runtimes'
+    if ($member) { $member.value = $value } else { [void] (Add-JsonMember $Config 'runtimes' $value) }
+}
+
+function Test-HasOurHooks([string] $Path, [string] $Name) {
+    if (-not [IO.File]::Exists($Path)) { return $false }
+    # Each runtime has its own file, so naming the script is enough when it cannot be parsed
+    # (Claude Code keeps the arguments, -Runtime included, in a JSON list).
+    try { $document = Read-HooksDocument $Path } catch { return Test-ReferencesScript $Path }
+    $hooks = Find-Member $document 'hooks'
+    if (-not $hooks) { return $false }
+    foreach ($entry in $hooks.value.members) {
+        foreach ($group in $entry.value.items) {
+            $handlers = Get-Handlers $group
+            if ($handlers -and @($handlers.value.items | Where-Object { Test-OurHandler $_ $Name }).Count) { return $true }
+        }
+    }
+    return $false
+}
+
+# Installations made before "runtimes" existed: list the runtimes that have toolkit hooks in some worktree.
+function Initialize-Runtimes($Config, $Worktrees) {
+    if (Find-Member $Config 'runtimes') { return }
+    $found = @(foreach ($name in @('claude', 'codex')) {
+        foreach ($tree in $Worktrees) {
+            if (Test-HasOurHooks (Join-Path $tree.Path $hooksFiles[$name]) $name) { $name; break }
+        }
+    })
+    Set-Runtimes $Config $found
+}
+
+# The config as a JSON object, or nothing if there is no file. Throws if it is something else.
+function Read-Config {
+    if (-not [IO.File]::Exists($configPath)) { return }
+    $config = $null
+    try { $config = Read-Json ([IO.File]::ReadAllText($configPath)) } catch {}
+    if (-not $config -or $config.kind -ne 'object') { throw "$configPath is not a JSON object" }
+    return $config
+}
+
+function Test-CaptureEnabled($Config) {
+    $enabled = Find-Member $Config 'enabled'
+    return [bool] ($enabled -and $enabled.value.raw -ceq 'true')
 }
 
 # --- Enable -----------------------------------------------------------------------------------------
@@ -341,6 +459,37 @@ function Test-HookCommand([string] $Name) {
     } finally { $process.Dispose() }
 }
 
+# The hooks files Enable writes for a runtime and the worktrees it leaves out. Reason: why the whole clone
+# is skipped. Codex uses the hooks of the main checkout in every worktree, so that one decides for it.
+function Get-RuntimeTargets([string] $Name, $Worktrees) {
+    $plan = @{ Targets = @(); Skipped = @(); Reason = $null }
+    if ($Name -eq 'codex') {
+        if (-not @($Worktrees | Where-Object { $_.IsMain }).Count) {
+            $plan.Reason = 'the repository is bare, and Codex is not verified with one'
+        } elseif ($installedScript -match '["%]') {
+            $plan.Reason = "the repository path contains a character that cmd.exe would expand: $installedScript"
+        }
+        if ($plan.Reason) { return $plan }
+    }
+    $relative = $hooksFiles[$Name]
+    foreach ($tree in $Worktrees) {
+        $reason = Get-BlockReason $Name $tree
+        $document = $null
+        if (-not $reason) {
+            try { $document = Read-HooksDocument (Join-Path $tree.Path $relative) }
+            catch { $reason = "$relative cannot be merged: $($_.Exception.Message)" }
+        }
+        if (-not $reason) { $plan.Targets += @{ Name = $Name; Tree = $tree; Document = $document }; continue }
+        if ($Name -eq 'codex' -and $tree.IsMain) { $plan.Reason = $reason; return $plan }
+        # A linked worktree with a .codex folder still gets Codex capture from the main checkout.
+        $harmless = $Name -eq 'codex' -and -not $tree.Problem -and
+            (Test-Path -LiteralPath (Join-Path $tree.Path '.codex') -PathType Container)
+        if ($harmless) { $reason = "$reason (Codex uses the main checkout's hooks there)" }
+        $plan.Skipped += @{ Path = $tree.Path; Reason = $reason; Failed = -not $harmless }
+    }
+    return $plan
+}
+
 function Enable-Observability {
     if ($env:OS -ne 'Windows_NT' -or -not (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
         throw 'capture needs Windows with powershell.exe (Windows PowerShell 5.1). Nothing was written.'
@@ -353,36 +502,31 @@ function Enable-Observability {
     }
     $source = Join-Path $PSScriptRoot 'Observe.ps1'
     if (-not [IO.File]::Exists($source)) { throw "Observe.ps1 must be next to this script. Nothing was written." }
-    $configPath = Join-Path $installDirectory 'config.local.json'
-    $config = $null
-    if ([IO.File]::Exists($configPath)) {
-        try { $config = Read-Json ([IO.File]::ReadAllText($configPath)) } catch {}
-        if (-not $config -or $config.kind -ne 'object') { throw "$configPath is not a JSON object. Nothing was written." }
-    }
+    try { $config = Read-Config } catch { throw "$($_.Exception.Message). Nothing was written." }
 
+    $worktrees = @(Get-Worktrees)
     $targets = @()
     foreach ($name in $runtimes) {
-        $reason = Get-BlockReason $name
-        if (-not $reason -and $name -eq 'codex' -and $installedScript -match '["%]') {
-            $reason = "the repository path contains a character that cmd.exe would expand: $installedScript"
-        }
-        $document = $null
-        if (-not $reason) {
-            try { $document = Read-HooksDocument (Join-Path $root $hooksFiles[$name]) }
-            catch { $reason = "$($hooksFiles[$name]) cannot be merged: $($_.Exception.Message)" }
-        }
-        if ($reason) {
+        $plan = Get-RuntimeTargets $name $worktrees
+        if ($plan.Reason) {
             $script:skipped = $true
-            Write-Output "$name`: skipped -- $reason"
-        } else { $targets += @{ Name = $name; Document = $document } }
+            Write-Output "$name`: skipped -- $($plan.Reason)"
+            continue
+        }
+        foreach ($item in $plan.Skipped) {
+            if ($item.Failed) { $script:skipped = $true }
+            Write-Output "$name`: skipped in $($item.Path) -- $($item.Reason)"
+        }
+        $targets += $plan.Targets
     }
     if (-not $targets.Count) { Write-Output 'Nothing was written.'; return }
+    $names = @($runtimes | Where-Object { $name = $_; @($targets | Where-Object { $_.Name -eq $name }).Count })
 
     # Keep the hooks files out of Git, in this clone only.
     $excludePath = Join-Path $commonDirectory 'info\exclude'
     $original = if ([IO.File]::Exists($excludePath)) { [IO.File]::ReadAllText($excludePath) } else { '' }
     $lines = @($original -split "`r?`n")
-    $missing = @($targets | ForEach-Object { "/$($hooksFiles[$_.Name])" } | Where-Object { $lines -cnotcontains $_ })
+    $missing = @($names | ForEach-Object { "/$($hooksFiles[$_])" } | Where-Object { $lines -cnotcontains $_ })
     if ($missing.Count) {
         $addition = ($missing -join "`n") + "`n"
         if ($original -and -not $original.EndsWith("`n")) { $addition = "`n$addition" }
@@ -391,97 +535,184 @@ function Enable-Observability {
     }
     foreach ($target in $targets) {
         $relative = $hooksFiles[$target.Name]
-        if ((Invoke-Git @('-C', $root, 'check-ignore', '-q', '--', $relative)).Code -ne 0) {
-            $rule = (Invoke-Git @('-C', $root, 'check-ignore', '-v', '--no-index', '--', $relative)).Lines -join ' '
-            throw "Git does not ignore $relative. Rule that applies: $rule"
+        $path = $target.Tree.Path
+        if ((Invoke-Git @('-C', $path, 'check-ignore', '-q', '--', $relative)).Code -ne 0) {
+            $rule = (Invoke-Git @('-C', $path, 'check-ignore', '-v', '--no-index', '--', $relative)).Lines -join ' '
+            throw "Git does not ignore $relative in $path. Rule that applies: $rule"
         }
     }
 
-    $bytes = [IO.File]::ReadAllBytes($source)
-    if (-not [IO.File]::Exists($installedScript) -or
-        [Convert]::ToBase64String([IO.File]::ReadAllBytes($installedScript)) -cne [Convert]::ToBase64String($bytes)) {
-        Save-File $installedScript $bytes
-    }
-    if (-not $config) { Save-File $configPath $encoding.GetBytes("$defaultConfig`n") }
-    else {
-        $enabled = Find-Member $config 'enabled'
-        if (-not $enabled) {
-            [void] (Add-JsonMember $config 'enabled' (Read-Json 'true'))
-            Save-Json $configPath $config
-        } elseif ($enabled.value.raw -cne 'true') {
-            $enabled.value = Read-Json 'true'
-            Save-Json $configPath $config
+    foreach ($pair in @(@($source, $installedScript), @($PSCommandPath, $installedInstaller))) {
+        $bytes = [IO.File]::ReadAllBytes($pair[0])
+        if (-not [IO.File]::Exists($pair[1]) -or
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($pair[1])) -cne [Convert]::ToBase64String($bytes)) {
+            Save-File $pair[1] $bytes
         }
+    }
+
+    # Before the hooks: the check below goes through the writer, which reads this file.
+    $before = if ($config) { Format-Json $config }
+    if (-not $config) { $config = Read-Json $defaultConfig }
+    $enabled = Find-Member $config 'enabled'
+    if (-not $enabled) { [void] (Add-JsonMember $config 'enabled' (Read-Json 'true')) }
+    elseif ($enabled.value.raw -cne 'true') { $enabled.value = Read-Json 'true' }
+    Initialize-Runtimes $config $worktrees
+    $listed = @(Get-Runtimes $config)
+    Set-Runtimes $config @($listed + @($names | Where-Object { $listed -cnotcontains $_ }))
+    if ((Format-Json $config) -cne $before) { Save-Json $configPath $config }
+
+    # Enable covers the whole clone: no worktree stays excluded.
+    foreach ($state in @(Get-StateDirectories)) {
+        foreach ($name in $runtimes) { Remove-StateFile (Join-Path $state "off.$name") }
     }
 
     # Check every command before registering any of them.
-    foreach ($target in $targets) { Test-HookCommand $target.Name }
+    foreach ($name in $names) { Test-HookCommand $name }
 
+    $updated = @{ claude = 0; codex = 0 }
     foreach ($target in $targets) {
-        $relative = $hooksFiles[$target.Name]
         if (Add-OurHooks $target.Document $target.Name) {
-            Save-Json (Join-Path $root $relative) $target.Document
-            Write-Output "$($target.Name): enabled ($relative updated, hook command checked)"
-        } else {
-            Write-Output "$($target.Name): already enabled ($relative unchanged, hook command checked)"
+            Save-Json (Join-Path $target.Tree.Path $hooksFiles[$target.Name]) $target.Document
+            $updated[$target.Name]++
         }
+    }
+    foreach ($tree in $worktrees) {
+        if ($tree.Problem) { continue }
+        $checked = Join-Path $tree.State 'checked'
+        if (-not [IO.File]::Exists($checked)) { Save-File $checked ([byte[]]::new(0)) }
+    }
+
+    foreach ($name in $names) {
+        $count = @($targets | Where-Object { $_.Name -eq $name }).Count
+        $noun = if ($count -eq 1) { 'worktree' } else { 'worktrees' }
+        Write-Output "$name`: enabled in $count $noun ($($updated[$name]) updated, $($count - $updated[$name]) unchanged)"
     }
     Write-Output "Script, config and logs: $installDirectory"
 }
 
 # --- Disable and Remove -----------------------------------------------------------------------------
 
-function Get-WorktreesUsingScript {
-    foreach ($line in (Invoke-Git @('-C', $root, 'worktree', 'list', '--porcelain')).Lines) {
-        if ($line -notmatch '^worktree (.+)$') { continue }
-        $worktree = $Matches[1]
+function Get-WorktreesUsingScript($Worktrees) {
+    $paths = @(foreach ($line in (Invoke-Git @('-C', $root, 'worktree', 'list', '--porcelain')).Lines) {
+        if ($line -match '^worktree (.+)$') { [IO.Path]::GetFullPath($Matches[1]) }
+    })
+    # The list above can name the Git directory instead of the main checkout.
+    $paths += @($Worktrees | ForEach-Object { $_.Path })
+    foreach ($path in ($paths | Sort-Object -Unique)) {
         foreach ($relative in $hooksFiles.Values) {
-            if (Test-ReferencesScript (Join-Path $worktree $relative)) { $worktree; break }
+            if (Test-ReferencesScript (Join-Path $path $relative)) { $path; break }
+        }
+    }
+}
+
+function Remove-StateFile([string] $Path) {
+    if (-not [IO.File]::Exists($Path)) { return }
+    Backup-File $Path
+    [IO.File]::Delete($Path)
+}
+
+# Stops capture in the current worktree only. The hooks stay; the writer honours the mark.
+function Disable-Worktree {
+    try { $config = Read-Config } catch { throw "$($_.Exception.Message). Nothing was written." }
+    $listed = @()
+    if ($config) {
+        # In memory only: this action does not write the config.
+        Initialize-Runtimes $config @(Get-Worktrees)
+        $listed = @(Get-Runtimes $config)
+    }
+    $state = Get-StateDirectory $root
+    if (-not $state) { throw 'Git cannot read this worktree. Nothing was written.' }
+    foreach ($name in $runtimes) {
+        if ($listed -cnotcontains $name) {
+            Write-Output "$name`: capture is already off in the whole clone; nothing written"
+            continue
+        }
+        $mark = Join-Path $state "off.$name"
+        foreach ($path in @((Split-Path -Parent $state), $state, $mark)) {
+            if (-not (Test-PlainPath $path)) { throw "$path is a symbolic link or junction. Nothing was written." }
+        }
+        Save-File $mark ([byte[]]::new(0))
+        Write-Output "$name`: capture is off for sessions started in $root"
+        if (-not (Test-CaptureEnabled $config)) {
+            Write-Output "$name`: capture is paused in the clone; this worktree stays excluded when it resumes"
         }
     }
 }
 
 function Disable-Observability {
-    foreach ($name in $runtimes) {
-        $relative = $hooksFiles[$name]
-        $path = Join-Path $root $relative
-        if (-not (Test-ReferencesScript $path)) {
-            Write-Output "$name`: no toolkit hooks in $relative"
-            continue
-        }
-        $reason = Get-BlockReason $name
-        if (-not $reason) {
-            try { $document = Read-HooksDocument $path }
-            catch { $reason = "$relative cannot be edited safely: $($_.Exception.Message)" }
-        }
-        if ($reason) {
-            $script:skipped = $true
-            Write-Output "$name`: skipped -- $reason"
-            continue
-        }
-        $result = Remove-OurHooks $document $name
-        if (-not $result.Changed) {
-            Write-Output "$name`: no toolkit hooks in $relative"
-            continue
-        }
-        Save-Json $path $document
-        Write-Output "$name`: hooks removed from $relative"
-        if ($name -eq 'codex' -and $result.Shifted) {
-            Write-Output 'codex: some of your hooks moved up in their list, so Codex will ask you to trust them again'
-        }
+    $worktrees = @(Get-Worktrees)
+
+    # The config first: the writer stops recording even where a hook cannot be removed.
+    $config = $null
+    try { $config = Read-Config }
+    catch {
+        $script:skipped = $true
+        Write-Output "WARNING: $($_.Exception.Message); it was left as it is"
+    }
+    if ($config) {
+        $original = Format-Json $config
+        Initialize-Runtimes $config $worktrees
+        Set-Runtimes $config @(Get-Runtimes $config | Where-Object { $runtimes -cnotcontains $_ })
+        if ((Format-Json $config) -cne $original) { Save-Json $configPath $config }
     }
 
-    $inUse = @(Get-WorktreesUsingScript)
+    foreach ($name in $runtimes) {
+        $relative = $hooksFiles[$name]
+        $removed = 0
+        $blocked = $false
+        foreach ($tree in $worktrees) {
+            $path = Join-Path $tree.Path $relative
+            if (-not $tree.Problem -and -not (Test-ReferencesScript $path)) { continue }
+            $reason = Get-BlockReason $name $tree
+            if (-not $reason) {
+                try { $document = Read-HooksDocument $path }
+                catch { $reason = "$relative cannot be edited safely: $($_.Exception.Message)" }
+            }
+            if ($reason) {
+                $script:skipped = $blocked = $true
+                Write-Output "$name`: skipped in $($tree.Path) -- $reason"
+                continue
+            }
+            $result = Remove-OurHooks $document $name
+            if (-not $result.Changed) { continue }
+            Save-Json $path $document
+            $removed++
+            # Codex only reads the main checkout's file, so only there does trust matter.
+            if ($name -eq 'codex' -and $tree.IsMain -and $result.Shifted) {
+                Write-Output 'codex: some of your hooks moved up in their list, so Codex will ask you to trust them again'
+            }
+        }
+        if ($removed) {
+            $noun = if ($removed -eq 1) { 'worktree' } else { 'worktrees' }
+            Write-Output "$name`: hooks removed from $relative in $removed $noun"
+        } elseif (-not $blocked) {
+            Write-Output "$name`: no toolkit hooks in $relative"
+        }
+        if ($blocked -and $config) { Write-Output "$name`: capture is off anyway: config no longer lists $name" }
+    }
+
+    $inUse = @(Get-WorktreesUsingScript $worktrees)
     if ($inUse.Count) { Write-Output "Hooks that run the toolkit script remain in: $($inUse -join ', ')" }
-    if ($Action -eq 'Disable' -or $inUse.Count) {
+    $listed = @(if ($config) { Get-Runtimes $config })
+    # A worktree that could not be looked at may still have hooks that run the script.
+    $unknown = @($worktrees | Where-Object { $_.Problem })
+    if ($Action -eq 'Disable' -or $inUse.Count -or $listed.Count -or $unknown.Count) {
         Write-Output "Kept script, config and logs: $installDirectory"
         return
     }
-    foreach ($file in @($installedScript, (Join-Path $installDirectory 'config.local.json'))) {
+    foreach ($file in @($installedScript, $installedInstaller, $installedCheckout, $configPath)) {
         if ([IO.File]::Exists($file)) {
             Backup-File $file
             [IO.File]::Delete($file)
             Write-Output "Deleted $file"
+        }
+    }
+    foreach ($state in @(Get-StateDirectories)) {
+        # Only the files the toolkit writes there, and never through a link.
+        if (-not (Test-PlainPath (Split-Path -Parent $state)) -or -not (Test-PlainPath $state)) { continue }
+        foreach ($leaf in @('off.claude', 'off.codex', 'checked')) { Remove-StateFile (Join-Path $state $leaf) }
+        if ((Test-Path -LiteralPath $state) -and -not (Get-ChildItem -LiteralPath $state -Force)) {
+            [IO.Directory]::Delete($state)
         }
     }
     Write-Output "Logs, if any, were kept in: $(Join-Path $installDirectory 'logs')"
@@ -491,12 +722,21 @@ function Disable-Observability {
 
 $skipped = $false
 $consoleEncoding = $null
+if ($Worktree -and $Action -ne 'Disable') {
+    Write-Output 'ERROR: -Worktree only goes with -Action Disable. Nothing was written.'
+    exit 1
+}
+if (-not $Runtime) {
+    Write-Output "ERROR: -Action $Action needs -Runtime claude, codex or both. Nothing was written."
+    exit 1
+}
 try {
     # Git prints paths as UTF-8.
     try { $consoleEncoding = [Console]::OutputEncoding; [Console]::OutputEncoding = $encoding } catch {}
     $topLevel = Invoke-Git @('rev-parse', '--show-toplevel')
     if ($topLevel.Code -ne 0 -or -not $topLevel.Lines.Count) {
-        throw 'run this inside a Git working tree. Nothing was written.'
+        throw ('this is not a Git working tree: without Git there is no observability and there are no ' +
+            'worktrees to run tasks in parallel. Nothing was written.')
     }
     $root = [IO.Path]::GetFullPath($topLevel.Lines[0])
     # Under the Git directory, so that no checkout can replace the script that the hooks run.
@@ -506,12 +746,19 @@ try {
     $commonDirectory = [IO.Path]::GetFullPath($commonDirectory)
     $installDirectory = Join-Path $commonDirectory 'aisy\observability'
     $installedScript = Join-Path $installDirectory 'Observe.ps1'
+    $installedInstaller = Join-Path $installDirectory 'Set-Observability.ps1'
+    $installedCheckout = Join-Path $installDirectory 'post-checkout'
+    $configPath = Join-Path $installDirectory 'config.local.json'
     foreach ($path in @((Split-Path -Parent $installDirectory), $installDirectory, $installedScript,
-            (Join-Path $installDirectory 'config.local.json'))) {
+            $installedInstaller, $installedCheckout, $configPath)) {
         if (-not (Test-PlainPath $path)) { throw "$path is a symbolic link or junction. Nothing was written." }
     }
 
-    if ($Action -eq 'Enable') { Enable-Observability } else { Disable-Observability }
+    switch ($Action) {
+        'Enable' { Enable-Observability }
+        'Disable' { if ($Worktree) { Disable-Worktree } else { Disable-Observability } }
+        'Remove' { Disable-Observability }
+    }
 } catch {
     Write-Output "ERROR: $($_.Exception.Message)"
     if ($backups.Count) {

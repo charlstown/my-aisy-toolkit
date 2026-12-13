@@ -40,6 +40,12 @@ Estado: x
 Resumen: El escritor respeta la clave runtimes y la marca off.<runtime> del worktree sin lanzar git.
 Evidencia: [plan.md](plan.md) T06
 
+### T07
+
+Estado: x
+Resumen: Enable, Disable y Remove actúan en todo el clon, con Disable -Worktree y aviso fuera de Git. Si se salta algún runtime o worktree, sale con 1.
+Evidencia: [plan.md](plan.md) T07
+
 ## Lotes
 
 ### Lote 1
