@@ -34,6 +34,12 @@ Estado: x
 Resumen: Diseño aprobado con D1 a D6 según las recomendaciones. En carpetas sin Git se avisa y no se bloquea.
 Evidencia: [design.md](design.md)
 
+### T06
+
+Estado: x
+Resumen: El escritor respeta la clave runtimes y la marca off.<runtime> del worktree sin lanzar git.
+Evidencia: [plan.md](plan.md) T06
+
 ## Lotes
 
 ### Lote 1
