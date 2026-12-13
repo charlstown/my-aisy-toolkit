@@ -75,3 +75,16 @@ Resultado: CHANGES_REQUESTED
 Punta: 2c984313de33b37c277e768224f3c9804d289da5
 Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
 Resultado: PASS
+
+### Lote 2
+
+Tareas: T06, T07, T08
+Base: 2c984313de33b37c277e768224f3c9804d289da5
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: f0358dff97fa64356ca23b45739a4d0e03546b1a
+Requisitos: a1ab487479f7406e6918a4b850c441366845ef17
+Resultado: in_progress
