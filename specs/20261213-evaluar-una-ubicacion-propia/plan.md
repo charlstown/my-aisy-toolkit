@@ -62,7 +62,8 @@ La ubicación no cambia (`aisy/observability/` bajo el directorio Git común) y 
 
 ## Lote 3 · Herencia
 
-- [ ] T09 · @code-developer · Implementar la herencia en worktrees nuevos: Según design.md, para Claude Code y Codex CLI. Enable instala el mecanismo sin mover ni editar hooks ajenos, Disable y Remove lo retiran, y un fallo restaura lo que había.
+- [x] T09 · @code-developer · Implementar la herencia en worktrees nuevos: Según design.md, para Claude Code y Codex CLI. Enable instala el mecanismo sin mover ni editar hooks ajenos, Disable y Remove lo retiran, y un fallo restaura lo que había.
+  - Evidence: Repos desechables, Git 2.52: git worktree add prepara el worktree; hooks ajenos intactos. verify-observability.ps1 24 de 27 (casos de T10 y T11). Camino Git 2.54+ sin verificar.
 
 ## Lote 4 · Pruebas y documentación
 

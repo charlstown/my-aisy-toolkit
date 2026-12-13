@@ -2,18 +2,21 @@
 # powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File Set-Observability.ps1 -Action Enable -Runtime claude
 #
 # Enable   installs Observe.ps1 (the copy next to this file) and this script under the Git common directory,
-#          adds hooks to every worktree and clears the worktree exclusions.
+#          adds hooks to every worktree, clears the worktree exclusions and installs a Git post-checkout hook
+#          so that new worktrees inherit capture.
 # Disable  removes the toolkit hooks from every worktree. Script, config and logs stay.
 #          With -Worktree, only stops capture in the current worktree; no hooks file changes.
 # Remove   like Disable, and also deletes the installed scripts and config once nothing uses them. Logs stay.
 #          Disable and Remove also replace an outdated installed writer when they keep it.
 # Status   writes nothing: shows where the config and logs are and whether each runtime (default: both)
 #          captures in the current worktree.
+# Repair   run by the Git hook (or by hand): adds the hooks of the recorded runtimes to the current worktree
+#          only. Ignores -Runtime and always exits 0.
 #
 # Exit code 0: done for every requested runtime in every worktree. 1: a runtime or a worktree was skipped
 # (the others are done), or the run failed and was undone.
 param(
-    [Parameter(Mandatory = $true)] [ValidateSet('Enable', 'Disable', 'Remove', 'Status')] [string] $Action,
+    [Parameter(Mandatory = $true)] [ValidateSet('Enable', 'Disable', 'Remove', 'Status', 'Repair')] [string] $Action,
     [ValidateSet('claude', 'codex', 'both')] [string] $Runtime,
     [switch] $Worktree
 )
@@ -33,6 +36,28 @@ $events = @{
 }
 $scriptPattern = '/\.?aisy/observability/Observe\.ps1'
 $defaultConfig = '{"enabled": true, "level": "basic", "rotationBytes": 10485760, "retentionDays": 7}'
+# The script Git runs after a checkout, written by Enable. ASCII with LF line ends and no absolute paths.
+$checkoutScript = (@'
+#!/bin/sh
+# aisy-observability post-checkout v1
+# Sets up capture in a new worktree. Always exits 0: Git returns this code from "git worktree add".
+[ "$3" = 1 ] || exit 0
+# Shell builtins only up to the "checked" mark: this runs on every branch checkout.
+if [ -d .git ]; then
+    gitdir=.git
+elif [ -f .git ]; then
+    IFS= read -r line < .git
+    gitdir=${line#gitdir: }
+else
+    exit 0
+fi
+[ -f "$gitdir/aisy/observability-worktree/checked" ] && exit 0
+common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 0
+script="$common/aisy/observability/Set-Observability.ps1"
+[ -f "$script" ] || exit 0
+powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$script" -Action Repair </dev/null
+exit 0
+'@ -replace "`r`n", "`n") + "`n"
 # Original content of every file this run touches, to undo a failed run. $null means it did not exist.
 $backups = [ordered]@{}
 
@@ -153,7 +178,7 @@ function Save-File([string] $Path, [byte[]] $Bytes) {
 function Restore-Files {
     foreach ($path in $script:backups.Keys) {
         try {
-            if ($null -eq $script:backups[$path]) { [IO.File]::Delete($path) }
+            if ($null -eq $script:backups[$path]) { if ([IO.File]::Exists($path)) { [IO.File]::Delete($path) } }
             else {
                 [void] [IO.Directory]::CreateDirectory((Split-Path -Parent $path))
                 [IO.File]::WriteAllBytes($path, $script:backups[$path])
@@ -333,12 +358,16 @@ function Get-StateDirectories {
 # The worktrees to work on, main one first: not a bare entry, not prunable ones and not missing folders.
 # Problem says why a listed worktree cannot be used.
 function Get-Worktrees {
+    # Not written here: the output of this function is the list of worktrees.
+    $script:missingLocked = @()
     $entries = [Collections.Generic.List[object]]::new()
     foreach ($line in (Invoke-Git @('-C', $root, 'worktree', 'list', '--porcelain')).Lines) {
         if ($line -match '^worktree (.+)$') {
-            $entries.Add(@{ Path = [IO.Path]::GetFullPath($Matches[1]); IsMain = -not $entries.Count; Skip = $false; Problem = $null; State = $null })
+            $entries.Add(@{ Path = [IO.Path]::GetFullPath($Matches[1]); IsMain = -not $entries.Count; Skip = $false; Locked = $false; Problem = $null; State = $null })
         } elseif ($line -cmatch '^(bare$|prunable)') {
             $entries[$entries.Count - 1].Skip = $true
+        } elseif ($line -cmatch '^locked') {
+            $entries[$entries.Count - 1].Locked = $true
         }
     }
     $gitDirectory = (Invoke-Git @('-C', $root, 'rev-parse', '--path-format=absolute', '--git-dir')).Lines[0]
@@ -353,13 +382,28 @@ function Get-Worktrees {
                 else { $entry.Problem = 'the main checkout cannot be located from here: run this from it' }
             }
         }
-        if (-not (Test-Path -LiteralPath $entry.Path -PathType Container)) { continue }
+        if (-not (Test-Path -LiteralPath $entry.Path -PathType Container)) {
+            if ($entry.Locked) { $script:missingLocked += $entry.Path }
+            continue
+        }
         if (-not $entry.Problem) {
             $entry.State = Get-StateDirectory $entry.Path
             if (-not $entry.State) { $entry.Problem = 'Git cannot read this worktree' }
         }
         $entry
     }
+}
+
+function Write-MissingLocked {
+    foreach ($path in $script:missingLocked) { Write-Output "Skipped locked worktree, its folder is missing: $path" }
+}
+
+# Whether nothing from a state folder to one of its files goes through a link.
+function Test-PlainState([string] $State, [string] $Leaf) {
+    foreach ($path in @((Split-Path -Parent $State), $State, (Join-Path $State $Leaf))) {
+        if (-not (Test-PlainPath $path)) { return $false }
+    }
+    return $true
 }
 
 # --- Runtimes in the config -------------------------------------------------------------------------
@@ -420,6 +464,96 @@ function Test-CaptureEnabled($Config) {
     return [bool] ($enabled -and $enabled.value.raw -ceq 'true')
 }
 
+# --- Inheritance by new worktrees -------------------------------------------------------------------
+# A Git post-checkout hook that runs Repair: in the clone's config from Git 2.54, which runs it next to any
+# other hook, and as a file in .git/hooks with an older Git and only if that place is free.
+
+function Test-GitHasConfigHooks {
+    $version = if ((Invoke-Git @('version')).Lines -join ' ' -match '(\d+\.\d+)') { [version] $Matches[1] }
+    return $version -ge [version] '2.54'
+}
+
+function Get-LocalConfig([string] $Key) {
+    return (Invoke-Git @('-C', $root, 'config', '--local', '--get-all', $Key)).Lines -join "`n"
+}
+
+# Whether a configured hook command runs the toolkit script, also the one of a path the repository had before.
+function Test-OurHookCommand([string] $Command) {
+    return $Command.Replace('\', '/') -match '/aisy/observability/post-checkout'
+}
+
+# Whether a hook file is exactly what the toolkit wrote.
+function Test-OurHookFile([string] $Path) {
+    if (-not [IO.File]::Exists($Path) -or -not (Test-PlainPath $Path)) { return $false }
+    return [Convert]::ToBase64String([IO.File]::ReadAllBytes($Path)) -ceq
+        [Convert]::ToBase64String($encoding.GetBytes($checkoutScript))
+}
+
+# Returns why new worktrees will not inherit capture and what to do about it. Nothing if the hook is in place.
+function Install-InheritanceHook {
+    $hook = Join-Path $commonDirectory 'hooks\post-checkout'
+    if (Test-GitHasConfigHooks) {
+        $path = $installedCheckout.Replace('\', '/')
+        if ($path -match '["$`]') {
+            return "the repository path contains a character that the shell would expand: $path. Move the repository and run Enable"
+        }
+        $current = Get-LocalConfig 'hook.aisy-observability.command'
+        if ($current -and -not (Test-OurHookCommand $current)) {
+            return 'hook.aisy-observability.command in the Git config is not the toolkit''s. Remove that section and run Enable'
+        }
+        $command = "test ! -f `"$path`" || sh `"$path`""
+        if ($current -cne $command -or (Get-LocalConfig 'hook.aisy-observability.event') -cne 'post-checkout') {
+            Backup-File (Join-Path $commonDirectory 'config')
+            # Windows PowerShell passes embedded quotes to programs only when they are escaped.
+            foreach ($pair in @(@('command', $command.Replace('"', '\"')), @('event', 'post-checkout'))) {
+                $result = Invoke-Git @('-C', $root, 'config', '--local', '--replace-all', "hook.aisy-observability.$($pair[0])", $pair[1])
+                if ($result.Code -ne 0) { throw "git config could not write hook.aisy-observability.$($pair[0])" }
+            }
+            if ((Get-LocalConfig 'hook.aisy-observability.command') -cne $command) {
+                throw 'the Git config does not contain the hook command that was written'
+            }
+        }
+        # An older Git installed the file: it would run the script a second time.
+        if (Test-OurHookFile $hook) {
+            Backup-File $hook
+            [IO.File]::Delete($hook)
+        }
+        return
+    }
+    if ((Invoke-Git @('-C', $root, 'config', '--get', 'core.hooksPath')).Code -eq 0) {
+        return 'core.hooksPath is set and Git is older than 2.54. Update Git and run Enable'
+    }
+    if (-not (Test-PlainPath (Split-Path -Parent $hook)) -or -not (Test-PlainPath $hook)) {
+        return "$hook goes through a symbolic link or junction. Update Git to 2.54 or later and run Enable"
+    }
+    if (Test-OurHookFile $hook) { return }
+    if (Test-Path -LiteralPath $hook) {
+        return "$hook is not the toolkit's and Git is older than 2.54. Update Git and run Enable"
+    }
+    Save-File $hook $encoding.GetBytes($checkoutScript)
+}
+
+# Removes the toolkit hook, from the config and from the file. What someone else changed stays.
+function Uninstall-InheritanceHook {
+    $command = Get-LocalConfig 'hook.aisy-observability.command'
+    if ($command -and -not (Test-OurHookCommand $command)) {
+        Write-Output "WARNING: hook.aisy-observability in $(Join-Path $commonDirectory 'config') was changed by someone else; it was left as it is"
+    } elseif ($command -or (Get-LocalConfig 'hook.aisy-observability.event')) {
+        Backup-File (Join-Path $commonDirectory 'config')
+        $result = Invoke-Git @('-C', $root, 'config', '--local', '--remove-section', 'hook.aisy-observability')
+        if ($result.Code -ne 0) { throw 'git config could not remove the hook.aisy-observability section' }
+        Write-Output 'Removed the Git config hook for new worktrees'
+    }
+    $hook = Join-Path $commonDirectory 'hooks\post-checkout'
+    if (Test-OurHookFile $hook) {
+        Backup-File $hook
+        [IO.File]::Delete($hook)
+        Write-Output "Removed the Git hook for new worktrees: $hook"
+    } elseif ([IO.File]::Exists($hook) -and [IO.File]::ReadAllText($hook).Contains('# aisy-observability post-checkout')) {
+        Write-Output "WARNING: $hook was changed by someone else; it was left as it is"
+    }
+}
+
 # --- Enable -----------------------------------------------------------------------------------------
 
 function ConvertTo-Argument([string] $Value) {
@@ -467,6 +601,32 @@ function Test-HookCommand([string] $Name) {
     } finally { $process.Dispose() }
 }
 
+# A linked worktree with a .codex folder still gets Codex capture from the main checkout.
+function Test-HarmlessCodexSkip([string] $Name, $Tree) {
+    return $Name -eq 'codex' -and -not $Tree.IsMain -and -not $Tree.Problem -and
+        (Test-Path -LiteralPath (Join-Path $Tree.Path '.codex') -PathType Container)
+}
+
+# Keeps the hooks files out of Git, in this clone only.
+function Add-ExcludeLines([string[]] $Files) {
+    $excludePath = Join-Path $commonDirectory 'info\exclude'
+    $original = if ([IO.File]::Exists($excludePath)) { [IO.File]::ReadAllText($excludePath) } else { '' }
+    $lines = @($original -split "`r?`n")
+    $missing = @($Files | ForEach-Object { "/$_" } | Where-Object { $lines -cnotcontains $_ })
+    if (-not $missing.Count) { return }
+    $addition = ($missing -join "`n") + "`n"
+    if ($original -and -not $original.EndsWith("`n")) { $addition = "`n$addition" }
+    [byte[]] $bytes = @(if ([IO.File]::Exists($excludePath)) { [IO.File]::ReadAllBytes($excludePath) }) + $encoding.GetBytes($addition)
+    Save-File $excludePath $bytes
+}
+
+# Why a hooks file in a worktree would show up in Git, if it would.
+function Get-UnignoredReason([string] $Path, [string] $Relative) {
+    if ((Invoke-Git @('-C', $Path, 'check-ignore', '-q', '--', $Relative)).Code -eq 0) { return }
+    $rule = (Invoke-Git @('-C', $Path, 'check-ignore', '-v', '--no-index', '--', $Relative)).Lines -join ' '
+    return "Git does not ignore $Relative there. Rule that applies: $rule"
+}
+
 # The hooks files Enable writes for a runtime and the worktrees it leaves out. Reason: why the whole clone
 # is skipped. Codex uses the hooks of the main checkout in every worktree, so that one decides for it.
 function Get-RuntimeTargets([string] $Name, $Worktrees) {
@@ -489,9 +649,7 @@ function Get-RuntimeTargets([string] $Name, $Worktrees) {
         }
         if (-not $reason) { $plan.Targets += @{ Name = $Name; Tree = $tree; Document = $document }; continue }
         if ($Name -eq 'codex' -and $tree.IsMain) { $plan.Reason = $reason; return $plan }
-        # A linked worktree with a .codex folder still gets Codex capture from the main checkout.
-        $harmless = $Name -eq 'codex' -and -not $tree.Problem -and
-            (Test-Path -LiteralPath (Join-Path $tree.Path '.codex') -PathType Container)
+        $harmless = Test-HarmlessCodexSkip $Name $tree
         if ($harmless) { $reason = "$reason (Codex uses the main checkout's hooks there)" }
         $plan.Skipped += @{ Path = $tree.Path; Reason = $reason; Failed = -not $harmless }
     }
@@ -513,6 +671,7 @@ function Enable-Observability {
     try { $config = Read-Config } catch { throw "$($_.Exception.Message). Nothing was written." }
 
     $worktrees = @(Get-Worktrees)
+    Write-MissingLocked
     $targets = @()
     foreach ($name in $runtimes) {
         $plan = Get-RuntimeTargets $name $worktrees
@@ -530,31 +689,38 @@ function Enable-Observability {
     if (-not $targets.Count) { Write-Output 'Nothing was written.'; return }
     $names = @($runtimes | Where-Object { $name = $_; @($targets | Where-Object { $_.Name -eq $name }).Count })
 
-    # Keep the hooks files out of Git, in this clone only.
-    $excludePath = Join-Path $commonDirectory 'info\exclude'
-    $original = if ([IO.File]::Exists($excludePath)) { [IO.File]::ReadAllText($excludePath) } else { '' }
-    $lines = @($original -split "`r?`n")
-    $missing = @($names | ForEach-Object { "/$($hooksFiles[$_])" } | Where-Object { $lines -cnotcontains $_ })
-    if ($missing.Count) {
-        $addition = ($missing -join "`n") + "`n"
-        if ($original -and -not $original.EndsWith("`n")) { $addition = "`n$addition" }
-        [byte[]] $bytes = @(if ([IO.File]::Exists($excludePath)) { [IO.File]::ReadAllBytes($excludePath) }) + $encoding.GetBytes($addition)
-        Save-File $excludePath $bytes
-    }
+    Add-ExcludeLines @($names | ForEach-Object { $hooksFiles[$_] })
+    # A rule of a worktree's own .gitignore can still un-ignore the file: that worktree is left out.
+    $kept = @()
+    $dropped = @{}
     foreach ($target in $targets) {
-        $relative = $hooksFiles[$target.Name]
-        $path = $target.Tree.Path
-        if ((Invoke-Git @('-C', $path, 'check-ignore', '-q', '--', $relative)).Code -ne 0) {
-            $rule = (Invoke-Git @('-C', $path, 'check-ignore', '-v', '--no-index', '--', $relative)).Lines -join ' '
-            throw "Git does not ignore $relative in $path. Rule that applies: $rule"
+        $name = $target.Name
+        if ($dropped[$name]) { continue }
+        $reason = Get-UnignoredReason $target.Tree.Path $hooksFiles[$name]
+        if (-not $reason) { $kept += $target; continue }
+        if ($name -eq 'codex' -and $target.Tree.IsMain) {
+            $dropped[$name] = $script:skipped = $true
+            Write-Output "$name`: skipped -- $reason"
+            continue
         }
+        if (Test-HarmlessCodexSkip $name $target.Tree) { $reason = "$reason (Codex uses the main checkout's hooks there)" }
+        else { $script:skipped = $true }
+        Write-Output "$name`: skipped in $($target.Tree.Path) -- $reason"
     }
+    $targets = $kept
+    if (-not $targets.Count) {
+        Restore-Files
+        Write-Output 'Nothing was written.'
+        return
+    }
+    $names = @($names | Where-Object { $name = $_; @($targets | Where-Object { $_.Name -eq $name }).Count })
 
-    foreach ($pair in @(@($source, $installedScript), @($PSCommandPath, $installedInstaller))) {
-        $bytes = [IO.File]::ReadAllBytes($pair[0])
-        if (-not [IO.File]::Exists($pair[1]) -or
-            [Convert]::ToBase64String([IO.File]::ReadAllBytes($pair[1])) -cne [Convert]::ToBase64String($bytes)) {
-            Save-File $pair[1] $bytes
+    foreach ($pair in @(@($installedScript, [IO.File]::ReadAllBytes($source)),
+            @($installedInstaller, [IO.File]::ReadAllBytes($PSCommandPath)),
+            @($installedCheckout, $encoding.GetBytes($checkoutScript)))) {
+        if (-not [IO.File]::Exists($pair[0]) -or
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($pair[0])) -cne [Convert]::ToBase64String($pair[1])) {
+            Save-File $pair[0] $pair[1]
         }
     }
 
@@ -571,7 +737,11 @@ function Enable-Observability {
 
     # Enable covers the whole clone: no worktree stays excluded.
     foreach ($state in @(Get-StateDirectories)) {
-        foreach ($name in $runtimes) { Remove-StateFile (Join-Path $state "off.$name") }
+        foreach ($name in $runtimes) {
+            if (Test-PlainState $state "off.$name") { Remove-StateFile (Join-Path $state "off.$name"); continue }
+            $script:skipped = $true
+            Write-Output "$name`: exclusion not cleared, $state goes through a symbolic link or junction"
+        }
     }
 
     # Check every command before registering any of them.
@@ -586,16 +756,74 @@ function Enable-Observability {
     }
     foreach ($tree in $worktrees) {
         if ($tree.Problem) { continue }
+        if (-not (Test-PlainState $tree.State 'checked')) {
+            $script:skipped = $true
+            Write-Output "Not marked as checked, $($tree.State) goes through a symbolic link or junction"
+            continue
+        }
         $checked = Join-Path $tree.State 'checked'
         if (-not [IO.File]::Exists($checked)) { Save-File $checked ([byte[]]::new(0)) }
     }
+    $inheritance = Install-InheritanceHook
 
     foreach ($name in $names) {
         $count = @($targets | Where-Object { $_.Name -eq $name }).Count
         $noun = if ($count -eq 1) { 'worktree' } else { 'worktrees' }
         Write-Output "$name`: enabled in $count $noun ($($updated[$name]) updated, $($count - $updated[$name]) unchanged)"
     }
+    if ($inheritance) { Write-Output "WARNING: new worktrees will not inherit capture -- $inheritance" }
     Write-Output "Script, config and logs: $installDirectory"
+}
+
+# --- Repair -----------------------------------------------------------------------------------------
+# Prepares the current worktree for the runtimes the clone records. It turns nothing on, clears no exclusion
+# and touches no other worktree. It works with capture paused too: the hooks stay idle until it resumes.
+
+function Invoke-Repair {
+    $state = Get-StateDirectory $root
+    try {
+        $config = Read-Config
+        if (-not $config) { return }
+        if (-not (Find-Member $config 'runtimes')) {
+            Write-Output 'aisy observability: the config does not record the runtimes: run Enable'
+            return
+        }
+        $listed = @(Get-Runtimes $config)
+        $gitDirectory = (Invoke-Git @('-C', $root, 'rev-parse', '--path-format=absolute', '--git-dir')).Lines[0]
+        $tree = @{ Path = $root; IsMain = [IO.Path]::GetFullPath($gitDirectory) -eq $commonDirectory; Problem = $null }
+        $written = @()
+        foreach ($name in @(@('claude', 'codex') | Where-Object { $listed -ccontains $_ })) {
+            $relative = $hooksFiles[$name]
+            $path = Join-Path $root $relative
+            $reason = Get-BlockReason $name $tree
+            if (-not $reason) {
+                try { $document = Read-HooksDocument $path }
+                catch { $reason = "$relative cannot be merged: $($_.Exception.Message)" }
+            }
+            if (-not $reason) {
+                Add-ExcludeLines @($relative)
+                $reason = Get-UnignoredReason $root $relative
+            }
+            if ($reason) {
+                if (Test-HarmlessCodexSkip $name $tree) { $reason = "$reason (Codex uses the main checkout's hooks there)" }
+                Write-Output "$name`: skipped in $root -- $reason"
+                continue
+            }
+            if (Add-OurHooks $document $name) {
+                Save-Json $path $document
+                $written += $name
+            }
+        }
+        if ($written.Count) {
+            Write-Output "aisy observability: capture set up for this worktree ($($written -join ', '))"
+        }
+    } finally {
+        # Also after a failure, so that it is not repeated on every checkout. Not backed up, so it stays.
+        if ($state -and (Test-PlainState $state 'checked')) {
+            [void] [IO.Directory]::CreateDirectory($state)
+            [IO.File]::WriteAllBytes((Join-Path $state 'checked'), [byte[]]::new(0))
+        }
+    }
 }
 
 # --- Installed writer -------------------------------------------------------------------------------
@@ -629,7 +857,17 @@ function Update-Writer {
     try {
         Save-File $installedScript ([IO.File]::ReadAllBytes($source))
         $result.Updated = $true
-    } catch { $result.Failure = "the installed writer is outdated and could not be replaced: $($_.Exception.Message)" }
+    } catch {
+        $result.Failure = "the installed writer is outdated and could not be replaced: $($_.Exception.Message)"
+        # The failed write may have left it truncated.
+        try {
+            $previous = $script:backups[$installedScript]
+            if ($null -ne $previous -and [Convert]::ToBase64String([IO.File]::ReadAllBytes($installedScript)) -cne
+                [Convert]::ToBase64String($previous)) {
+                [IO.File]::WriteAllBytes($installedScript, $previous)
+            }
+        } catch { $result.Failure = "$($result.Failure). It could not be restored either" }
+    }
     return $result
 }
 
@@ -689,12 +927,14 @@ function Disable-Worktree {
 
 function Disable-Observability {
     $worktrees = @(Get-Worktrees)
+    Write-MissingLocked
 
     # The config first: the writer stops recording even where a hook cannot be removed.
     $config = $null
+    $broken = $false
     try { $config = Read-Config }
     catch {
-        $script:skipped = $true
+        $script:skipped = $broken = $true
         Write-Output "WARNING: $($_.Exception.Message); it was left as it is"
     }
     if ($config) {
@@ -740,12 +980,15 @@ function Disable-Observability {
         if ($blocked -and $config) { $blockedNames += $name }
     }
 
+    # With no runtime left, a new worktree has nothing to inherit. An unreadable config does not say so.
+    if (-not $broken -and -not ($config -and @(Get-Runtimes $config).Count)) { Uninstall-InheritanceHook }
+
     $inUse = @(Get-WorktreesUsingScript $worktrees)
     if ($inUse.Count) { Write-Output "Hooks that run the toolkit script remain in: $($inUse -join ', ')" }
     $listed = @(if ($config) { Get-Runtimes $config })
     # A worktree that could not be looked at may still have hooks that run the script.
     $unknown = @($worktrees | Where-Object { $_.Problem })
-    if ($Action -eq 'Disable' -or $inUse.Count -or $listed.Count -or $unknown.Count) {
+    if ($Action -eq 'Disable' -or $broken -or $inUse.Count -or $listed.Count -or $unknown.Count) {
         $writer = Update-Writer
         if ($writer.Updated) { Write-Output "Updated the installed writer: $installedScript" }
         if ($writer.Failure) {
@@ -828,31 +1071,27 @@ function Get-HooksProblem([string] $Name, $Current, $Worktrees) {
 
 # How new worktrees get their hooks: the Git config hook, a post-checkout file, or why neither is there.
 function Get-InheritanceState {
-    $version = if ((Invoke-Git @('version')).Lines -join ' ' -match '(\d+\.\d+)') { [version] $Matches[1] }
-    $configHooks = $version -ge [version] '2.54'
-    $command = (Invoke-Git @('-C', $root, 'config', '--local', '--get', 'hook.aisy-observability.command')).Lines -join ' '
+    $configHooks = Test-GitHasConfigHooks
+    $command = Get-LocalConfig 'hook.aisy-observability.command'
     if ($command) {
-        $hookEvents = (Invoke-Git @('-C', $root, 'config', '--local', '--get-all', 'hook.aisy-observability.event')).Lines
-        if ($command.Replace('\', '/') -notmatch '/aisy/observability/post-checkout' -or $hookEvents -cnotcontains 'post-checkout') {
+        $hookEvents = @((Get-LocalConfig 'hook.aisy-observability.event') -split "`n")
+        if (-not (Test-OurHookCommand $command) -or $hookEvents -cnotcontains 'post-checkout') {
             return "changed by someone else -- $(Join-Path $commonDirectory 'config')"
         }
-        if (-not $configHooks) { return 'not installed -- the Git config hook needs Git 2.54 or later' }
-        if (-not [IO.File]::Exists($installedCheckout)) { return "not installed -- $installedCheckout is missing" }
-        return 'Git config hook (Git 2.54+)'
+        if ($configHooks) {
+            if (-not [IO.File]::Exists($installedCheckout)) { return "not installed -- $installedCheckout is missing" }
+            return 'Git config hook (Git 2.54+)'
+        }
     }
     $hook = Join-Path $commonDirectory 'hooks\post-checkout'
     $hooksPath = (Invoke-Git @('-C', $root, 'config', '--get', 'core.hooksPath')).Code -eq 0
     if ([IO.File]::Exists($hook) -and
         [IO.File]::ReadAllText($hook).Contains('# aisy-observability post-checkout')) {
-        # Intact means identical to the copy installed with the writer.
-        if (-not [IO.File]::Exists($installedCheckout) -or
-            [Convert]::ToBase64String([IO.File]::ReadAllBytes($hook)) -cne
-            [Convert]::ToBase64String([IO.File]::ReadAllBytes($installedCheckout))) {
-            return "changed by someone else -- $hook"
-        }
+        if (-not (Test-OurHookFile $hook)) { return "changed by someone else -- $hook" }
         if ($hooksPath) { return 'not installed -- core.hooksPath is set, so Git does not run the toolkit hook' }
         return "Git hook $hook"
     }
+    if ($command) { return 'not installed -- the Git config hook needs Git 2.54 or later' }
     if (-not $configHooks -and $hooksPath) {
         return 'not installed -- core.hooksPath is set and Git is older than 2.54: update Git and run Enable'
     }
@@ -927,7 +1166,7 @@ if ($Worktree -and $Action -ne 'Disable') {
     Write-Output 'ERROR: -Worktree only goes with -Action Disable. Nothing was written.'
     exit 1
 }
-if (-not $Runtime -and $Action -ne 'Status') {
+if (-not $Runtime -and $Action -notin @('Status', 'Repair')) {
     Write-Output "ERROR: -Action $Action needs -Runtime claude, codex or both. Nothing was written."
     exit 1
 }
@@ -960,16 +1199,23 @@ try {
         'Disable' { if ($Worktree) { Disable-Worktree } else { Disable-Observability } }
         'Remove' { Disable-Observability }
         'Status' { Show-Status }
+        'Repair' { Invoke-Repair }
     }
 } catch {
-    Write-Output "ERROR: $($_.Exception.Message)"
-    if ($backups.Count) {
-        Restore-Files
-        Write-Output 'The files changed by this run were restored.'
+    if ($Action -eq 'Repair') {
+        # One line: it shows up in the middle of the output of a Git command.
+        if ($backups.Count) { Restore-Files }
+        Write-Output "aisy observability: this worktree was not set up -- $($_.Exception.Message)"
+    } else {
+        Write-Output "ERROR: $($_.Exception.Message)"
+        if ($backups.Count) {
+            Restore-Files
+            Write-Output 'The files changed by this run were restored.'
+        }
+        $skipped = $true
     }
-    $skipped = $true
 } finally {
     if ($consoleEncoding) { try { [Console]::OutputEncoding = $consoleEncoding } catch {} }
 }
-if ($skipped) { exit 1 }
+if ($skipped -and $Action -ne 'Repair') { exit 1 }
 exit 0

@@ -52,6 +52,12 @@ Estado: x
 Resumen: La acción Status muestra rutas, estado del clon y del worktree y motivo por runtime sin escribir nada.
 Evidencia: [plan.md](plan.md) T08
 
+### T09
+
+Estado: x
+Resumen: Enable instala un gancho post-checkout que prepara los worktrees nuevos con Repair. El camino de Git 2.54 o posterior está sin verificar.
+Evidencia: [plan.md](plan.md) T09
+
 ## Lotes
 
 ### Lote 1
