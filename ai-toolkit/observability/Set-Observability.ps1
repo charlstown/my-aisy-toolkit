@@ -489,6 +489,11 @@ function Test-OurHookFile([string] $Path) {
         [Convert]::ToBase64String($encoding.GetBytes($checkoutScript))
 }
 
+function Get-CheckoutHookCommand {
+    $path = $installedCheckout.Replace('\', '/')
+    return "test ! -f `"$path`" || sh `"$path`""
+}
+
 # Returns why new worktrees will not inherit capture and what to do about it. Nothing if the hook is in place.
 function Install-InheritanceHook {
     $hook = Join-Path $commonDirectory 'hooks\post-checkout'
@@ -501,7 +506,7 @@ function Install-InheritanceHook {
         if ($current -and -not (Test-OurHookCommand $current)) {
             return 'hook.aisy-observability.command in the Git config is not the toolkit''s. Remove that section and run Enable'
         }
-        $command = "test ! -f `"$path`" || sh `"$path`""
+        $command = Get-CheckoutHookCommand
         if ($current -cne $command -or (Get-LocalConfig 'hook.aisy-observability.event') -cne 'post-checkout') {
             Backup-File (Join-Path $commonDirectory 'config')
             # Windows PowerShell passes embedded quotes to programs only when they are escaped.
@@ -525,6 +530,14 @@ function Install-InheritanceHook {
     }
     if (-not (Test-PlainPath (Split-Path -Parent $hook)) -or -not (Test-PlainPath $hook)) {
         return "$hook goes through a symbolic link or junction. Update Git to 2.54 or later and run Enable"
+    }
+    # Git for Windows runs post-checkout.exe as this hook when there is no post-checkout.
+    if (Test-Path -LiteralPath "$hook.exe") {
+        if (Test-OurHookFile $hook) {
+            Backup-File $hook
+            [IO.File]::Delete($hook)
+        }
+        return "$hook.exe is not the toolkit's and Git is older than 2.54. Update Git and run Enable"
     }
     if (Test-OurHookFile $hook) { return }
     if (Test-Path -LiteralPath $hook) {
@@ -1079,12 +1092,16 @@ function Get-InheritanceState {
             return "changed by someone else -- $(Join-Path $commonDirectory 'config')"
         }
         if ($configHooks) {
+            if ($command -ine (Get-CheckoutHookCommand)) { return 'not installed -- the repository moved: run Enable' }
             if (-not [IO.File]::Exists($installedCheckout)) { return "not installed -- $installedCheckout is missing" }
             return 'Git config hook (Git 2.54+)'
         }
     }
     $hook = Join-Path $commonDirectory 'hooks\post-checkout'
     $hooksPath = (Invoke-Git @('-C', $root, 'config', '--get', 'core.hooksPath')).Code -eq 0
+    if (-not $configHooks -and -not $hooksPath -and (Test-Path -LiteralPath "$hook.exe")) {
+        return "not installed -- $hook.exe is not the toolkit's and Git is older than 2.54: update Git and run Enable"
+    }
     if ([IO.File]::Exists($hook) -and
         [IO.File]::ReadAllText($hook).Contains('# aisy-observability post-checkout')) {
         if (-not (Test-OurHookFile $hook)) { return "changed by someone else -- $hook" }

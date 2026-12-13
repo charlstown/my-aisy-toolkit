@@ -258,7 +258,7 @@ No añade argumentos ni salida.
    - Git añade `"$@"` al último comando; si el script falta, la salida es 0 y no 127 (comprobación 8).
    - Se rechaza si la ruta contiene `"`, `$` o `` ` ``.
    - Si hay un `<common>/hooks/post-checkout` intacto del toolkit, se borra para que no se ejecute dos veces.
-2. **Git anterior, sin `core.hooksPath` en ningún ámbito**, y con `<common>/hooks/post-checkout` libre o con la versión intacta del toolkit: se escribe ese fichero.
+2. **Git anterior, sin `core.hooksPath` en ningún ámbito**, y con `<common>/hooks/post-checkout` libre o con la versión intacta del toolkit: se escribe ese fichero. Si existe `post-checkout.exe`, el hueco está ocupado (Git para Windows lo ejecuta cuando no hay `post-checkout`): no se escribe nada y se retira el fichero intacto del toolkit, si estaba.
 3. **Cualquier otro caso:** no se instala (D2).
 
 Retirar el gancho borra la sección `hook.aisy-observability` y el fichero solo si es idéntico, byte a byte, a una plantilla publicada. Si lleva la marca del toolkit pero alguien lo cambió, se deja como está y se avisa.
@@ -279,6 +279,7 @@ Retirar el gancho borra la sección `hook.aisy-observability` y el fichero solo 
 | Carpeta sin Git | No se escribe nada y se avisa: sin Git no hay observabilidad ni worktrees para paralelizar tareas. Es un aviso de la observabilidad; el modo sin Git de `implement-feature` queda fuera de esta feature |
 | `core.hooksPath` | Con Git 2.54 o posterior no importa (D1). Con un Git anterior, sin herencia y con aviso (D2). Nunca se escribe en esa carpeta |
 | `post-checkout` ajeno | Con Git 2.54 o posterior se ejecuta igual, después del del toolkit. Con un Git anterior, D2. Nunca se mueve ni se edita |
+| `post-checkout.exe` ajeno | Git para Windows lo ejecuta como `post-checkout` si no hay fichero sin extensión. Con un Git anterior a 2.54 cuenta como gancho ajeno (D2) |
 | Gancho del toolkit reemplazado por otra herramienta | `Status` muestra `changed by someone else`. `Enable` lo trata como ajeno |
 | Hooks JSON ajenos | Se conservan como hoy (`Add-OurHooks`, `Remove-OurHooks`) |
 | Fichero de hooks trackeado, no analizable o enlace | Se salta y se informa en ese worktree (D5). Para Codex, si es el del principal, en todo el clon |
