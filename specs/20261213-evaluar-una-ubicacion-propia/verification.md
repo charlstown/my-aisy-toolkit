@@ -424,4 +424,4 @@ claude : 4 registros, 1 prompts despues de crear el worktree
 codex : 4 registros, 1 prompts despues de crear el worktree
 ```
 
-Límites: no se anotó si Codex volvió a pedir la aprobación de los hooks en el worktree; no se ha probado el gancho vía configuración de Git 2.54 o posterior.
+Límites: no se anotó si Codex volvió a pedir la aprobación de los hooks en el worktree; tampoco se anotó si Claude Code mostró su aviso de confianza en el worktree nuevo; no se ha probado el gancho vía configuración de Git 2.54 o posterior.

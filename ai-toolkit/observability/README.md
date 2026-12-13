@@ -4,10 +4,10 @@ Native hooks in Claude Code and Codex CLI that write structured events to JSONL 
 
 | Runtime | Status |
 |---|---|
-| Claude Code | Verified on 2.1.339 with this adapter in non-interactive `claude -p` sessions (2026-12-08). Interactive sessions and the workspace trust prompt are unverified. |
-| Codex CLI | Native hook capture tested on 0.174.0 in an interactive session with a simulated local provider (2026-12-08). The test used a temporary profile and the standard project and hook trust prompts. |
+| Claude Code | Verified on 2.1.339 with this adapter in non-interactive `claude -p` sessions (2026-12-08). Real sessions on 2.1.346, also in a new worktree, recorded events (2026-12-13). |
+| Codex CLI | Native hook capture tested on 0.174.0 in an interactive session with a simulated local provider (2026-12-08). The test used a temporary profile and the standard project and hook trust prompts. A real session in a new worktree recorded events (2026-12-13, version not recorded). |
 
-Both sessions predate `Set-Observability.ps1` and the move of the script under `.git/`. The current hook commands are tested by running them directly, not yet from a real agent session.
+In the 2026-12-13 sessions (Git 2.52, `post-checkout` file route), a worktree made with `git worktree add` without `Enable` recorded events for both runtimes with the current hooks and writer. Not verified: the Git config route of Git 2.54 or later, whether Codex asks to approve the hooks again in the new worktree, and Claude Code's trust dialog there.
 
 These versions are the reference used for testing, not a minimum. Capture requires Windows with `powershell.exe` (Windows PowerShell 5.1) and a Git repository. macOS and Linux are not supported. Outside Git there is no observability and there are no worktrees to run tasks in parallel.
 
@@ -40,7 +40,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File <folder>\Set-Obser
 | Action | Effect |
 |---|---|
 | `Enable` | Installs the scripts, creates or updates the config, excludes the hooks files from Git, checks the hook command and appends hooks in every worktree without changing yours. Clears the `Disable -Worktree` marks of the chosen runtimes and sets up [inheritance by new worktrees](#new-worktrees). Safe to run again. |
-| `Disable` | Turns the runtime off in the config and takes the toolkit's hooks out of every worktree. With no runtime left, also removes the Git hook. Script, config and logs stay. |
+| `Disable` | Turns the runtime off in the config and takes the toolkit's hooks out of every worktree. With no runtime left, also removes the Git hook. Script, config and logs stay; an outdated installed writer may be replaced. |
 | `Disable -Worktree` | Stops capture only for sessions started in the current worktree. Hooks and config stay. There is no per-worktree enable: the next `Enable` for that runtime clears the mark. |
 | `Remove` | Like `Disable`, and also deletes the scripts, config and worktree marks once no runtime is enabled and no hook in any worktree runs the script. Logs and exclusions stay. |
 | `Status` | Writes nothing. Shows the data paths, the clone state (`enabled`, `paused`, `off` or `unknown`), whether each runtime captures in the current worktree and why not, and whether new worktrees inherit capture. |
@@ -80,7 +80,6 @@ Limits:
 - **Codex needs a `.codex` folder** in the worktree and then uses the hooks of the main checkout (tested on 0.175). A team that tracks a file in `.codex/` (for example `.codex/.gitkeep`) gets Codex capture in every worktree; the toolkit never does this, and it does not help Claude Code.
 - **Tracked hooks files.** A worktree whose branch tracks `.claude/settings.local.json` does not record Claude Code. If the main checkout tracks `.codex/hooks.json`, Codex records nowhere.
 - **Start sessions at the worktree root.** On Windows, Claude Code reads settings only from the folder where the session starts. Codex from a subfolder is untested.
-- **Capture with Codex in a new worktree** has not been tested end to end with a real agent session.
 - **After `git clean -fdx`** the hooks files are gone and the Git hook does not add them again: run `Repair`.
 - **Older Git installations.** A tool that uses a Git older than 2.54 ignores the config hook, without any warning.
 
