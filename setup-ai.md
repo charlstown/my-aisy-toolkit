@@ -69,6 +69,8 @@ The fetched `instructions` source is the managed block: its first and last lines
 
 Inspect first, ask at most once, then write.
 
+**Check for links first.** Before reading either file, check whether `AGENTS.md` and, only when Claude Code is confirmed, `CLAUDE.md` are symbolic links or junctions, even with missing targets, without reading the target. Never follow, read or write an instruction file that is a link: record `failed` for it with that cause. The exception is a `CLAUDE.md` link that points to `AGENTS.md`: treat it as already imported and do not touch it. If `AGENTS.md` is `failed`, do not ask about the import. In a Codex-only run, never follow `AGENTS.md` into `CLAUDE.md`.
+
 **Inspect `AGENTS.md`.** A marker is a line that holds only the `<!-- aisy-toolkit:begin … -->` or `<!-- aisy-toolkit:end -->` comment (ignoring a BOM and surrounding whitespace); a marker quoted inside other text does not count. Classify the file:
 
 - **Absent:** create it with the literal source bytes, without asking unless the `CLAUDE.md` import needs confirmation.
@@ -138,6 +140,8 @@ The fetched `instructions` source is the managed block: its first and last lines
 
 Inspect first, ask at most once, then write.
 
+**Check for links first.** Before reading either file, check whether `AGENTS.md` and `CLAUDE.md` are symbolic links or junctions, even with missing targets, without reading the target. Never follow, read or write an instruction file that is a link: record `failed` for it with that cause. The exception is a `CLAUDE.md` link that points to `AGENTS.md`: treat it as already imported and do not touch it. If `AGENTS.md` is `failed`, do not ask about the import.
+
 **Inspect `AGENTS.md`.** A marker is a line that holds only the `<!-- aisy-toolkit:begin … -->` or `<!-- aisy-toolkit:end -->` comment (ignoring a BOM and surrounding whitespace); a marker quoted inside other text does not count. Classify the file:
 
 - **Absent:** create it with the literal source bytes, without asking unless the `CLAUDE.md` import needs confirmation.
@@ -188,6 +192,8 @@ This launcher confirms Codex CLI as its only target. Do not inspect, ask for, or
 The fetched `instructions` source is the managed block: its first and last lines are the `aisy-toolkit:begin` and `aisy-toolkit:end` markers. The only file is `AGENTS.md` at the repository root. Never read or write `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md`. The create-or-overwrite rule of step 4 does not apply to this file.
 
 Inspect first, ask at most once, then write.
+
+**Check for links first.** Before reading `AGENTS.md`, check whether it is a symbolic link or junction, even one with a missing target, without reading the target. Never follow, read or write it if it is a link: record `failed` for `AGENTS.md` with that cause. Never follow `AGENTS.md` into `CLAUDE.md`.
 
 **Inspect `AGENTS.md`.** A marker is a line that holds only the `<!-- aisy-toolkit:begin … -->` or `<!-- aisy-toolkit:end -->` comment (ignoring a BOM and surrounding whitespace); a marker quoted inside other text does not count. Classify the file:
 

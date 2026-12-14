@@ -102,6 +102,8 @@ The `instructions` source is the managed block: its first and last lines are the
 
 **Require evidence.** Copy the block only if the current official documentation for that variant and version confirms that the platform reads the root `AGENTS.md` of this repository, with no other file or setting to create or change. The block is copied unadapted: omit it too if the platform would require changing it. When you omit it, do not read or write `AGENTS.md`, and state the cause in the preview and the report.
 
+**Check for links first.** Before reading `AGENTS.md`, check whether it is a symbolic link or junction, even one with a missing target, without reading the target. Never follow, read or write it if it is a link: record `failed` for `AGENTS.md` with that cause. Never follow `AGENTS.md` into `CLAUDE.md`, and do not check or touch `CLAUDE.md`.
+
 **Inspect `AGENTS.md`.** A marker is a line that holds only the `<!-- aisy-toolkit:begin … -->` or `<!-- aisy-toolkit:end -->` comment (ignoring a BOM and surrounding whitespace); a marker quoted inside other text does not count. Classify the file:
 
 - **Absent:** create it with the literal source bytes, without asking.
