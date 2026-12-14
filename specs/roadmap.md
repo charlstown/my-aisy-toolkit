@@ -7,6 +7,20 @@
 > | **Parent specs** | [[product-spec]] · [[tech-spec]] |
 > | **Tracking** | GitHub Issues |
 
+## 🟢 Phase 3 — *TBD*
+
+**Status** — 🟢 Active
+
+**Goal** — *TBD*
+
+| ID | Feature | Depends on | Status | Issue |
+|---|---|---|---|---|
+| F3.1 | Instalar instrucciones del toolkit en AGENTS.md y CLAUDE.md | — | 📝 Specified | [#82](https://github.com/charlstown/my-aisy-toolkit/issues/82) |
+
+**Gate**
+
+- *TBD*
+
 ## 🗄️ Closed phases
 
 | Phase | Name | Items | Closed | Gate |
