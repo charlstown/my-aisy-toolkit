@@ -22,6 +22,12 @@ Estado: x
 Resumen: setup-ai.md valida instructions y añade el Step 4a; dejar un bloque distinto no impide crear o añadir el import.
 Evidencia: [plan.md](plan.md) (T03)
 
+### T04
+
+Estado: x
+Resumen: Las plantillas de Claude y Codex incorporan la clave instructions y su Step 4a; la de Codex no toca CLAUDE.md.
+Evidencia: [plan.md](plan.md) (T04)
+
 ## Lotes
 
 ### Lote 1
