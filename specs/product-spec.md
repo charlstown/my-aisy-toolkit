@@ -4,7 +4,7 @@
 > | **Status** | 🟡 Draft |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-13 |
+> | **Updated** | 2026-12-14 |
 > | **Version** | v0.1 |
 
 ## 🎯 Vision
@@ -126,7 +126,7 @@ Reruns bring the latest catalog, including newly declared profile artifacts and 
 
 ### Local observability (optional)
 
-From the target repository, the user asks the agent to follow `ai-toolkit/observability/setup-observability.md` and chooses an action and a runtime: `claude`, `codex`, or `both`. Capture requires Windows with `powershell.exe`.
+From the target repository, the user asks the agent to follow `ai-toolkit/observability/setup-observability.md` and chooses an action and, for every action except `Status`, a runtime: `claude`, `codex`, or `both`. Capture requires Windows with `powershell.exe` and a Git repository. Outside Git, the agent warns that there is no observability and there are no worktrees to run tasks in parallel, and writes nothing.
 
 | Action | Effect |
 |---|---|
@@ -138,7 +138,7 @@ From the target repository, the user asks the agent to follow `ai-toolkit/observ
 
 No action deletes logs or changes the user's own agent hooks or Git hooks. The shared Git directory holds `aisy/observability/`, with logs from every worktree and `config.local.json` with `enabled`, `runtimes`, `level` (`basic` or `diagnostic`), `rotationBytes` (10 MB by default), and `retentionDays` (7 days by default). External tools find it with `git rev-parse --path-format=absolute --git-common-dir` + `/aisy/observability/`. Because `.git` is hidden in Windows Explorer, people paste the path from `Status` into the address bar. The per-worktree files `.claude/settings.local.json` and `.codex/hooks.json` preserve existing hooks and are excluded through Git's `info/exclude`.
 
-Logs survive removing a linked worktree, but deleting the main checkout deletes them with `.git`. After moving the repository, the user runs `git worktree repair` if there are linked worktrees, then `Enable` again. A new worktree needs a manual `Repair` (`Status` shows the command) when an agent's own worktree feature created it (`claude --worktree` or `EnterWorktree` for Codex, `codex --worktree` for both runtimes), after `git clean -fdx` removed the hooks files, when it was created with `--no-checkout` and has not been checked out yet, or with Git older than 2.54 when the repository uses `core.hooksPath` or its own `post-checkout` hook.
+Logs survive removing a linked worktree, but deleting the main checkout deletes them with `.git`. After moving the repository, the user runs `git worktree repair` if there are linked worktrees, then `Enable` again. A new worktree needs a manual `Repair` (`Status` shows the command) when an agent's own worktree feature created it (`claude --worktree` or `EnterWorktree` for Codex, `codex --worktree` for both runtimes), after `git clean -fdx` removed the hooks files, when it was created with `--no-checkout` and has not been checked out yet, or with Git older than 2.54 when the repository uses `core.hooksPath` or its own `post-checkout` hook, or when it was created by a tool using a Git older than 2.54 while the inheritance hook is in the Git config (no warning is shown). `Repair` does not overwrite tracked hooks files: a worktree whose branch tracks `.claude/settings.local.json` does not record Claude Code, and if the main checkout tracks `.codex/hooks.json`, Codex records nowhere.
 
 ### Unattended execution (optional)
 
