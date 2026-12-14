@@ -104,3 +104,32 @@ En el texto que recibe el modelo no se vio ninguna marca de truncado.
 - **Para T10:** Claude Code 2.1.346 no carga ficheros de instrucciones situados en un scratchpad de sesión. El primer intento, en `...\claude\s\<id>\scratchpad\t01\repos\c3`, respondió `NONE` y el log decía `[CLAUDE.md] not loading ... is in a session's scratchpad`. Los repos de prueba de carga deben crearse fuera; aquí se usó `%TEMP%\aisy-t01`, borrado al terminar.
 
 Las salidas en bruto (JSONL, logs y canarios) quedan temporalmente en `<scratchpad de la sesión>\t01\`; no forman parte del repositorio.
+
+## T09 · Comprobaciones estáticas
+
+Fecha: 2026-12-14. Windows PowerShell 5.1.26100.10248 (Desktop), `powershell.exe`. HEAD `dc21c14`, `origin/main` `0c2fd1e` (referencia local, sin `fetch`).
+
+### Sobre la rama
+
+| Orden | Exit | Salida |
+|---|---|---|
+| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-install-matrix.ps1` | 0 | `OK: 59 prefixed skill installs verified across Claude/Codex, default/ui-ux, and utils; instructions source and installer steps verified.` |
+| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-prefix.ps1` | 0 | `OK: 15 catalog skills use aisy-prefixed destinations, launchers, and public commands.` |
+| `git diff --check origin/main HEAD` | 0 | sin salida |
+
+### Marcador roto en copias desechables
+
+Cada caso usa una copia propia de `.github`, `ai-toolkit`, `catalog.yaml`, `setup-ai.md` y `setup-other.md` en `<scratchpad>/t09/copies/<caso>/`. Solo se muta `ai-toolkit/instructions/agents-block.md` y se ejecuta el `verify-aisy-install-matrix.ps1` de la copia con la misma orden. Guion: `<scratchpad>/t09/scripts/mutate.ps1`.
+
+| Caso | Mutación | Exit | Mensaje |
+|---|---|---|---|
+| control | ninguna | 0 | `OK` |
+| sin-end | se borra la línea `end` | 1 | `must mention aisy-toolkit:end exactly once` |
+| sin-begin | se borra la línea `begin` | 1 | `must mention aisy-toolkit:begin exactly once` |
+| end-mal-escrito | `-->` pasa a `->` en `end` | 1 | `must have the aisy-toolkit:end marker alone on its last line` |
+| end-duplicado | segunda línea `end` | 1 | `must mention aisy-toolkit:end exactly once` |
+| end-no-ultima | texto después de `end` | 1 | `must have the aisy-toolkit:end marker alone on its last line` |
+| cita-en-texto | `aisy-toolkit:begin` citado en el título | 1 | `must mention aisy-toolkit:begin exactly once` |
+| control-crlf | toda la fuente a CRLF | 0 | `OK` (tolerancia a CRLF esperada) |
+
+Límites: comprobaciones estáticas; no prueban el comportamiento del instalador (T10). `verify-observability.ps1` no se ejecutó (fuera del alcance de T09).

@@ -52,6 +52,12 @@ Estado: x
 Resumen: Registrado ADR-018 y alineadas product-spec.md y tech-spec.md con la gestión de AGENTS.md y CLAUDE.md.
 Evidencia: [plan.md](plan.md) (T08)
 
+### T09
+
+Estado: x
+Resumen: Las comprobaciones estáticas pasan en la rama y detectan marcadores rotos.
+Evidencia: [verification.md](verification.md#t09--comprobaciones-estáticas)
+
 ## Lotes
 
 ### Lote 1
