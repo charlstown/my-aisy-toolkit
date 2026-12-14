@@ -16,6 +16,12 @@ Estado: x
 Resumen: Creada la fuente del bloque y declarada en catalog.yaml con la clave instructions (ruta única).
 Evidencia: [plan.md](plan.md) (T02)
 
+### T03
+
+Estado: x
+Resumen: setup-ai.md valida instructions y añade el Step 4a; dejar un bloque distinto no impide crear o añadir el import.
+Evidencia: [plan.md](plan.md) (T03)
+
 ## Lotes
 
 ### Lote 1
