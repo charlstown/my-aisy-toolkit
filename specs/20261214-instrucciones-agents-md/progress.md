@@ -10,6 +10,12 @@ Estado: x
 Resumen: Las sesiones reales confirman la carga de AGENTS.md supuesta; quedan tres matices de diseño para T03.
 Evidencia: [verification.md](verification.md#t01--carga-en-sesiones-reales)
 
+### T02
+
+Estado: x
+Resumen: Creada la fuente del bloque y declarada en catalog.yaml con la clave instructions (ruta única).
+Evidencia: [plan.md](plan.md) (T02)
+
 ## Lotes
 
 ### Lote 1

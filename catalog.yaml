@@ -61,3 +61,5 @@ packs:
     - ai-toolkit/skills/digest/SKILL.md
     - ai-toolkit/skills/clarify/SKILL.md
     - ai-toolkit/skills/for-dummies/SKILL.md
+
+instructions: ai-toolkit/instructions/agents-block.md

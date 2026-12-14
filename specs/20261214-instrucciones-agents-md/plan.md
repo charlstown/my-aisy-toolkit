@@ -48,8 +48,9 @@ Batch review: required
 
 ## Lote 2 · Fuente e instaladores
 
-- [ ] T02 · @code-developer · Crear la fuente del bloque y declararla: Crear `ai-toolkit/instructions/agents-block.md` en LF a partir del borrador de la issue #82, con la acción Status y un aviso de que reinstalar pregunta antes de cambiarlo (FR-002 a FR-004), sin citar los marcadores en el texto. Añadir la clave `instructions` a `catalog.yaml` sin alterar `profiles` ni `packs`.
+- [x] T02 · @code-developer · Crear la fuente del bloque y declararla: Crear `ai-toolkit/instructions/agents-block.md` en LF a partir del borrador de la issue #82, con la acción Status y un aviso de que reinstalar pregunta antes de cambiarlo (FR-002 a FR-004), sin citar los marcadores en el texto. Añadir la clave `instructions` a `catalog.yaml` sin alterar `profiles` ni `packs`.
   - Check: los marcadores aparecen solo como primera y última línea y la ruta del catálogo existe
+  - Evidence: grep de marcadores solo en líneas 1 y 14; ruta del catálogo existe; verify-aisy-install-matrix.ps1 y verify-aisy-prefix.ps1 exit 0
 - [ ] T03 · @code-developer · Añadir el Step 4a a setup-ai.md: Validar `instructions` en el Step 2, incluirlo en el plan de artefactos y describir en Step 4a las reglas FR-005 a FR-011 (crear, preguntar, insertar al final, sobrescribir o realinear o dejar, marcadores inválidos, BOM y fin de línea, import y avisos de Codex). Ampliar el límite de escritura, las confirmaciones condicionales y el informe final (FR-013, FR-014, FR-016).
   - Check: cada FR-005 a FR-011 tiene una regla localizable y un silencio nunca autoriza a escribir
 - [ ] T04 · @code-developer · Llevar el paso a las plantillas de lanzadores: Incorporar en los motores embebidos de Claude y Codex la validación de `instructions`, su descarga y las reglas del Step 4a. La plantilla de Codex no lee ni escribe CLAUDE.md. Mantener los literales que comprueban los scripts actuales y la ausencia de autoactualización.
