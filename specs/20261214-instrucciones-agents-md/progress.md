@@ -34,6 +34,12 @@ Estado: x
 Resumen: La ruta Other copia el bloque en AGENTS.md solo con evidencia oficial y lo informa en otro caso como omitido.
 Evidencia: [plan.md](plan.md) (T05)
 
+### T06
+
+Estado: x
+Resumen: La matriz de instalación comprueba la fuente de instructions, sus marcadores y el paso en instaladores y lanzadores.
+Evidencia: [plan.md](plan.md) (T06)
+
 ## Lotes
 
 ### Lote 1

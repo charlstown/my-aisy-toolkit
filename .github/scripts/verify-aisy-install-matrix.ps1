@@ -20,6 +20,56 @@ function Get-Utils {
   return $utils
 }
 
+# Reads as UTF-8 in any PowerShell edition and reduces a CRLF checkout to LF.
+function Get-NormalizedText([string] $relativePath) {
+  return [IO.File]::ReadAllText((Join-Path $root $relativePath)).Replace("`r`n", "`n")
+}
+
+function Get-InstructionsSource {
+  $declared = [regex]::Matches((Get-NormalizedText 'catalog.yaml'), '(?m)^instructions:(?<value>[^\n]*)$')
+  if ($declared.Count -ne 1) { throw "catalog.yaml must declare the instructions key exactly once, found $($declared.Count)" }
+  $path = $declared[0].Groups['value'].Value.Trim()
+  if ($path -cnotmatch '^ai-toolkit/instructions/[^/\s]+\.md$') { throw "catalog.yaml instructions is not a single ai-toolkit/instructions/<name>.md path: '$path'" }
+  if (-not (Test-Path -LiteralPath (Join-Path $root $path) -PathType Leaf)) { throw "The instructions source does not exist: $path" }
+  return $path
+}
+
+# The installers rely on the first and last lines being the markers, and on no other mention of them.
+function Assert-BlockMarkers([string] $path) {
+  $text = Get-NormalizedText $path
+  $lines = @($text -replace '\n\z', '' -split "`n")
+  $markers = @(
+    @{ Name = 'begin'; Place = 'first'; Index = 0; Pattern = '^\s*<!-- aisy-toolkit:begin(?:\s(?:(?!-->).)*)?-->\s*$' },
+    @{ Name = 'end'; Place = 'last'; Index = $lines.Count - 1; Pattern = '^\s*<!-- aisy-toolkit:end -->\s*$' }
+  )
+  foreach ($marker in $markers) {
+    $token = "aisy-toolkit:$($marker.Name)"
+    $mentions = [regex]::Matches($text, [regex]::Escape($token)).Count
+    if ($mentions -ne 1) { throw "$path must mention $token exactly once, as its marker and never quoted in the text; found $mentions" }
+    if ($lines[$marker.Index] -cnotmatch $marker.Pattern) { throw "$path must have the $token marker alone on its $($marker.Place) line" }
+  }
+}
+
+function Get-LauncherTemplate([string] $setupText, [string] $platformName) {
+  $pattern = '(?ms)^#### ' + $platformName + ' launcher template\n+```markdown\n(?<body>.*?)^```$'
+  $match = [regex]::Match($setupText, $pattern)
+  if (-not $match.Success) { throw "setup-ai.md has no $platformName launcher template" }
+  return $match.Groups['body'].Value
+}
+
+# The step ends at the next heading or, inside a launcher template, at engine item 5.
+function Assert-InstructionsStep([string] $label, [string] $installer, [string] $heading, [string[]] $required) {
+  if (-not $installer.Contains('ai-toolkit/instructions/<name>.md')) { throw "$label does not validate the catalog instructions path" }
+  $found = [regex]::Matches($installer, "(?m)^$heading`$")
+  if ($found.Count -ne 1) { throw "$label must have the instructions step exactly once, found $($found.Count)" }
+  $rest = $installer.Substring($found[0].Index + $found[0].Length)
+  $next = [regex]::Match($rest, '(?m)^(?:#{1,4} |5\. )')
+  $section = if ($next.Success) { $rest.Substring(0, $next.Index) } else { $rest }
+  foreach ($literal in $required) {
+    if (-not $section.Contains($literal)) { throw "$label instructions step does not mention '$literal'" }
+  }
+}
+
 try {
   foreach ($platform in @('claude', 'codex')) {
     $skillsRoot = if ($platform -eq 'claude') { '.claude/skills' } else { '.agents/skills' }
@@ -52,7 +102,23 @@ try {
     $checks++
   }
 
-  Write-Host "OK: $checks prefixed skill installs verified across Claude/Codex, default/ui-ux, and utils."
+  Assert-BlockMarkers (Get-InstructionsSource)
+
+  $setupText = Get-NormalizedText 'setup-ai.md'
+  $claudeTemplate = Get-LauncherTemplate $setupText 'Claude'
+  $codexTemplate = Get-LauncherTemplate $setupText 'Codex'
+  # Only the text before the templates, so a template cannot stand in for the bootstrap step.
+  $bootstrap = $setupText.Substring(0, $setupText.IndexOf('#### Claude launcher template'))
+
+  $markerNames = @('AGENTS.md', 'aisy-toolkit:begin', 'aisy-toolkit:end')
+  $withImport = $markerNames + '@AGENTS.md'
+  $setupStep = '### Step 4a \S+ install the repository instructions'
+  Assert-InstructionsStep 'setup-ai.md' $bootstrap $setupStep $withImport
+  Assert-InstructionsStep 'setup-ai.md Claude launcher template' $claudeTemplate $setupStep $withImport
+  Assert-InstructionsStep 'setup-ai.md Codex launcher template' $codexTemplate $setupStep $markerNames
+  Assert-InstructionsStep 'setup-other.md' (Get-NormalizedText 'setup-other.md') '#### 4\.5 Repository instructions' $markerNames
+
+  Write-Host "OK: $checks prefixed skill installs verified across Claude/Codex, default/ui-ux, and utils; instructions source and installer steps verified."
 }
 finally {
   if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
