@@ -65,7 +65,8 @@ Batch review: required
 - [x] T06 · @test-developer · Extender la matriz de instalación: En `verify-aisy-install-matrix.ps1`, comprobar que la fuente de `instructions` existe, que cada marcador aparece una vez, solo en su línea y sin citas en el texto, y que setup-ai.md, sus dos plantillas y setup-other.md incluyen el paso. Tolerar CRLF del checkout y no copiar el texto del bloque en la comprobación.
   - Check: el script falla si se quita un marcador o el paso de una plantilla
   - Evidence: verify-aisy-install-matrix.ps1 exit 0 en la rama; exit 1 en copias sin el marcador end y sin el paso de la plantilla Codex
-- [ ] T07 · @code-developer · Actualizar README y CHANGELOG: Reflejar en README.md, README-ES.md y ai-toolkit/README.md que el setup gestiona AGENTS.md y CLAUDE.md, qué pregunta y que los lanzadores ya instalados requieren repetir el bootstrap. Corregir "exactly three decisions" y añadir la entrada en CHANGELOG.md.
+- [x] T07 · @code-developer · Actualizar README y CHANGELOG: Reflejar en README.md, README-ES.md y ai-toolkit/README.md que el setup gestiona AGENTS.md y CLAUDE.md, qué pregunta y que los lanzadores ya instalados requieren repetir el bootstrap. Corregir "exactly three decisions" y añadir la entrada en CHANGELOG.md.
+  - Evidence: verify-aisy-prefix.ps1 y verify-aisy-install-matrix.ps1 exit 0; git diff --check exit 0
 - [ ] T08 · @architect · Registrar el ADR y alinear las specs: Añadir en tech-spec.md el ADR de verificación de la inserción en ficheros existentes (ADR-001 se mantiene) y actualizar las secciones de product-spec.md y tech-spec.md listadas en Spec impact, incluido el límite de escritura.
 
 ## Lote 4 · Validación

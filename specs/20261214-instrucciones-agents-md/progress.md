@@ -40,6 +40,12 @@ Estado: x
 Resumen: La matriz de instalación comprueba la fuente de instructions, sus marcadores y el paso en instaladores y lanzadores.
 Evidencia: [plan.md](plan.md) (T06)
 
+### T07
+
+Estado: x
+Resumen: README, README-ES, ai-toolkit/README y CHANGELOG describen la gestión de AGENTS.md y CLAUDE.md y el nuevo bootstrap de lanzadores.
+Evidencia: [plan.md](plan.md) (T07)
+
 ## Lotes
 
 ### Lote 1
