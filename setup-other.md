@@ -102,6 +102,8 @@ The `instructions` source is the managed block: its first and last lines are the
 
 **Require evidence.** Copy the block only if the current official documentation for that variant and version confirms that the platform reads the root `AGENTS.md` of this repository, with no other file or setting to create or change. The block is copied unadapted: omit it too if the platform would require changing it. When you omit it, do not read or write `AGENTS.md`, and state the cause in the preview and the report.
 
+**Validate the source first.** Before inspecting `AGENTS.md` or asking, check that the source was fetched and that its first and last lines are the markers. If not, record `failed` for `AGENTS.md` with that cause, and do not write it or ask anything about it.
+
 **Check for links first.** Before reading `AGENTS.md`, check whether it is a symbolic link or junction, even one with a missing target, without reading the target. Never follow, read or write it if it is a link: record `failed` for `AGENTS.md` with that cause. Never follow `AGENTS.md` into `CLAUDE.md`, and do not check or touch `CLAUDE.md`.
 
 **Inspect `AGENTS.md`.** A marker is a line that holds only the `<!-- aisy-toolkit:begin … -->` or `<!-- aisy-toolkit:end -->` comment (ignoring a BOM and surrounding whitespace); a marker quoted inside other text does not count. Classify the file:
@@ -114,7 +116,7 @@ The `instructions` source is the managed block: its first and last lines are the
 
 **Change only the block.**
 
-- Change nothing outside the block or the appended lines. Keep an existing file's encoding, BOM and line endings, and use its line ending for every inserted line.
+- Change nothing outside the block or the appended lines. Keep an existing file's encoding, BOM and line endings, and use its line ending for every inserted line: LF if it is empty or has no line break, and the predominant one if it mixes them.
 - To append, add at the end of the file a line break if it lacks one, then a blank line, then the block.
 - To overwrite or realign, replace only the span from the begin marker line through the end marker line.
 - A realigned block takes the markers and content of the source and keeps every other line of the previous block, outdated or user-written, next to the section it belonged to; it has exactly one begin and one end marker.
@@ -138,7 +140,7 @@ Before replacing a different file, show its path and ask for explicit permission
 
 Recheck the effective path and existing bytes immediately before writing. If they changed since the preview or the approval, show the revised entry and ask again before any overwrite.
 
-If the block needs confirmation under 4.5, ask a single question, separate from the file conflicts, that names `AGENTS.md` and what would change; for a different block, offer overwrite, realign and leave. Write only after an explicit yes or an explicit choice; silence or an ambiguous answer writes nothing. The recheck above also applies to `AGENTS.md`: if it changed, classify it again and, if it still needs confirmation, ask again.
+If the block needs confirmation under 4.5, ask a single question, separate from the file conflicts, that names `AGENTS.md` and what would change; for a different block, offer overwrite, realign and leave, and warn that overwrite discards whatever the person added inside the block. Write only after an explicit yes or an explicit choice; silence or an ambiguous answer writes nothing. The recheck above also applies to `AGENTS.md`: if it changed, classify it again and, if it still needs confirmation, ask again.
 
 #### 5.3 Write and verify
 
@@ -147,7 +149,7 @@ If the block needs confirmation under 4.5, ask a single question, separate from 
 - Create only the directories you need. Create absent files and overwrite only the confirmed conflicts. A file that already has the planned bytes is `unchanged`.
 - Read back each file and compare it with the planned output. A direct copy must also match the source SHA-256. An adaptation must match its validated output, and every difference from the source must belong to a recorded transformation.
 - Report write or verification failures and continue with independent artifacts.
-- Write `AGENTS.md` last, as 4.5 and the answer in 5.2 allow. Read it back: a created file must match the source SHA-256, a changed file must keep every byte outside the block or appended lines, and a realigned block must still contain every non-marker line it had. If the source fetch failed or its markers are not its first and last lines, or if reading, writing or verification fails, record `failed` for `AGENTS.md` with its cause and continue. When inspecting an existing `AGENTS.md`, including the 5.2 recheck, keep in memory the original bytes read. If writing or verifying an existing file fails, first write those exact bytes back, read the file again and check it against the original SHA-256; then record `failed` with the cause and whether the restore worked. If the restore also fails, the report must state clearly that the file was left modified.
+- Write `AGENTS.md` last, as 4.5 and the answer in 5.2 allow. Read it back: a created file must match the source SHA-256, a changed file must keep every byte outside the block or appended lines, and a realigned block must still contain every non-marker line it had. If reading, writing or verification fails, record `failed` for `AGENTS.md` with its cause and continue. Keep in memory the original bytes of an existing `AGENTS.md` from the last read before writing, including the 5.2 recheck. If writing or verifying an existing file fails, first write those exact bytes back, read the file again and check it against the original SHA-256; then record `failed` with the cause and whether the restore worked. If the restore also fails, the report must state clearly that the file was left modified.
 
 #### 5.4 Detection and execution
 
