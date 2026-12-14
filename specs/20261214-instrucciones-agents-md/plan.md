@@ -38,6 +38,8 @@ Límites: no se ejecutó ninguna comprobación ni sesión real al planificar. `v
 - `verify-observability.ps1` no se ve afectado; lo ejecuta CI en la PR.
 - Sesiones en repositorios desechables. Las URL del instalador apuntan a `main`, así que antes de integrar el agente debe leer los ficheros desde el checkout de la rama. El lanzador global se rechaza o se prueba con un `HOME` temporal, nunca con el real.
 
+Batch review: required
+
 ## Lote 1 · Verificar el enfoque
 
 - [ ] T01 · @tester · Comprobar la carga en sesiones reales: En repos desechables, verificar qué carga Claude Code con solo AGENTS.md, con CLAUDE.md sin import y con `@AGENTS.md`, con y sin CLAUDE.local.md, y que Codex lee AGENTS.md, ignora CLAUDE.md y qué hace al pasar de 32 KiB. Anotar versiones y resultados en verification.md. Si algo contradice las Assumptions, parar antes del Lote 2.
