@@ -28,6 +28,12 @@ Estado: x
 Resumen: Las plantillas de Claude y Codex incorporan la clave instructions y su Step 4a; la de Codex no toca CLAUDE.md.
 Evidencia: [plan.md](plan.md) (T04)
 
+### T05
+
+Estado: x
+Resumen: La ruta Other copia el bloque en AGENTS.md solo con evidencia oficial y lo informa en otro caso como omitido.
+Evidencia: [plan.md](plan.md) (T05)
+
 ## Lotes
 
 ### Lote 1

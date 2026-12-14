@@ -57,7 +57,8 @@ Batch review: required
 - [x] T04 · @code-developer · Llevar el paso a las plantillas de lanzadores: Incorporar en los motores embebidos de Claude y Codex la validación de `instructions`, su descarga y las reglas del Step 4a. La plantilla de Codex no lee ni escribe CLAUDE.md. Mantener los literales que comprueban los scripts actuales y la ausencia de autoactualización.
   - Check: comparar las dos plantillas regla a regla con el Step 4a
   - Evidence: Comparación regla a regla con el Step 4a; verify-aisy-prefix.ps1 y verify-aisy-install-matrix.ps1 exit 0; git diff --check sin errores
-- [ ] T05 · @code-developer · Añadir el bloque a la ruta Other: En `setup-other.md`, copiar el bloque solo si la documentación oficial confirma que la plataforma lee AGENTS.md, con las mismas reglas de inserción y reinstalación, dentro de la vista previa y del informe. Sin evidencia, omitirlo y decirlo (FR-012, FR-016).
+- [x] T05 · @code-developer · Añadir el bloque a la ruta Other: En `setup-other.md`, copiar el bloque solo si la documentación oficial confirma que la plataforma lee AGENTS.md, con las mismas reglas de inserción y reinstalación, dentro de la vista previa y del informe. Sin evidencia, omitirlo y decirlo (FR-012, FR-016).
+  - Evidence: Sección 4.5 en setup-other.md con evidencia obligatoria; verify-aisy-prefix.ps1 y verify-aisy-install-matrix.ps1 exit 0; git diff --check sin errores
 
 ## Lote 3 · Comprobaciones y documentación
 
