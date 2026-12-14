@@ -64,3 +64,9 @@ Resultado: CHANGES_REQUESTED
 
 1. Ubicación: Step 4a de `setup-ai.md` (ejecución y ambas plantillas) y 5.3 de `setup-other.md` (T03, T04, T05). Problema: si falla la escritura o la verificación de un fichero existente, queda alterado. Corrección: conservar los bytes originales, restaurarlos, verificar su SHA-256 y registrar `failed` indicando si la restauración funcionó.
 2. Ubicación: Step 4a de `setup-ai.md` y ambas plantillas (T03, T04), 4.5 de `setup-other.md`. Problema: un enlace simbólico o junction entre `AGENTS.md` y `CLAUDE.md` permite escribir `CLAUDE.md` en una ejecución solo de Codex o añadir un import dentro de `AGENTS.md`. Corrección: detectar enlaces antes de clasificar, no seguir ni escribir un fichero de instrucciones que sea un enlace y registrar `failed`; si `CLAUDE.md` apunta a `AGENTS.md`, tratarlo como importado y no tocarlo.
+
+#### Ronda 2
+
+Punta: d871c156a042b3dde8d8f571381dd38eeaf11c8f
+Requisitos: 45f65f6386964bea322fa47bd8dc677fb05727a0
+Resultado: in_progress
