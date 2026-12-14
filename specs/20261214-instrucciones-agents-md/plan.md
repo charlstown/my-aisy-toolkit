@@ -67,7 +67,8 @@ Batch review: required
   - Evidence: verify-aisy-install-matrix.ps1 exit 0 en la rama; exit 1 en copias sin el marcador end y sin el paso de la plantilla Codex
 - [x] T07 · @code-developer · Actualizar README y CHANGELOG: Reflejar en README.md, README-ES.md y ai-toolkit/README.md que el setup gestiona AGENTS.md y CLAUDE.md, qué pregunta y que los lanzadores ya instalados requieren repetir el bootstrap. Corregir "exactly three decisions" y añadir la entrada en CHANGELOG.md.
   - Evidence: verify-aisy-prefix.ps1 y verify-aisy-install-matrix.ps1 exit 0; git diff --check exit 0
-- [ ] T08 · @architect · Registrar el ADR y alinear las specs: Añadir en tech-spec.md el ADR de verificación de la inserción en ficheros existentes (ADR-001 se mantiene) y actualizar las secciones de product-spec.md y tech-spec.md listadas en Spec impact, incluido el límite de escritura.
+- [x] T08 · @architect · Registrar el ADR y alinear las specs: Añadir en tech-spec.md el ADR de verificación de la inserción en ficheros existentes (ADR-001 se mantiene) y actualizar las secciones de product-spec.md y tech-spec.md listadas en Spec impact, incluido el límite de escritura.
+  - Evidence: ADR-018 en tech-spec.md y secciones de Spec impact actualizadas; git diff --check, verify-aisy-install-matrix.ps1 y verify-aisy-prefix.ps1 exit 0
 
 ## Lote 4 · Validación
 

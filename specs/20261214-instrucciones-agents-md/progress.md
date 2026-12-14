@@ -46,6 +46,12 @@ Estado: x
 Resumen: README, README-ES, ai-toolkit/README y CHANGELOG describen la gestión de AGENTS.md y CLAUDE.md y el nuevo bootstrap de lanzadores.
 Evidencia: [plan.md](plan.md) (T07)
 
+### T08
+
+Estado: x
+Resumen: Registrado ADR-018 y alineadas product-spec.md y tech-spec.md con la gestión de AGENTS.md y CLAUDE.md.
+Evidencia: [plan.md](plan.md) (T08)
+
 ## Lotes
 
 ### Lote 1
