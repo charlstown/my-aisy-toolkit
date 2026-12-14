@@ -42,8 +42,9 @@ Batch review: required
 
 ## Lote 1 · Verificar el enfoque
 
-- [ ] T01 · @tester · Comprobar la carga en sesiones reales: En repos desechables, verificar qué carga Claude Code con solo AGENTS.md, con CLAUDE.md sin import y con `@AGENTS.md`, con y sin CLAUDE.local.md, y que Codex lee AGENTS.md, ignora CLAUDE.md y qué hace al pasar de 32 KiB. Anotar versiones y resultados en verification.md. Si algo contradice las Assumptions, parar antes del Lote 2.
+- [x] T01 · @tester · Comprobar la carga en sesiones reales: En repos desechables, verificar qué carga Claude Code con solo AGENTS.md, con CLAUDE.md sin import y con `@AGENTS.md`, con y sin CLAUDE.local.md, y que Codex lee AGENTS.md, ignora CLAUDE.md y qué hace al pasar de 32 KiB. Anotar versiones y resultados en verification.md. Si algo contradice las Assumptions, parar antes del Lote 2.
   - Check: verification.md recoge por escenario la versión, la orden usada y lo observado
+  - Evidence: [Carga en sesiones reales](verification.md#t01--carga-en-sesiones-reales): Claude Code 2.1.346 y codex-cli 0.177.4, sin contradicciones con las Assumptions
 
 ## Lote 2 · Fuente e instaladores
 
