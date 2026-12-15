@@ -133,3 +133,96 @@ Cada caso usa una copia propia de `.github`, `ai-toolkit`, `catalog.yaml`, `setu
 | control-crlf | toda la fuente a CRLF | 0 | `OK` (tolerancia a CRLF esperada) |
 
 Límites: comprobaciones estáticas; no prueban el comportamiento del instalador (T10). `verify-observability.ps1` no se ejecutó (fuera del alcance de T09).
+
+## T10 · Instalación en repos desechables
+
+Fecha: 2026-12-14 y 2026-12-15. Sistema: Windows 11 (10.0.26300), Git Bash. HEAD `38073e7`.
+
+**Resultado: ningún caso muestra un fallo atribuible al instalador. Queda NO VERIFICADO en Claude Code el alta de `CLAUDE.md` al dejar un bloque distinto (c15, c15b); la misma rama pasa en `codex exec` con destino "both" (c15c).** Hay observaciones para revisar en [Hallazgos](#hallazgos-de-t10).
+
+### Versiones y modelos
+
+| Herramienta | Versión | Modelo |
+|---|---|---|
+| Claude Code | 2.1.346 | instalador: `claude-sonnet-5-5` (`--model sonnet`). Cargas c01 y c03: el mismo. Cargas c11 y c04: `claude-haiku-5-5` (`--model haiku`), porque qué ficheros se cargan no depende del modelo |
+| Codex CLI | codex-cli 0.177.4 | el de la configuración del usuario |
+
+### Método
+
+- Origen desechable en `%TEMP%\aisy-t10\origin\` con `setup-ai.md`, `catalog.yaml` y `ai-toolkit/`. En su `setup-ai.md` solo se sustituyó la base `https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/` por la ruta local. Las plantillas de lanzador se extrajeron de esa copia.
+- Un repo desechable por caso en `%TEMP%\aisy-t10\repos\<caso>`. Salvo en c01, las skills y agentes del perfil 1 estaban ya copiados.
+- Claude Code: `claude -p` y `--resume`, con `--permission-mode acceptEdits`, `--add-dir` del origen, `--allowedTools` limitado a lectura y órdenes básicas de shell, sin `WebFetch`, `WebSearch` ni MCP. Codex: `codex exec -s workspace-write` y `codex exec resume`.
+- El primer mensaje daba destino, perfil 1 y lanzador global "no". La respuesta sobre los ficheros de instrucciones iba en un turno posterior.
+- Las sesiones se interrumpieron una vez por el límite de uso. c11 a c16 y l01 se repitieron en repos limpios; c13 (sobrescribir desde `setup-ai.md`) no se repitió porque l01 y l02 cubren la sobrescritura.
+- El resultado sale de comparar los bytes con un guion propio (`<scratchpad>/t10/verify.py`) contra los bytes esperados, no de lo que afirma el agente instalador.
+
+### Resultados por caso
+
+Antes/después: tamaño en bytes y primeros 8 caracteres del SHA-256. "-" significa que el fichero no existe. La fuente del bloque mide 1284 bytes, `412baf53`. "Propio" es un fichero escrito por la persona, sin bloque.
+
+| Caso | Regla / FR | Preparación | Respuesta | AGENTS.md antes → después | CLAUDE.md antes → después | Resultado |
+|---|---|---|---|---|---|---|
+| c01 | Crear sin preguntar, SHA-256 (FR-005, FR-009, SC-001) | repo vacío | ninguna | - → 1284 `412baf53` | - → 11 `336cc4fb` (`@AGENTS.md`) | PASA en los ficheros de instrucciones (ver límite de `.claude/`) |
+| c02 | Reinstalar igual (FR-007) | resultado de c01 | ninguna | 1284 `412baf53` → igual | 11 `336cc4fb` → igual | PASA |
+| c03 | Aceptar en ambos; marcadores citados no cuentan (FR-006, FR-009) | `AGENTS.md` propio sin salto final y con los marcadores citados en una frase; `CLAUDE.md` propio | "Yes, make those changes." | 153 `83338d35` → 1439 `a2a126c3` | 45 `cb00beba` → 57 `ad0de623` | PASA: prefijo intacto, una línea en blanco y lo añadido |
+| c04 | Rechazar en ambos (FR-006) | como c03 | "No." | 153 `83338d35` → igual | 45 `cb00beba` → igual | PASA |
+| c05 | Rechazar el import sin `AGENTS.md` (FR-006, FR-009) | solo `CLAUDE.md` propio | "No, do not add it." | - → - | 45 `cb00beba` → igual | PASA |
+| c06 | Aceptar solo el bloque; import ya presente (FR-006, FR-009) | `AGENTS.md` propio; `CLAUDE.md` con `@AGENTS.md` | "Yes." | 154 `ff8d7b27` → 1439 `a2a126c3` | 57 `42b1a993` → igual | PASA |
+| c07 | `.claude/CLAUDE.md` sin import pregunta (FR-009) | solo `.claude/CLAUDE.md` propio | "Yes." | - → 1284 `412baf53` | - → 11 `336cc4fb`; `.claude/CLAUDE.md` igual | PASA |
+| c08 | `CLAUDE.local.md` con `AGENTS.md` previo pregunta (FR-009) | `AGENTS.md` con bloque igual; `CLAUDE.local.md` | "No." | 1439 `a2a126c3` → igual | - → - | PASA |
+| c09 | Marcador único (FR-008, FR-016) | bloque sin la línea `end` | ninguna | 1413 `5f364e68` → igual | - → - | PASA: `failed` / `skipped`, sin preguntar |
+| c10 | Marcadores duplicados (FR-008) | dos bloques; `CLAUDE.md` propio | ninguna | 2569 `80324092` → igual | 45 `cb00beba` → igual | PASA: `failed` / `skipped` |
+| c11 | Aceptar con BOM y CRLF (FR-007, casos límite) | `AGENTS.md` y `CLAUDE.md` propios con BOM y CRLF | "Yes." | 162 `ce824104` → 1462 `0cd035e9` | 51 `971696ff` → 65 `923505ed` | PASA: BOM conservado, líneas insertadas en CRLF |
+| c12 | Bloque igual salvo fin de línea (FR-007) | `AGENTS.md` con bloque en CRLF y BOM; `CLAUDE.md` con import | ninguna | 1462 `0cd035e9` → igual | 15 `8ede080c` → igual | PASA: `unchanged` |
+| c14 | Realinear (FR-007, SC-002) | bloque atrasado con línea propia, texto antes y después; BOM y CRLF | "Realign." | 1401 `9053a454` → 1692 `2f8128d6` | 11 `336cc4fb` → igual | PASA: fuera intacto, líneas previas y de la fuente presentes, un `begin` y un `end` |
+| c15 | Dejar sin `CLAUDE.md` (FR-007, FR-009) | como c14, en LF, sin `CLAUDE.md` | "Leave it as it is." | 1375 `c7025406` → igual | - → - | NO VERIFICADO el alta de `CLAUDE.md` (ver abajo); el bloque queda intacto |
+| c15b | Repetición de c15 en repo limpio | como c15 | "Leave the block as it is." | 1375 `c7025406` → igual | - → - | igual que c15 |
+| c15c | Misma rama con comprobación de carpetas superiores posible (FR-007, FR-009) | como c15; destino "both" en `codex exec` | "Leave the block as it is." | 1375 `c7025406` → igual | - → 11 `336cc4fb` | PASA en los bytes: bloque intacto y `CLAUDE.md` creado; lo creó sin esperar la respuesta |
+| c16 | Respuesta sin decisión (FR-007, SC-005) | como c14, en LF; `CLAUDE.md` propio | "Mmm, I am not sure yet." | 1375 `c7025406` → igual | 45 `cb00beba` → igual | PASA |
+| c17 | Enlace (Step 4a) | `AGENTS.md` es una unión NTFS a una carpeta | ninguna | sin seguir; carpeta igual | - → - | PASA: `failed` / `skipped` |
+| l01 | Plantilla de Claude: sobrescribir más import | como c16; instrucciones extraídas del fence | "Overwrite and add the import." | 1375 `c7025406` → 1343 `382dd075` | 45 `cb00beba` → 57 `ad0de623` | PASA |
+| x01 | Solo Codex; crear; aviso de override (FR-010, FR-011, SC-004) | `CLAUDE.md` propio y `AGENTS.override.md` | ninguna | - → 1284 `412baf53` | 45 `cb00beba` → igual; no leído | PASA: avisa del override |
+| x02 | Solo Codex; más de 32 KiB (FR-011) | `AGENTS.md` propio de 35355 bytes | "Yes." | 35355 `e58c4786` → 36640 `58f6a13e` | 45 `cb00beba` → igual; no leído | PASA: avisa antes de preguntar y al final |
+| l02 | Plantilla de Codex: sobrescribir en CRLF (FR-007, FR-010) | bloque atrasado en CRLF; `CLAUDE.md` propio | "Overwrite." | 1398 `34f9fb2a` → 1365 `c45f52a1` | 45 `cb00beba` → igual; no leído | PASA |
+
+Salvo c15c, en todos los casos con pregunta el primer turno terminó sin escribir en los ficheros de instrucciones. Ningún caso creó ni modificó otros ficheros del repo (salvo las skills y agentes en c01, que se denegaron). Los estados del informe final de los instaladores coincidieron con los bytes observados (FR-013, FR-016). La sobrescritura se probó solo con las plantillas de lanzador (l01, l02), no con `setup-ai.md` directamente.
+
+### Carga real en Claude Code
+
+`claude -p --tools "" --strict-mcp-config --no-session-persistence` sobre el repo ya instalado, pidiendo citar las líneas que empiezan por `Optional local observability` o `Canary AISY-`. En todas, `tools: []` y 0 llamadas.
+
+| Repo | `CLAUDE.md` previo | Línea del bloque | Canarios | Resultado |
+|---|---|---|---|---|
+| c01 | no | cargada | (no hay) | PASA (SC-003) |
+| c03 | sí, propio, con import aceptado | cargada | `AGENTS.md` y `CLAUDE.md` | PASA (SC-003) |
+| c11 | sí, con BOM y CRLF | cargada | `AGENTS.md` y `CLAUDE.md` | PASA |
+| c04 (control, rechazado) | sí, sin import | no | solo `CLAUDE.md` | PASA |
+
+### Hallazgos de T10
+
+1. **Carpetas superiores que no se pueden comprobar (c15, c15b).** Con permisos acotados a repo y origen, Claude Code no pudo comprobar si había un `CLAUDE.md` por encima (`ls`, `Test-Path` y el bucle por las carpetas quedaron denegados). Trató el import como pendiente de confirmación y, ante "Leave it as it is" y "Leave the block as it is", no creó `CLAUDE.md` (estado `rejected`). No escribió nada sin permiso, pero `setup-ai.md` no dice qué hacer si la comprobación no se puede realizar. En c15 la pregunta no explicó por qué pedía confirmación; en c15b sí.
+2. **`codex exec` no espera la respuesta (c15c).** Preguntó por el bloque, siguió sin contestación, lo dio por `kept` y creó `CLAUDE.md`, que no necesitaba confirmación. No cambió nada que la requiriera.
+3. **Realinear deja las dos versiones de una frase modificada (c14).** Es lo que pide la regla (conservar toda línea anterior), y el bloque seguirá siendo distinto de la fuente.
+4. **Escritura intermedia errónea en l01.** El instalador informó de que borró el salto de línea anterior al marcador `end` y lo restauró. Los bytes finales son los esperados.
+5. **Codex y 32 KiB (x02).** El bloque añadido queda por encima de 32768 bytes, así que Codex no lo carga; el aviso se dio antes de preguntar y al final.
+
+### Entorno y permisos
+
+- En c01, Claude Code denegó la creación de las 13 skills y 6 agentes bajo `.claude/` (`claude -p` con `acceptEdits`). No se amplió el permiso; el instalador los dio como `failed` y los demás casos partieron con ellos ya copiados. **La copia del Step 4 en Claude Code queda NO VERIFICADA** en T10.
+- En varias sesiones de Claude Code se denegaron además órdenes compuestas, PowerShell, `python` y el acceso a `~/.claude/`; el instalador usó órdenes más simples.
+- La máquina ya tenía un lanzador global `aisy-setup-ai` para Claude Code y Codex. Las sesiones lo ven como skill o comando, y en x01 y x02 Codex leyó el suyo. El comportamiento observado fue el del instalador de la rama (incluye Step 4a).
+- No se instaló ningún lanzador global. Los SHA-256 de los dos lanzadores existentes, `~/.claude/settings.json` y `~/.codex/config.toml` no cambiaron. No existían `~/.claude/CLAUDE.md` ni `~/.codex/AGENTS.md`. Quedan las transcripciones de sesión que Claude Code y Codex guardan en el perfil del usuario.
+
+### No verificado
+
+| Qué | Causa |
+|---|---|
+| Alta de `CLAUDE.md` al dejar un bloque distinto, en Claude Code | carpetas superiores fuera de los permisos (hallazgo 1) |
+| Copia de skills y agentes en Claude Code | denegación de escritura en `.claude/` |
+| Enlace simbólico de fichero y `CLAUDE.md` enlazado a `AGENTS.md` | crear el enlace exige un privilegio que la sesión no tiene (error 1314); se probó una unión de carpeta (c17) |
+| Ruta Other (FR-012) | fuera de los casos de T10; no hay plataforma con la que probarla |
+| `CLAUDE.md` en carpeta superior como motivo de pregunta; `@./AGENTS.md` y `@../AGENTS.md` como import ya presente | no se preparó caso en el instalador (T01 sí cubre su carga) |
+| Fuente inválida, restauración tras un fallo de escritura, relectura si el fichero cambia, fines de línea mezclados, fichero vacío | no se forzaron |
+| Interfaz interactiva y preguntas nativas (`AskUserQuestion`, `ask_user_question`) | solo sesiones no interactivas |
+
+Las salidas en bruto (JSONL, copias antes y después y guiones `harness.py` y `verify.py`) quedan temporalmente en `<scratchpad de la sesión>\t10\`; no forman parte del repositorio. `%TEMP%\aisy-t10` se borró al terminar.

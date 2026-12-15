@@ -58,6 +58,12 @@ Estado: x
 Resumen: Las comprobaciones estáticas pasan en la rama y detectan marcadores rotos.
 Evidencia: [verification.md](verification.md#t09--comprobaciones-estáticas)
 
+### T10
+
+Estado: x
+Resumen: Las pruebas en repos desechables no muestran fallos del instalador; quedan casos no verificados y un hueco en la comprobación de carpetas superiores.
+Evidencia: [verification.md](verification.md#t10--instalación-en-repos-desechables)
+
 ## Lotes
 
 ### Lote 1
