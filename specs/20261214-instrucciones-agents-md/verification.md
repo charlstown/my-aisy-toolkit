@@ -226,3 +226,16 @@ Salvo c15c, en todos los casos con pregunta el primer turno terminó sin escribi
 | Interfaz interactiva y preguntas nativas (`AskUserQuestion`, `ask_user_question`) | solo sesiones no interactivas |
 
 Las salidas en bruto (JSONL, copias antes y después y guiones `harness.py` y `verify.py`) quedan temporalmente en `<scratchpad de la sesión>\t10\`; no forman parte del repositorio. `%TEMP%\aisy-t10` se borró al terminar.
+
+## T11 · Revisión de la entrega
+
+`judge` nativo sobre `0c2fd1e..980908d`: `VERDICT: PASS`, sin hallazgos bloqueantes. `verify-aisy-install-matrix.ps1`, `verify-aisy-prefix.ps1`, `verify-aisy-prefix.sh` y `git diff --check`: exit 0.
+
+El hallazgo 1 de T10 quedó resuelto después de las pruebas: FR-009 y `setup-ai.md` (commit `980908d`) asumen que no hay `CLAUDE.local.md` ni un `CLAUDE.md` superior cuando no se puede comprobar. Ese comportamiento no se ha vuelto a probar en sesiones reales.
+
+Observaciones no bloqueantes:
+
+- Secciones de las specs fuera de Spec impact (incluida `ui-spec.md`) aún no mencionan los ficheros de instrucciones.
+- La tabla de errores y ADR-018 de `tech-spec.md` no recogen el aviso de fichero parcial cuando falla la creación.
+- Detalles de formato en las plantillas de lanzador y en `ai-toolkit/README.md`, y una frase repetida en el bloque.
+- `.claude/CLAUDE.md` se lee sin comprobar si es un enlace.

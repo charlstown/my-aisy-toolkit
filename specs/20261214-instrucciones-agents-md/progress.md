@@ -64,6 +64,12 @@ Estado: x
 Resumen: Las pruebas en repos desechables no muestran fallos del instalador; quedan casos no verificados y un hueco en la comprobación de carpetas superiores.
 Evidencia: [verification.md](verification.md#t10--instalación-en-repos-desechables)
 
+### T11
+
+Estado: x
+Resumen: La revisión de la entrega pasa sin hallazgos bloqueantes.
+Evidencia: [verification.md](verification.md#t11--revisión-de-la-entrega)
+
 ## Lotes
 
 ### Lote 1
