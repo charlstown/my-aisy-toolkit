@@ -2,9 +2,9 @@
 
 ## `aisy-setup-ai` and this catalog
 
-The [main README](../README.md) explains how to run `aisy-setup-ai`. It is a plain-text, dependency-free instruction flow, not an executable installer: the agent reads the root `catalog.yaml` literal manifest and copies the declared bytes. For Claude Code, Codex CLI, and Both, the flow makes exactly three decisions: target, displayed profile, and optional global-launcher authorization. `both` is valid only when explicitly selected and is never inferred from folders.
+The [main README](../README.md) explains how to run `aisy-setup-ai`. It is a plain-text, dependency-free instruction flow, not an executable installer: the agent reads the root `catalog.yaml` literal manifest and copies the declared bytes. For Claude Code, Codex CLI, and Both, the flow makes three fixed decisions: target, displayed profile, and optional global-launcher authorization. It also manages the root instruction files (see [Installation destinations](#installation-destinations)); like the legacy-name cleanup, it asks about them only when something needs confirmation. `both` is valid only when explicitly selected and is never inferred from folders.
 
-**Other (experimental)** has its own instructions, [setup-other.md](../setup-other.md). It works at project scope, writes to the product's officially documented destinations, and offers no launcher. It takes agents only from `agents.claude` and omits any whose tool list the destination cannot match or narrow.
+**Other (experimental)** has its own instructions, [setup-other.md](../setup-other.md). It works at project scope, writes to the product's officially documented destinations, and offers no launcher. It takes agents only from `agents.claude` and omits any whose tool list the destination cannot match or narrow. It adds the managed block to `AGENTS.md` only if official documentation confirms that the platform reads it.
 
 Every newly installed skill uses `aisy-<name>`, except where Other renames it to meet the destination's documented rules. Existing unprefixed folders are neither migrated, renamed, nor deleted. Older `aisy.<name>` installs are listed and deleted only after confirmation. `packs.utils` is added automatically to every selected profile; it does not add a fourth decision.
 
@@ -77,15 +77,18 @@ Each profile installs the same six roles. Their responsibility is equivalent, bu
 |---|---|---|
 | Any skill | `.claude/skills/aisy-<name>/SKILL.md` | `.agents/skills/aisy-<name>/SKILL.md` |
 | Native agent | `.claude/agents/<name>.md` | `.codex/agents/<name>.toml` |
+| Repository instructions | `AGENTS.md`, imported from `CLAUDE.md` with `@AGENTS.md` | `AGENTS.md` |
 
-For a single-target installation, only that target's local directories are accessed. Explicit `both` installs both sets. After the local copy for Claude Code, Codex CLI, or Both, the third and final decision asks once whether to install the selected target's global launcher:
+The instructions are a managed block between `aisy-toolkit:begin` and `aisy-toolkit:end` markers, whose only source is [`instructions/agents-block.md`](instructions/agents-block.md), declared under `instructions` in `catalog.yaml`. Setup normally creates missing files without asking. It asks before appending the block to an existing `AGENTS.md`, adding the import to existing Claude instructions that lack it, or changing a block that differs from the source (overwrite, realign keeping what it contained, or leave). Declining to append the block or add the import leaves every instruction file untouched. A Codex CLI only run never reads or writes `CLAUDE.md`. A global launcher installed before this step existed does not manage these files until you run the setup prompt again and accept the launcher.
+
+For a single-target installation, only that target's local directories and root instruction files are accessed. Explicit `both` installs both sets. After the local copy for Claude Code, Codex CLI, or Both, the third and final decision asks once whether to install the selected target's global launcher:
 
 | Target | Global destination | Invocation |
 |---|---|---|
 | Claude Code | `~/.claude/commands/aisy-setup-ai.md` | `/aisy-setup-ai` |
 | Codex CLI | `~/.codex/skills/aisy-setup-ai/SKILL.md`; fallback `~/.agents/skills/aisy-setup-ai/SKILL.md` only if `.codex/` is absent and `.agents/` exists | `$aisy-setup-ai` |
 
-The installer never creates a missing global root. Its launchers reuse the retained local template, never fetch `setup-ai.md`, and never self-update. The final report lists created and updated paths, an unchanged count, failures with causes, automatic utils, target and profile, launcher outcome, download method, and any discovery limitation.
+The installer never creates a missing global root. Its launchers reuse the retained local template, never fetch `setup-ai.md`, and never self-update. The final report lists created and updated paths, an unchanged count, failures with causes, automatic utils, target and profile, launcher outcome, the state of `AGENTS.md` and `CLAUDE.md`, download method, and any discovery limitation.
 
 ## Feature identity and plan format v1
 

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Setup now adds a managed instruction block to the root `AGENTS.md`, sourced
+  from `ai-toolkit/instructions/agents-block.md` and declared in
+  `catalog.yaml` under `instructions`. For Claude Code, `CLAUDE.md` imports it
+  with `@AGENTS.md`; Codex CLI only runs never touch `CLAUDE.md`, and the
+  **Other** route adds the block only when official documentation confirms
+  that the platform reads `AGENTS.md`.
+
+### Changed
+
+- Setup asks before appending the block to an existing `AGENTS.md`, adding
+  the import to existing Claude instructions, or changing a block that differs
+  from the source. The three fixed decisions of a run are unchanged.
+- Previously installed `aisy-setup-ai` launchers do not perform this step:
+  run the setup prompt again and accept the launcher to replace them.
+
 ## [1.0.0] - 2026-08-03
 
 ### Added

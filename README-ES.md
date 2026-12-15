@@ -45,9 +45,9 @@ Fetch and follow the setup instructions at https://raw.githubusercontent.com/cha
 
 Tu agente descarga las instrucciones de texto plano, las sigue y te entrega un informe final. No hay nada que descargar, ningún gestor de paquetes ni instalador ejecutable: el agente copia los archivos literales del catálogo (**Otros**, más abajo, puede adaptarlos). `catalog.yaml` conserva su ubicación como manifiesto literal único en la raíz del repositorio.
 
-Para Claude Code, Codex CLI o `both` explícito, `aisy-setup-ai` pide el destino, un perfil mostrado y una autorización opcional para el launcher global después de la instalación local. Añade `packs.utils` automáticamente. Si eliges un único destino, solo accede a sus directorios. Selecciona `both` explícitamente para instalar en ambos.
+Para Claude Code, Codex CLI o `both` explícito, `aisy-setup-ai` pide el destino, un perfil mostrado y una autorización opcional para el launcher global después de la instalación local. Añade `packs.utils` automáticamente. Si eliges un único destino, solo accede a sus directorios y a los ficheros de instrucciones de la raíz descritos en [Cosas a saber](#-cosas-a-saber). Selecciona `both` explícitamente para instalar en ambos.
 
-Elige **Otros (experimental)** para indicar un producto y, cuando haga falta, su variante o versión. El agente sigue entonces [setup-other.md](setup-other.md) (en inglés): consulta la documentación oficial y muestra las copias compatibles, las adaptaciones y las omisiones antes de escribir en el repositorio elegido. Los agentes parten de las definiciones de Claude Code y se omiten si el destino no puede limitar sus herramientas al menos tanto como ellas. Pide permiso para sustituir archivos diferentes e informa por separado de la escritura, la detección y la ejecución. Esta opción instala en el ámbito del proyecto.
+Elige **Otros (experimental)** para indicar un producto y, cuando haga falta, su variante o versión. El agente sigue entonces [setup-other.md](setup-other.md) (en inglés): consulta la documentación oficial y muestra las copias compatibles, las adaptaciones y las omisiones antes de escribir en el repositorio elegido. Los agentes parten de las definiciones de Claude Code y se omiten si el destino no puede limitar sus herramientas al menos tanto como ellas. Pide permiso para sustituir archivos diferentes e informa por separado de la escritura, la detección y la ejecución. Añade el bloque gestionado a `AGENTS.md` solo si la documentación oficial confirma que la plataforma lo lee, y nunca toca `CLAUDE.md`. Esta opción instala en el ámbito del proyecto.
 
 Las nuevas skills usan `aisy-<name>` (**Otros** puede renombrarlas para cumplir las reglas documentadas del destino) y las carpetas históricas sin prefijo no se migran, renombran ni eliminan. Consulta el [catálogo detallado](ai-toolkit/README.md) antes de instalar.
 
@@ -155,6 +155,7 @@ my-aisy-toolkit/
 ├── ai-toolkit/
 │   ├── skills/          # fuentes compartidas y literales SKILL.md
 │   ├── agents/          # Markdown nativo de Claude y TOML nativo de Codex
+│   ├── instructions/    # bloque gestionado que setup añade a AGENTS.md
 │   └── observability/   # escritor opcional por hooks y su script de activación, setup-ai no lo instala
 ├── catalog.yaml
 ├── setup-ai.md
@@ -166,16 +167,20 @@ my-aisy-toolkit/
 
 **Reinstalar o actualizar.** Volver a ejecutar setup trae el último catálogo y actualiza únicamente los destinos `aisy-` seleccionados cuyos bytes literales hayan cambiado. No migra, renombra ni elimina instalaciones históricas sin prefijo. Si encuentra los nombres antiguos con punto (`aisy.<name>`, incluido el launcher global antiguo), los lista y solo los elimina si lo confirmas; en caso contrario quedan duplicados.
 
+**Instrucciones del repositorio.** Setup también añade al `AGENTS.md` de la raíz un bloque gestionado, entre los marcadores `aisy-toolkit:begin` y `aisy-toolkit:end`, que explica a tu agente qué se ha instalado y que la observabilidad local es opcional. Para Claude Code, `CLAUDE.md` lo importa con `@AGENTS.md`. Los ficheros que faltan se crean normalmente sin preguntar. Setup hace una sola pregunta, y solo cuando hace falta, antes de añadir el bloque al final de un `AGENTS.md` existente, de añadir el import cuando tus instrucciones de Claude no lo tienen o de cambiar un bloque distinto del actual (sobrescribirlo, realinearlo conservando lo que hayas añadido o dejarlo como está). Si rechazas añadir el bloque o el import, no se crea ni se modifica ningún fichero de instrucciones. No cambia nada de lo que hayas escrito fuera del bloque. Un fichero que sea un enlace o tenga los marcadores rotos se deja como está y se informa. Las ejecuciones solo de Codex CLI no leen ni escriben `CLAUDE.md`, y las instalaciones para Codex CLI avisan cuando `AGENTS.override.md` o un `AGENTS.md` de más de 32 KiB pueden impedir que Codex cargue el bloque.
+
+**Launchers ya instalados.** Un launcher global `aisy-setup-ai` instalado antes de que existiera este paso no gestiona estos ficheros. Vuelve a ejecutar el prompt de [Instalación rápida](#-instalación-rápida) y acepta el launcher para sustituirlo.
+
 **Destinos locales y launcher**
 
-| Destino | Skills locales | Agentes nativos | Launcher global opcional |
-|-------|--------------|---------------|--------------------------|
-| Claude Code | `.claude/skills/aisy-<name>/SKILL.md` | `.claude/agents/<name>.md` | `~/.claude/commands/aisy-setup-ai.md` → `/aisy-setup-ai` |
-| Codex CLI | `.agents/skills/aisy-<name>/SKILL.md` | `.codex/agents/<name>.toml` | `~/.codex/skills/aisy-setup-ai/SKILL.md` → `$aisy-setup-ai`; alternativa `~/.agents/skills/aisy-setup-ai/SKILL.md` solo si `.codex/` no existe y `.agents/` sí |
+| Destino | Skills locales | Agentes nativos | Instrucciones de la raíz | Launcher global opcional |
+|-------|--------------|---------------|--------------------------|--------------------------|
+| Claude Code | `.claude/skills/aisy-<name>/SKILL.md` | `.claude/agents/<name>.md` | `AGENTS.md`, importado desde `CLAUDE.md` | `~/.claude/commands/aisy-setup-ai.md` → `/aisy-setup-ai` |
+| Codex CLI | `.agents/skills/aisy-<name>/SKILL.md` | `.codex/agents/<name>.toml` | `AGENTS.md` | `~/.codex/skills/aisy-setup-ai/SKILL.md` → `$aisy-setup-ai`; alternativa `~/.agents/skills/aisy-setup-ai/SKILL.md` solo si `.codex/` no existe y `.agents/` sí |
 
 El launcher global se ofrece una sola vez, después de la instalación local, y únicamente para el destino elegido (con `both` explícito, una vez para los dos destinos seleccionados). Si falta la raíz global se informa y no se crea. Los launchers no descargan `setup-ai.md` ni se autoactualizan.
 
-El informe final indica las rutas creadas y actualizadas, cuenta los artefactos sin cambios, detalla los fallos y separa las utils automáticas, el destino y perfil confirmados, el resultado del launcher, el método de descarga y cualquier limitación de descubrimiento. El código de la aplicación se deja intacto.
+El informe final indica las rutas creadas y actualizadas, cuenta los artefactos sin cambios, detalla los fallos, da el estado de `AGENTS.md` y `CLAUDE.md` y separa las utils automáticas, el destino y perfil confirmados, el resultado del launcher, el método de descarga y cualquier limitación de descubrimiento. El código de la aplicación se deja intacto.
 
 ## 🤝 Código de conducta
 
