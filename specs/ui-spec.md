@@ -4,7 +4,7 @@
 > | **Status** | 🟢 Locked for F1.4 |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-13 |
+> | **Updated** | 2026-12-15 |
 > | **Version** | v0.1 |
 
 ---
@@ -56,7 +56,7 @@ Referencia de estilo: [FlorianBruniaux/claude-code-ultimate-guide](https://githu
 
 #### Quick start como sección principal (no como "Install" separado)
 
-El bloque de instalación (one-liner y copy-paste) vive **dentro** de Quick start para que instalar y arrancar formen un único flujo de menos de 2 minutos. Antes del primer comando (`/constitution`), un párrafo presenta **Other (experimental)** y enlaza `setup-other.md`. El usuario elige Other e indica en texto libre el producto y, cuando haga falta, su variante o versión. El párrafo explica que el agente consulta la documentación oficial, muestra qué se copiará, adaptará u omitirá, y pide autorización antes de sustituir cada archivo distinto. La ruta es de ámbito de proyecto, deriva los agentes de Claude Code y solo los instala si el destino puede restringir sus herramientas al menos igual. El informe distingue escritura, detección y ejecución.
+El bloque de instalación (one-liner y copy-paste) vive **dentro** de Quick start para que instalar y arrancar formen un único flujo de menos de 2 minutos. Antes del primer comando (`/constitution`), un párrafo presenta **Other (experimental)** y enlaza `setup-other.md`. El usuario elige Other e indica en texto libre el producto y, cuando haga falta, su variante o versión. El párrafo explica que el agente consulta la documentación oficial, muestra qué se copiará, adaptará u omitirá, y pide autorización antes de sustituir cada archivo distinto. La ruta es de ámbito de proyecto, deriva los agentes de Claude Code y solo los instala si el destino puede restringir sus herramientas al menos igual. Añade el bloque gestionado a `AGENTS.md` solo si la documentación oficial confirma que la plataforma lo lee, y nunca toca `CLAUDE.md`. El informe distingue escritura, detección y ejecución.
 
 ```
 ## ⚡ Quick start
@@ -157,6 +157,7 @@ my-aisy-toolkit/
 ├── ai-toolkit/
 │   ├── skills/
 │   ├── agents/
+│   ├── instructions/    # bloque gestionado que setup añade a AGENTS.md
 │   └── observability/   # hooks opcionales y script de activación
 ├── catalog.yaml
 ├── setup-ai.md

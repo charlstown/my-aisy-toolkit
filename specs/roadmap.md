@@ -15,7 +15,7 @@
 
 | ID | Feature | Depends on | Status | Issue |
 |---|---|---|---|---|
-| F3.1 | Instalar instrucciones del toolkit en AGENTS.md y CLAUDE.md | — | 📝 Specified | [#82](https://github.com/charlstown/my-aisy-toolkit/issues/82) |
+| F3.1 | Instalar instrucciones del toolkit en AGENTS.md y CLAUDE.md | — | ✅ Done 2026-12-15 | [#82](https://github.com/charlstown/my-aisy-toolkit/issues/82) |
 
 **Gate**
 

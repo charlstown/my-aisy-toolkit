@@ -4,7 +4,7 @@
 > | **Status** | 🟡 Draft |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-14 |
+> | **Updated** | 2026-12-15 |
 > | **Version** | v0.1 |
 
 ## 🎯 Vision
@@ -209,11 +209,13 @@ Next-step suggestions use the active session's invocation form: `/aisy-<name>` i
 
 Verifying the repository installation means checking the selected target's expected `aisy-<name>` skills and native agents against their literal sources. Downloaded bytes are verified with a transient SHA-256 after copy; no integrity metadata is persisted in `catalog.yaml`. Temporary staging, if needed, is limited to `.claude/.aisy-setup-tmp/` or `.agents/.aisy-setup-tmp/` for the confirmed target and removed at completion. For an authorized global launcher, path, bytes, transient SHA-256 and frontmatter are sufficient; discovery is checked only when available and otherwise reported as a limitation.
 
+For the root instruction files, success means the managed block in `AGENTS.md` (and, for Claude Code, the `@AGENTS.md` import in `CLAUDE.md`) is read back after writing, with every byte outside the block or appended line preserved.
+
 For **Other (experimental)**, compare direct copies to their source SHA-256 and adaptations to the validated output, with every difference assigned to a documented transformation. Use the platform's documented detection and execution checks when available and record `unverified` for unavailable checks.
 
 **Logging**
 
-`setup-ai` does not generate persistent logs. Its final conversational report lists created and updated paths, counts unchanged artifacts without listing them, and details every failure and cause. It separately identifies automatic utils, the global launcher result, the download method, and any unavailable discovery check.
+`setup-ai` does not generate persistent logs. Its final conversational report lists created and updated paths, counts unchanged skills and agents without listing them, and details every failure and cause. It also states individually the state of `AGENTS.md` and `CLAUDE.md` (`created`, `updated`, `unchanged`, `rejected`, `kept`, `skipped` or `failed`, with its cause; `CLAUDE.md` is omitted in Codex-only and Other runs) and any Codex warning. It separately identifies automatic utils, the global launcher result, the download method, and any unavailable discovery check.
 
 When enabled, optional observability writes versioned JSONL under `aisy/observability/logs/` in the shared Git directory. Each writer has its own files. Rotation and retention are configurable, and cleanup touches only closed files. Schema v1 records the metadata available from native events. Diagnostic capture adds error classifications. Prompts, responses, tool input and output, secrets, and error messages are excluded. Write failures are silent so the agent can continue.
 
@@ -221,8 +223,8 @@ When enabled, optional observability writes versioned JSONL under `aisy/observab
 
 | Deliverable | Description |
 |:-----------:|-------------|
-| 💻 **Catalog (source code)** | Shared skills at `/ai-toolkit/skills/<name>/SKILL.md`, copied literally to `aisy-<name>` destinations; native agents at `/ai-toolkit/agents/claude/*.md` and `/ai-toolkit/agents/codex/*.toml`; root `/catalog.yaml` declares profile membership and every literal source path, without persistent hashes or integrity metadata. Utils use the same shared-skill structure and are installed automatically. |
-| 🛠️ **setup-ai** | One-liner and copy-paste installation instructions, with delegation to `setup-other.md` for the experimental route. |
+| 💻 **Catalog (source code)** | Shared skills at `/ai-toolkit/skills/<name>/SKILL.md`, copied literally to `aisy-<name>` destinations; native agents at `/ai-toolkit/agents/claude/*.md` and `/ai-toolkit/agents/codex/*.toml`; the managed instructions block at `/ai-toolkit/instructions/agents-block.md`; root `/catalog.yaml` declares profile membership and every literal source path, without persistent hashes or integrity metadata. Utils use the same shared-skill structure and are installed automatically. |
+| 🛠️ **setup-ai** | One-liner and copy-paste installation instructions, including management of the root `AGENTS.md` block and the `CLAUDE.md` import, with delegation to `setup-other.md` for the experimental route. |
 | 🧪 **setup-other** | Experimental, project-level installer instructions with official documentation, a preview, per-conflict authorization, and results by stage. |
 | 🔭 **Local observability** | Optional native hooks, PowerShell scripts, and setup instructions in `ai-toolkit/observability/`, distributed separately from the installation catalog. |
 | 🔁 **Unattended runner** | Optional Python script in `tools/unattended/` that runs a plan in bounded sessions, distributed separately from the installation catalog. |
@@ -242,6 +244,7 @@ When enabled, optional observability writes versioned JSONL under `aisy/observab
 > │   ├── agents/
 > │   │   ├── claude/      # Native Claude Code agent (*.md)
 > │   │   └── codex/       # Native Codex agent (*.toml)
+> │   ├── instructions/    # agents-block.md: managed block installed in the target's AGENTS.md
 > │   └── observability/   # Opt-in hooks, activation, and documentation
 > ├── tools/
 > │   └── unattended/      # Optional unattended plan runner and its tests
