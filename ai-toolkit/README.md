@@ -281,16 +281,16 @@ En una sesión interactiva, el escritor comprueba la suscripción antes de cada 
 
 Lee los ficheros de la versión admitida e ignora sus campos desconocidos. Si un fichero está incompleto o los campos requeridos aún no se pueden interpretar, vuelve a leerlo en el siguiente sondeo. Conserva la ruta de procedencia al reconciliar ejecuciones. Dentro del clon, las claves de deduplicación son (`plan`, `exec`). Si observas más de un cierre para la misma ejecución, conserva el primero válido asociado al inicio. Si se retira el worktree, descarta su registro de la vista actual.
 
-Las siguientes reglas se aplican sin latidos. El estado persistido del plan prevalece ante cualquier discrepancia.
+Las siguientes reglas se aplican sin latidos. El estado persistido del plan prevalece ante cualquier discrepancia. Resuelve primero los cierres D1 y D2. Para los inicios sin cierre, comprueba D4 a D6 antes de distinguir los inicios superados (D3) de los conflictos entre ejecuciones vigentes (D8). Aplica D7 solo a una ejecución vigente sin conflicto.
 
 1. **D1. Cierre explícito.** Correlaciona el primer cierre válido por (`plan`, `exec`) y verifica que su `task` coincide con el inicio. Usa el desenlace registrado.
 2. **D2. Cierre por resultado.** Si falta el cierre, busca el primer commit de resultado verificable de ese `Txx` después de `baseline` en la historia de la rama del plan. Verifica la ascendencia con `git merge-base --is-ancestor <baseline> <branch>`. Inspecciona la historia con `git log --full-history --ancestry-path --reverse <baseline>..<branch> -- <plan-path>`. Coteja el asunto de 4d y el bloque de la tarea con `git show <commit>:<plan-path>`. El desenlace se deriva del estado de ese bloque aunque HEAD se haya movido.
-3. **D3. Inicio superado.** Si falta cierre explícito o derivado, un inicio posterior del mismo plan supera el anterior. Un `exec` mayor establece el orden dentro de la misma serie del worktree, sujeto a D8.
+3. **D3. Inicio superado.** Clasifica como superado un inicio sin cierre que perdió vigencia según D4 a D6 si hay un inicio posterior verificable del mismo plan. En una misma serie del worktree, un `exec` mayor demuestra que el inicio es posterior. Ese ordinal solo ordena los inicios. Si falta un sucesor verificable, conserva la clasificación obsoleta de D4 a D6.
 4. **D4. Worktree obsoleto.** El inicio restante es obsoleto si el worktree desapareció o dejó de tener la rama declarada en el plan efectivo. Comprueba la ruta y la rama con `git worktree list --porcelain`.
 5. **D5. Base obsoleta.** El inicio restante es obsoleto si el `HEAD` allí indicado difiere de `baseline`.
 6. **D6. Tarea resuelta.** El inicio restante es obsoleto si el plan efectivo tiene la tarea en `[x]` o `[-]`.
 7. **D7. Actividad sin confirmar.** El inicio restante se presenta como «iniciada, sin confirmar», salvo que el consumidor aporte su propia señal de vida. Si supera el tiempo máximo configurable del consumidor sin confirmación, se presenta como «posiblemente interrumpida».
-8. **D8. Conflicto incierto.** Tras comprobar cierres y obsolescencia, si hay dos ejecuciones abiertas del mismo plan cuya sucesión no se puede establecer o existe evidencia de solapamiento, prevalece el conflicto sobre D3 y D7. La actividad queda sin confirmar.
+8. **D8. Conflicto incierto.** Si quedan dos o más ejecuciones vigentes y sin cierre del mismo plan tras comprobar D1, D2 y D4 a D6, ninguna puede confirmarse. Esto incluye dos inicios de la misma serie con distinta numeración, igual base vigente y ambas tareas pendientes.
 
 ### Reglas de diseño
 

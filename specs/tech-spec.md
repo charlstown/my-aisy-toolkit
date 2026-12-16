@@ -578,14 +578,16 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 
 **Derivación para consumidores**
 
+Resolver primero D1 y D2. Comprobar la vigencia de los inicios sin cierre con D4 a D6. Aplicar D3 a los inicios que perdieron vigencia y D8 a las ejecuciones que siguen vigentes. Aplicar D7 solo a una ejecución vigente sin conflicto.
+
 1. **D1. Cierre explícito.** En el clon, correlacionar por (`plan`, `exec`) y exigir el mismo `task` para el inicio y el cierre. Conservar el primer cierre válido de cada ejecución. El estado persistido del plan prevalece ante una discrepancia.
 2. **D2. Cierre por resultado.** Si falta el cierre, buscar el primer commit de resultado verificable de ese `Txx` posterior a `baseline` en la historia de la rama del plan, cotejando el asunto de 4d y el bloque de resultado del plan en ese commit. Derivar el desenlace de ese bloque aunque el HEAD se haya movido.
-3. **D3. Inicio superado.** Si falta cierre explícito o derivado, un inicio posterior del mismo plan supera el anterior. Dentro de la misma serie del worktree, un `exec` mayor establece ese orden.
+3. **D3. Inicio superado.** Si un inicio sin cierre perdió vigencia según D4 a D6, clasificarlo como superado cuando haya un inicio posterior verificable del mismo plan. Dentro de la misma serie del worktree, un `exec` mayor ordena los inicios. Si falta un sucesor verificable, se mantiene la clasificación obsoleta.
 4. **D4. Worktree obsoleto.** Si el worktree desapareció o dejó de tener la rama declarada en el plan efectivo, el inicio restante es obsoleto.
 5. **D5. Base obsoleta.** Si el HEAD del worktree difiere de `baseline`, el inicio restante es obsoleto.
 6. **D6. Tarea resuelta.** Si la tarea ya está `[x]` o `[-]` en el plan efectivo, el inicio restante es obsoleto.
 7. **D7. Actividad sin confirmar.** El inicio restante se presenta como «iniciada, sin confirmar», salvo señal de vida propia del consumidor. Si supera el tiempo máximo del consumidor sin confirmación, se presenta como «posiblemente interrumpida». El toolkit no emite latidos.
-8. **D8. Conflicto incierto.** Si tras verificar cierres y obsolescencia se observan dos ejecuciones abiertas del mismo plan cuya sucesión no puede establecerse, o hay evidencia de solapamiento, prevalece el conflicto sobre D3 y D7. Se conserva la procedencia de los ficheros al detectar el conflicto y se deja toda actividad sin confirmar.
+8. **D8. Conflicto incierto.** Dos o más ejecuciones vigentes y sin cierre del mismo plan tras aplicar D1, D2 y D4 a D6 quedan sin confirmar. Esto incluye dos inicios en la misma serie con valores distintos de `exec`, igual base vigente y ambas tareas pendientes. Se conserva la procedencia de los ficheros al detectar el conflicto.
 
 **Reglas de diseño comprobables**
 
