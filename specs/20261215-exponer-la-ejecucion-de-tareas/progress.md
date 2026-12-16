@@ -64,6 +64,12 @@ Estado: x
 Resumen: Pasaron el script de contrato y las 38 pruebas del runner.
 Evidencia: [T10](plan.md)
 
+### T11
+
+Estado: x
+Resumen: Se alinearon los ADR-013 a ADR-017 con la decisión del registro.
+Evidencia: [T11](plan.md)
+
 ## Lotes
 
 ### Lote 1

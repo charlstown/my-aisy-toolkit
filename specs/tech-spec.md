@@ -474,6 +474,7 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 
 - Each plan runs in its own worktree on its declared branch. Without worktree support execution stops; there is no `git checkout -b` fallback.
 - One writer per plan owns `plan.md`, `progress.md`, Git and publication: the orchestrator in sequential mode, the plan's worker in parallel mode (the coordinator only reads and summarizes). Task agents edit their task's files and return a report. A parallel worker never asks questions; it stops and reports. If workers cannot dispatch task agents and the judge, execution is sequential.
+- El escritor del plan es también el único emisor del registro de ejecución opcional en su worktree ([ADR-019](#adr-019-presence-activated-execution-record-in-the-plan-worktree)).
 - The plan folder is imported from the main working tree, which is never written, comparing paths and Git blob hashes (so line-ending filters do not cause false differences). A copy whose provenance cannot be established stops the plan.
 - The first dispatch of a task needs a clean worktree. Each `[x]` or `[blocked]` result is one commit with the plan block, its progress entry and the task's changes (`{type}: {id} {Txx} {title}`, without issue-closing syntax).
 - Commits use a validated tree: stage only approved paths, `write-tree`, load that tree into a temporary index (`GIT_INDEX_FILE`), commit with hooks active and no pathspec, then verify parent, tree, real index and files.
@@ -491,7 +492,8 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 - Agents receive only the frontmatter, preamble, current batch heading, their task block, the requirements path and the progress record.
 - Dependencies come only from `depends_on`. Cycles, absent, blocked or unrecorded dependencies stop dependents while other plans continue. Shared files only raise a merge-conflict warning.
 - Publication requires a complete, committed, clean and approved plan. The PR follows the repository's base and title conventions (or the verified remote default branch) and cites `Refs #N`, never closing keywords. A complete but undelivered plan can be resumed for finalization only.
-- The worktree is removed from the main repository, without `--force`, only after verified publication and when it has no changes or files, ignored ones included. The branch is kept.
+- The worktree is removed from the main repository, without `--force`, only after verified publication and when the checks in Step 5c find no changes or files. The branch is kept.
+- El paso 5c solo exime `.aisy/execution` de la comprobación de archivos ignorados. La comprobación de cambios y archivos sin seguimiento sigue abarcando todo el worktree ([ADR-019](#adr-019-presence-activated-execution-record-in-the-plan-worktree)).
 
 **Context**: A textual claim of completion was enough to mark a task, and inferred dependencies were unreliable. Closing keywords would close the issue on merge before `clean-feature` audits the delivery. `git worktree remove` silently deletes ignored files, and on Windows running it from inside the worktree fails after emptying it.
 
@@ -505,11 +507,14 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 
 **Consequences**: Unmarked older plans keep their previous behavior. Missing or stale approval evidence blocks publication and defers cleanup.
 
+El registro de ejecución opcional describe actividad local y se conserva fuera de Git. La memoria persistida de tareas y lotes se sigue leyendo de `progress.md` ([ADR-019](#adr-019-presence-activated-execution-record-in-the-plan-worktree)).
+
 ### ADR-016: Separate Python runner for bounded unattended sessions
 
 **Decision**: `tools/unattended/aisy_unattended.py --plan <plan.md> --runtime claude|codex --max-sessions <N> [--session-timeout <s>]` (default 3600) launches one session at a time, each processing at most one task or review correction, with no push, PR or worktree removal. The plan must belong to a linked worktree. The prompt goes through stdin, arguments are a list without a shell, `.cmd`/`.bat` launchers are rejected, no model is pinned, and a timeout or Ctrl+C kills the session's process tree.
 
 - **Result contract**: exactly `{"status": "continue"|"done"|"blocked", "reason": string}`, non-empty reason when blocked, no duplicate keys. The runner revalidates it even when the runtime enforces the schema.
+- Antes de cada sesión, el runner comprueba si existe el directorio de suscripción. Si existe, añade la línea `Registro de ejecución: activado` al prompt. La sesión emite los eventos ([ADR-019](#adr-019-presence-activated-execution-record-in-the-plan-worktree)).
 - **Claude adapter**: `claude -p --permission-prompts none --permission-mode acceptEdits --output-format json --json-schema <schema> --no-session-persistence`; only `structured_output` of a successful envelope is read. No `--dangerously-skip-permissions`, `bypassPermissions` or `--bare` (the last one ignores the subscription login and `CLAUDE.md`).
 - **Codex adapter**: `codex exec -c 'approval_policy="never"' --ephemeral -s workspace-write -C <worktree> --output-schema <file> -o <file> -`. The global `-a never` was not honored in testing.
 - **`done`** is accepted only with a clean worktree, every task in `HEAD` resolved and, for marked plans, every batch `approved` with a final `PASS`. The full diff gate stays in the skills.
@@ -522,6 +527,8 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 ### ADR-017: Simplified commits for unattended mode, Claude Code only
 
 **Decision**: Unattended sessions replace the temporary-index protocol with plain, literal, single `git` commands (no environment variables, substitution, chaining or redirection): check branch, `HEAD` and an empty index, `git add -A -- <approved paths>`, verify the index, `git commit -m` with hooks, then verify the result. A mismatch or permission denial ends `blocked` without trying another command form. The user must allow `Bash(git add *)` and `Bash(git commit *)`, plus any other command a task needs. Codex CLI is not supported in this mode.
+
+La regla de permisos requeridos exime las escrituras opcionales del registro. Si se deniega una, el registro se desactiva en silencio para el resto de la sesión y la tarea sigue su flujo habitual ([ADR-019](#adr-019-presence-activated-execution-record-in-the-plan-worktree)).
 
 **Context**: Claude Code denied the commands that use `GIT_INDEX_FILE` even with `Bash(git *)` allowed, and permissions were not to be widened. In a linked worktree the Git directory lies outside Codex's `workspace-write` sandbox, so it cannot create `index.lock`; the sandbox is not widened either.
 
