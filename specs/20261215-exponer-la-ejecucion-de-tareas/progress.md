@@ -113,3 +113,8 @@ Requisitos: 057137e827cff71c410ba6771db24ea28a49facb
 Resultado: CHANGES_REQUESTED
 - Hallazgo 1 (T08, .github/scripts/verify-execution-record.ps1:39): Test-Record acepta Aisy_Execution en lugar de aisy_execution. Validar nombres exactos de las claves obligatorias comunes y específicas. Añadir una mutación representativa y conservar tolerancia a campos desconocidos.
 
+#### Ronda 2
+Punta: 8fbf96680048e9e412e9df18f9c4c0cd9f8d3c7f
+Requisitos: 057137e827cff71c410ba6771db24ea28a49facb
+Resultado: in_progress
+
