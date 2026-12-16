@@ -46,6 +46,12 @@ Estado: x
 Resumen: La prueba existente verifica activación al aparecer el directorio entre sesiones.
 Evidencia: [T07](plan.md)
 
+### T08
+
+Estado: x
+Resumen: Se añadieron fixtures del contrato v1 y verificaciones sobre repositorios Git desechables.
+Evidencia: [T08](plan.md)
+
 ## Lotes
 
 ### Lote 1
