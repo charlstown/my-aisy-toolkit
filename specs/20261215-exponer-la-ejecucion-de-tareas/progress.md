@@ -52,6 +52,12 @@ Estado: x
 Resumen: Se añadieron fixtures del contrato v1 y verificaciones sobre repositorios Git desechables.
 Evidencia: [T08](plan.md)
 
+### T09
+
+Estado: x
+Resumen: Se incorporó el script de contrato al job Windows de verify.yml.
+Evidencia: [T09](plan.md)
+
 ## Lotes
 
 ### Lote 1

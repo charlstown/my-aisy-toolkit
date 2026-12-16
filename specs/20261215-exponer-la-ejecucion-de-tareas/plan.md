@@ -71,7 +71,8 @@ Batch review: required
 - [x] T08 · @test-developer · Escribir el script de contrato del registro: Crear .github/scripts/verify-execution-record.ps1 (PowerShell 5.1, estilo de verify-observability.ps1) con repos desechables: fixtures de esquema (un caso por campo, campo desconocido ignorado, fichero incompleto no visible), D1–D8 con un caso cada una, dos planes concurrentes, autoignorado y guarda de `.aisy` versionado, exención de 5c limitada, retirada sin `--force` y grep de neutralidad nominal.
   - Check: Valida los ejemplos JSON publicados contra el esquema sin comparar texto del README; otro fichero ignorado sigue impidiendo la retirada.
   - Evidence: powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1: código 0, PASS para esquema, D1–D8, ciclo del worktree y neutralidad.
-- [ ] T09 · @code-developer · Añadir el script de contrato a verify.yml: Añadir a .github/workflows/verify.yml, en el job Windows, un paso que ejecute `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1`, conservando los tres pasos existentes.
+- [x] T09 · @code-developer · Añadir el script de contrato a verify.yml: Añadir a .github/workflows/verify.yml, en el job Windows, un paso que ejecute `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1`, conservando los tres pasos existentes.
+  - Evidence: git diff --check: código 0; Test-Path de verify-execution-record.ps1 verdadero; diff añade solo un paso en el job Windows.
 - [ ] T10 · @tester · Ejecutar el script de contrato y la suite del runner: Ejecutar `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1` y `py -3 -m unittest discover -s tools/unattended -p "test_*.py"`; informar fallos con su reproducción. Si algo falla, devolverlo al lote para corregir antes de seguir.
 
 ## Lote 4 · Specs alineadas
