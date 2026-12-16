@@ -16,6 +16,12 @@ Estado: x
 Resumen: Se publicó el contrato del registro v1 con ejemplos y reglas de lectura.
 Evidencia: [T02](plan.md)
 
+### T03
+
+Estado: x
+Resumen: Se documentó la activación del registro, el marcador autoignorado y la reserva del ordinal.
+Evidencia: [T03](plan.md)
+
 ## Lotes
 
 ### Lote 1
