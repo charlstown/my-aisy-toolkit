@@ -551,6 +551,56 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 - (-) Codex may not load a block appended to a long `AGENTS.md`, or any block when `AGENTS.override.md` exists.
 - Mitigation: Codex targets warn before asking and again in the report.
 
+### ADR-019: Presence-activated execution record in the plan worktree
+
+**Decisión**. El escritor de ADR-013 publica actividad local mediante un registro opcional y separado. Los estados persistidos siguen en `plan.md` y la memoria de tareas y lotes en `progress.md` (ADR-015). La gramática v1 se conserva. El consumidor usa [Reading precedence](../ai-toolkit/README.md#reading-precedence) y cruza el registro con la [proyección JSONL](../ai-toolkit/README.md#jsonl-projection) por (`plan`, `task`).
+
+**Activación y almacenamiento**
+
+- La identidad del clon es su directorio Git común, obtenido con `git rev-parse --path-format=absolute --git-common-dir`. La identidad del worktree es su ruta en `git worktree list --porcelain`. El emisor comprueba la presencia del directorio `<git-common-dir>/aisy/execution/` sin inspeccionar su contenido. Quitar el directorio desactiva la emisión.
+- En interactivo se comprueba la suscripción antes de cada escritura. En paralelo el coordinador comunica su comprobación a cada worker y solo los workers emiten. En desatendido el runner comprueba la presencia antes de cada sesión y, si está activa, añade `Registro de ejecución: activado` al prompt. Solo la sesión emite.
+- Cada evento ocupa una línea JSON en `<W>/.aisy/execution/<plan>/NNNN-start.json` o `NNNN-end.json`. Antes de emitir, el escritor comprueba que `git ls-files -- .aisy` no devuelve rutas. Crea `<W>/.aisy/execution/.gitignore` con una sola regla `*` antes de cualquier evento. Un marcador con otro contenido desactiva la emisión.
+- El escritor usa la herramienta nativa de ficheros, sin shell, hooks, PID ni variables de entorno para emitir. Crea cada fichero una vez. Una comprobación o escritura fallida, una colisión o una denegación desactiva el registro en silencio para el resto de la sesión, sin reintento ni cambio en el resultado del plan. La exención de 5c cubre exclusivamente `.aisy/execution`. Los eventos desaparecen con el worktree al retirarlo conforme a ese paso.
+- Para asignar `exec` se consultan únicamente los nombres de las entradas `NNNN-start.json` o `NNNN-end.json` del directorio del plan, incluyendo nombres ocupados por escrituras parciales. Se toma el mayor ordinal más uno, o `1` si no hay entradas, y se comprueba que ambos nombres de destino están libres. Se usa el ordinal en memoria hasta el cierre. Los nombres sirven solo para reservar rutas de escritura. El escritor no abre los JSON, no usa el registro para seleccionar tareas ni deriva estados de él. Si no puede comprobar los nombres de forma fiable o se llega al límite de `9999`, aplica fallo silencioso. La numeración se conserva mientras exista ese directorio en el worktree. Tras retirar el worktree termina la serie local.
+
+**Esquema v1**
+
+- Campos comunes de ambos eventos. `aisy_execution` es el entero `1`, `kind` es `"task"`, `event` coincide con el sufijo del fichero (`"start"` o `"end"`), `plan` es el ID v1 y `task` es su identificador `Txx`. `exec` es un entero entre `1` y `9999` con cuatro dígitos en el nombre del fichero, rellenados con ceros a la izquierda.
+- Un inicio lleva `baseline`, el ID completo del commit base verificado en 4a. Puede llevar `agent`, la asignación del plan sin `@`, y `mode`, uno de `sequential`, `parallel` o `unattended`. Los opcionales se omiten cuando no se consignan.
+- Un cierre lleva `outcome`. Para `completed` o `blocked`, requiere `commit` con el ID completo del commit de resultado verificado y omite `cause`. Para `stopped`, omite `commit` y puede llevar `cause` con uno de estos valores: `review_required` (parada para revisión), `dispatch_unavailable` (ejecutor no disponible), `result_unverified` (fallo al registrar o verificar el resultado), `permission_denied` (permiso requerido por el flujo de la tarea, ajeno a la emisión) u `other` (otra parada controlada). Si aplican varios, se registra el que determinó la parada.
+- No se guardan explicaciones, evidencias ni marcas de tiempo. El consumidor usa el mtime del fichero como hora aproximada del evento. Omite campos desconocidos en versiones admitidas y pospone los ficheros incompletos hasta el siguiente sondeo.
+
+**Ciclo de vida**
+
+1. El escritor emite el inicio tras las comprobaciones de 4a, justo antes del primer despacho de 4b. Para `@human` emite en 4a-bis justo antes de presentar la acción en secuencial. La espera humana en paralelo y desatendido se deriva del plan.
+2. Solo después de que 4d verifique el commit se emite `completed` para `[x]` o `blocked` para `[blocked]`. Si el escritor se detiene de forma controlada tras el inicio sin commit de resultado, emite `stopped`. Si Git pudo haber registrado el resultado pero no pudo verificarse, se deja el inicio abierto para la derivación por Git. Cada inicio tiene como máximo un cierre. Una interrupción abrupta puede dejar solo el inicio.
+3. Los reintentos comparten el inicio y cierre de la misma ejecución. La recuperación de resultados, la revisión de lotes y sus correcciones, `[-]`, la adopción, la importación, la finalización y la limpieza se observan por el plan, `progress.md` o Git según corresponda.
+
+**Derivación para consumidores**
+
+1. **D1. Cierre explícito.** En el clon, correlacionar por (`plan`, `exec`) y exigir el mismo `task` para el inicio y el cierre. Conservar el primer cierre válido de cada ejecución. El estado persistido del plan prevalece ante una discrepancia.
+2. **D2. Cierre por resultado.** Si falta el cierre, buscar el primer commit de resultado verificable de ese `Txx` posterior a `baseline` en la historia de la rama del plan, cotejando el asunto de 4d y el bloque de resultado del plan en ese commit. Derivar el desenlace de ese bloque aunque el HEAD se haya movido.
+3. **D3. Inicio superado.** Si falta cierre explícito o derivado, un inicio posterior del mismo plan supera el anterior. Dentro de la misma serie del worktree, un `exec` mayor establece ese orden.
+4. **D4. Worktree obsoleto.** Si el worktree desapareció o dejó de tener la rama declarada en el plan efectivo, el inicio restante es obsoleto.
+5. **D5. Base obsoleta.** Si el HEAD del worktree difiere de `baseline`, el inicio restante es obsoleto.
+6. **D6. Tarea resuelta.** Si la tarea ya está `[x]` o `[-]` en el plan efectivo, el inicio restante es obsoleto.
+7. **D7. Actividad sin confirmar.** El inicio restante se presenta como «iniciada, sin confirmar», salvo señal de vida propia del consumidor. Si supera el tiempo máximo del consumidor sin confirmación, se presenta como «posiblemente interrumpida». El toolkit no emite latidos.
+8. **D8. Conflicto incierto.** Si tras verificar cierres y obsolescencia se observan dos ejecuciones abiertas del mismo plan cuya sucesión no puede establecerse, o hay evidencia de solapamiento, prevalece el conflicto sobre D3 y D7. Se conserva la procedencia de los ficheros al detectar el conflicto y se deja toda actividad sin confirmar.
+
+**Reglas de diseño comprobables**
+
+- **R1.** Los artefactos distribuibles (`ai-toolkit/` y `catalog.yaml`) omiten nombres de consumidores concretos. CI comprueba esta neutralidad nominal.
+- **R2.** El contrato se publica en el README del toolkit bajo `aisy_execution: 1`. Los lectores ignoran campos desconocidos. Una versión admite adiciones compatibles. Un cambio incompatible requiere una versión nueva.
+- **R3.** La presencia activa la emisión. El escritor solo crea eventos inmutables y cualquier fallo del registro es silencioso.
+- **R4.** Cada plan tiene un único emisor, su escritor según ADR-013. Se conservan los prompts de agentes y del judge.
+- **R5.** El registro queda fuera de `git status`, commits y publicación. Se conservan las comprobaciones de 4a, 4c y 4d.
+- **R6.** El inicio sigue a las comprobaciones de 4a. Un cierre con resultado sigue al commit verificado de 4d.
+- **R7.** El lector puede cotejar los identificadores, la base y el resultado con Git y el plan. El nombre del fichero verifica la secuencia y el tipo de evento. Los valores opcionales se cotejan con la asignación y el modo del despacho, y `cause` con la enumeración.
+- **R8.** Cualquier punto nuevo del ciclo de vida amplía el contrato publicado mediante esta vía de emisión.
+- **R9.** El consumidor solo crea o elimina el directorio de suscripción. Las skills, ajustes y hooks quedan fuera de la integración.
+
+**Alternativas y consecuencias**. Se descartó añadir un estado «en curso» a `plan.md` porque una sesión interrumpida lo dejaría persistido sin resultado. Un fichero mutable compartido o un latido introducirían coordinación y escrituras repetidas. Escribir bajo el directorio Git introduciría dependencias de permisos del runtime. Los ficheros inmutables y locales permiten detectar una escritura interrumpida sin tocar el plan. La vigencia sigue siendo una inferencia y la precisión del mtime y la disponibilidad de las herramientas nativas se comprueban en la verificación por runtime.
+
 ## ⚠️ Known Limitations
 
 - CI verifies the simulated installation matrix, prefix contract, and observability scripts. The network-free shell test for setup fetch recovery runs separately. Checking the behavior of installation in a real agent session still requires a scratch repo.
