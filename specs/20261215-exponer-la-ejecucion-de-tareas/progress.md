@@ -88,6 +88,12 @@ Estado: x
 Resumen: Se preparó un entorno desechable y se documentaron las versiones y los casos de sesión real.
 Evidencia: [T14](plan.md)
 
+### T15
+
+Estado: blocked
+Resumen: Claude Code devolvió rate_limit por límite mensual de gasto en la primera sesión de los tres casos; el reintento falló igual. Véase [verification.md](verification.md).
+Evidencia: [T15](plan.md)
+
 ## Lotes
 
 ### Lote 1

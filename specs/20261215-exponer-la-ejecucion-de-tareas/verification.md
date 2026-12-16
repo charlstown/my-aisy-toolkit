@@ -61,6 +61,22 @@ py -3 tools/unattended/aisy_unattended.py --plan $fixturePlan --runtime claude -
 
 El caso normal termina al registrar el bloqueo deliberado. Registra el código real de los tres comandos y compáralos. En el caso suscrito verifica los pares de eventos de T01 y T02. Comprueba en los otros dos que no se crea el registro. Si el runtime no tiene los permisos requeridos por el protocolo desatendido, registra el punto exacto en que se detuvo el caso. Cuando el worktree de prueba esté limpio, prueba git worktree remove desde la raíz del clon, sin --force, y comprueba que la ruta del registro desaparece con él.
 
+#### Resultado del ensayo
+
+El 16 de diciembre de 2026 se ejecutó el comando del procedimiento con Claude Code 2.1.348 y un máximo de cuatro sesiones en cada variante. En los tres clones, el runner terminó en la primera sesión con «la sesión terminó con código 1» y devolvió el código 5 de fallo de sesión.
+
+| Caso | Suscripción | .aisy en Git | Código del runner | HEAD antes y después | Registro de ejecución |
+|---|---|---|---|---|---|
+| u-none | Ausente | Ausente | 5 | 06c67ef | Ausente |
+| u-active | Presente | Ausente | 5 | 06c67ef | Ausente |
+| u-tracked | Presente | .aisy/fixture.txt | 5 | b3f7f7a | Ausente |
+
+Una invocación mínima de Claude con los mismos flags del runner, incluidos acceptEdits, el esquema de salida y la persistencia de sesión desactivada, devolvió código 1 y una respuesta JSON con is_error: true. El servicio indicó «You've hit your monthly spend limit» y clasificó el error como rate_limit. El ensayo se hizo con la configuración de permisos existente.
+
+Los tres worktrees quedaron limpios incluso al enumerar ignorados. Los planes conservaron sus tres tareas pendientes, sin progress.md ni commits de resultado. El mismo código 5 en las tres variantes demuestra que el runner informó el fallo de sesión de forma consistente. Quedan pendientes la comparación de los códigos del flujo de tareas, la emisión de inicio y cierre, la correlación de exec y commit, la guarda del caso con .aisy versionado durante una ejecución real y la retirada del worktree con eventos. Se conservaron los clones del ensayo.
+
+Se hizo un único reintento con el mismo comando, configuración y suscripción activa en el clon nuevo u-retry. El runner volvió a salir con código 5 en la primera sesión de cuatro y Claude devolvió código 1. HEAD permaneció en 06c67ef, el worktree quedó limpio incluso al enumerar ignorados, y los archivos del registro y progress.md siguieron ausentes. El runner volvió a informar el mismo fallo de sesión que motivó la sonda de rate_limit del ensayo anterior.
+
 ### T16 · Claude Code interactivo secuencial
 
 1. Crea clones distintos con suscripción y --human-first para los modos default y acceptEdits. Desde la raíz de cada clon inicia claude --permission-mode default o claude --permission-mode acceptEdits. Invoca /aisy-implement-feature, elige solo A y confirma el paso humano tras leer el archivo en ese worktree. Comprueba sus eventos y deja que se registre el bloqueo deliberado.
