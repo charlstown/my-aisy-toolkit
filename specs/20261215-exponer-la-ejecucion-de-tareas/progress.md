@@ -101,3 +101,14 @@ Punta: 6eba54f758c6e777299b19cce6045afb184ada19
 Requisitos: 057137e827cff71c410ba6771db24ea28a49facb
 Resultado: PASS
 
+### Lote 3
+Tareas: T07, T08, T09, T10
+Base: 6eba54f758c6e777299b19cce6045afb184ada19
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+Punta: 08973c28d4afacc520893d2cbfeb8d55456c3626
+Requisitos: 057137e827cff71c410ba6771db24ea28a49facb
+Resultado: in_progress
+
