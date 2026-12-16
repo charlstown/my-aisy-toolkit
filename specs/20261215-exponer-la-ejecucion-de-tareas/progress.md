@@ -88,12 +88,6 @@ Estado: x
 Resumen: Se preparó un entorno desechable y se documentaron las versiones y los casos de sesión real.
 Evidencia: [T14](plan.md)
 
-### T15
-
-Estado: blocked
-Resumen: El runner completó el flujo de tareas. Las comprobaciones de suscripción impidieron verificar los eventos de ejecución.
-Evidencia: [T15](plan.md)
-
 ## Lotes
 
 ### Lote 1

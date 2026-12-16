@@ -152,3 +152,9 @@ Se prepararon otros dos clones alineados con el commit 783cc88, que añade únic
 | Ausente | Se despachó al agente, que obtuvo FIXTURE_OK. Git denegó la creación de index.lock al preparar el resultado. El resultado quedó en el plan y en progress.md sin commit. | No se creó el directorio .aisy/execution ni hubo eventos, aunque T01 llegó a despacharse. |
 
 Los dos casos conservaron HEAD en 783cc88 y el índice vacío. La comparación del conjunto de archivos del directorio Git común, sus hashes SHA-256 y sus tiempos de modificación con precisión de nanosegundos dio resultado idéntico antes y después en cada clon. No se ejecutó ninguna tarea humana. La prueba interactiva confirma la escritura nativa del inicio con suscripción y la ausencia del registro sin ella. No confirma el cierre en disco ni la asociación con un commit de resultado.
+
+## Alcance de la primera entrega
+
+El responsable de la entrega autorizó el 16 de diciembre de 2026 aplazar T15, T16 y T17. La validación de Claude Code y la corrección del fallo de suscripción quedan pendientes en [la issue 90](https://github.com/charlstown/my-aisy-toolkit/issues/90). Los ensayos anteriores se conservan como evidencia del fallo.
+
+Para T18 se conserva la prueba interactiva de Codex CLI 0.177.4 con workspace-write. Se verificó la creación nativa del inicio con suscripción, la ausencia de eventos sin suscripción y la integridad del directorio Git. El cierre y su asociación con un commit quedaron pendientes. El funcionamiento observado en Codex no constituye evidencia de compatibilidad con Claude.
