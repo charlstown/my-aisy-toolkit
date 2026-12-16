@@ -70,6 +70,12 @@ Estado: x
 Resumen: Se alinearon los ADR-013 a ADR-017 con la decisión del registro.
 Evidencia: [T11](plan.md)
 
+### T12
+
+Estado: x
+Resumen: Se documentaron cobertura, verificaciones pendientes y limitaciones del registro.
+Evidencia: [T12](plan.md)
+
 ## Lotes
 
 ### Lote 1
