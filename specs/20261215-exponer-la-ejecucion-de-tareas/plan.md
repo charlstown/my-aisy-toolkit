@@ -41,6 +41,8 @@ La fuente de verdad es [requirements.md](requirements.md). El artefacto principa
 - Versionado: no hay fichero de versión; el tag lo calcula el título de la PR (`feature:`). `CHANGELOG.md` no se mantiene desde 1.0.0 y `catalog.yaml` no cambia porque las rutas de la skill se conservan.
 - Evidencias de sesión real en `verification.md` de esta carpeta.
 
+Batch review: required
+
 ## Lote 1 · Decisión y contrato publicado
 
 - [ ] T01 · @architect · Redactar el ADR-019 en la tech-spec: Añadir a specs/tech-spec.md el ADR-019 "Presence-activated execution record in the plan worktree": dato separado frente a estado en curso, suscripción en el git-common-dir, ubicación y formato en el worktree, ciclo de vida, D1–D8, valores enumerados de `cause`, asignación de `exec` sin que la skill lea el registro para decidir, y reglas de FR-015 numeradas R1..Rn.
