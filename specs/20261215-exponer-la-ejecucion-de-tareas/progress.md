@@ -76,6 +76,12 @@ Estado: x
 Resumen: Se documentaron cobertura, verificaciones pendientes y limitaciones del registro.
 Evidencia: [T12](plan.md)
 
+### T13
+
+Estado: x
+Resumen: Se documentó cómo la suscripción comparte el directorio Git común y se activa de forma independiente.
+Evidencia: [T13](plan.md)
+
 ## Lotes
 
 ### Lote 1

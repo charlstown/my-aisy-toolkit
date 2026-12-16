@@ -82,7 +82,8 @@ Batch review: required
   - Evidence: git diff --check: código 0; la comparación por secciones confirmó cinco ADR modificados y un enlace al ADR-019 en cada uno.
 - [x] T12 · @code-developer · Actualizar Testing Strategy y Known Limitations: En specs/tech-spec.md, añadir a Testing Strategy el script de contrato, la extensión del unittest del runner y la verificación por runtime; añadir a Known Limitations worktrees fuera del directorio de la sesión, repos que versionan `.aisy/`, mtime poco fiable, correcciones de lote no observables y ausencia de Git o worktrees.
   - Evidence: git diff --check: código 0; el diff solo modifica Testing Strategy y Known Limitations de specs/tech-spec.md.
-- [ ] T13 · @code-developer · Relacionar suscripción y observabilidad en la product-spec: En specs/product-spec.md, sección "Local observability (optional)", explicar que la suscripción `aisy/execution/` comparte el subárea `aisy/` del directorio Git común, es independiente de la observabilidad y de Windows, y que crearla o borrarla activa o desactiva el registro sin cambiar skills ni ajustes.
+- [x] T13 · @code-developer · Relacionar suscripción y observabilidad en la product-spec: En specs/product-spec.md, sección "Local observability (optional)", explicar que la suscripción `aisy/execution/` comparte el subárea `aisy/` del directorio Git común, es independiente de la observabilidad y de Windows, y que crearla o borrarla activa o desactiva el registro sin cambiar skills ni ajustes.
+  - Evidence: git diff --check: código 0; el diff solo añade un párrafo en Local observability (optional) de specs/product-spec.md.
 
 ## Lote 5 · Verificación en sesión real y revisión final
 
