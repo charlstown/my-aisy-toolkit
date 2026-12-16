@@ -58,6 +58,12 @@ Estado: x
 Resumen: Se incorporó el script de contrato al job Windows de verify.yml.
 Evidencia: [T09](plan.md)
 
+### T10
+
+Estado: x
+Resumen: Pasaron el script de contrato y las 38 pruebas del runner.
+Evidencia: [T10](plan.md)
+
 ## Lotes
 
 ### Lote 1

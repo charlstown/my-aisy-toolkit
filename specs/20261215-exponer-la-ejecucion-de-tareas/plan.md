@@ -73,7 +73,8 @@ Batch review: required
   - Evidence: powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1: código 0, PASS para esquema, D1–D8, ciclo del worktree y neutralidad.
 - [x] T09 · @code-developer · Añadir el script de contrato a verify.yml: Añadir a .github/workflows/verify.yml, en el job Windows, un paso que ejecute `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1`, conservando los tres pasos existentes.
   - Evidence: git diff --check: código 0; Test-Path de verify-execution-record.ps1 verdadero; diff añade solo un paso en el job Windows.
-- [ ] T10 · @tester · Ejecutar el script de contrato y la suite del runner: Ejecutar `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1` y `py -3 -m unittest discover -s tools/unattended -p "test_*.py"`; informar fallos con su reproducción. Si algo falla, devolverlo al lote para corregir antes de seguir.
+- [x] T10 · @tester · Ejecutar el script de contrato y la suite del runner: Ejecutar `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1` y `py -3 -m unittest discover -s tools/unattended -p "test_*.py"`; informar fallos con su reproducción. Si algo falla, devolverlo al lote para corregir antes de seguir.
+  - Evidence: verify-execution-record.ps1 en PowerShell 5.1: código 0; py -3 -B -m unittest discover -s tools/unattended -p test_*.py: 38 pruebas OK; worktree limpio.
 
 ## Lote 4 · Specs alineadas
 
