@@ -31,3 +31,8 @@ Resultado: CHANGES_REQUESTED
 - Hallazgo 1 (D3/D8, specs/tech-spec.md y ai-toolkit/README.md): el ordinal no resuelve dos inicios sin cierre de base vigente. Fijar orden y declarar conflicto cuando ambos sigan vigentes.
 - Hallazgo 2 (D1, specs/tech-spec.md y ai-toolkit/README.md): un cierre puede emparejarse con un inicio de otra procedencia. Exigir la misma serie de origen, conservar procedencias y documentar el descarte de una serie retirada.
 
+#### Ronda 2
+Punta: a47a9f91d2061965687a0ef7c446e2f0eda7b3a1
+Requisitos: 057137e827cff71c410ba6771db24ea28a49facb
+Resultado: in_progress
+
