@@ -82,6 +82,12 @@ Estado: x
 Resumen: Se documentó cómo la suscripción comparte el directorio Git común y se activa de forma independiente.
 Evidencia: [T13](plan.md)
 
+### T14
+
+Estado: x
+Resumen: Se preparó un entorno desechable y se documentaron las versiones y los casos de sesión real.
+Evidencia: [T14](plan.md)
+
 ## Lotes
 
 ### Lote 1
