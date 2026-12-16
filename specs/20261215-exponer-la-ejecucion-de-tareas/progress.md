@@ -27,5 +27,7 @@ Estado: pending
 #### Ronda 1
 Punta: da889579d0eee56a851bb6452503862f29fb2f2b
 Requisitos: 057137e827cff71c410ba6771db24ea28a49facb
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+- Hallazgo 1 (D3/D8, specs/tech-spec.md y ai-toolkit/README.md): el ordinal no resuelve dos inicios sin cierre de base vigente. Fijar orden y declarar conflicto cuando ambos sigan vigentes.
+- Hallazgo 2 (D1, specs/tech-spec.md y ai-toolkit/README.md): un cierre puede emparejarse con un inicio de otra procedencia. Exigir la misma serie de origen, conservar procedencias y documentar el descarte de una serie retirada.
 
