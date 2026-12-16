@@ -311,11 +311,22 @@ Solo el escritor puede emitir el [registro de ejecución v1](../../README.md#reg
 
 1. Identifica el directorio Git común a partir de información Git ya verificada o de los metadatos del checkout consultados con la herramienta nativa de ficheros. Para un worktree vinculado, sigue el puntero `gitdir:` de `<W>/.git` y resuelve el fichero `commondir` de ese directorio Git. Resuelve cada ruta relativa respecto al directorio del fichero que la declara. Si no puedes identificar el directorio común con certeza, omite el registro.
 2. Justo antes de cada escritura, comprueba con la herramienta nativa que `<git-common-dir>/aisy/execution/` existe como directorio. Comprueba solo su existencia, sin abrir ni modificar su contenido. Si no existe, omite la escritura. Sin suscripción, el flujo sigue sin comandos adicionales, mensajes, preguntas ni permisos. Con suscripción, antes de preparar rutas o emitir, ejecuta `git ls-files -- .aisy` desde `<W>`. Si hay alguna entrada o Git falla, desactiva el registro para el resto de la sesión.
-3. Usa únicamente rutas bajo el `<W>` verificado y el ID validado del plan. Comprueba que las rutas de escritura siguen dentro del worktree, que los directorios existentes son reales y que ningún componente es un enlace simbólico, una unión de directorios ni una redirección equivalente. Usa solo la herramienta nativa de ficheros del runtime para crear directorios y ficheros. Si no puedes comprobar las rutas o crear un fichero nuevo sin sobrescribir otro, desactiva el registro. No uses shell, scripts, hooks, PID ni variables de entorno para emitir.
+3. Usa únicamente rutas bajo el `<W>` verificado y el ID validado del plan. Comprueba que las rutas de escritura siguen dentro del worktree, que los directorios existentes son reales y que ningún componente es un enlace simbólico, una unión de directorios ni una redirección equivalente. Usa solo la herramienta nativa de ficheros del runtime para crear directorios y ficheros. Como único escritor, verifica inmediatamente antes de cada creación que el destino está libre. Si no puedes comprobar las rutas o efectuar la creación nativa tras verificar la ausencia, desactiva el registro. No uses shell, scripts, hooks, PID ni variables de entorno para emitir.
 4. Antes de crear el directorio del plan o cualquier evento, verifica que `<W>/.aisy/execution/.gitignore` es un fichero regular con una única línea `*` (con o sin el salto de línea final). Si no existe, crea primero ese marcador con la regla `*`. Si existe con otro contenido o tipo, desactiva el registro y consérvalo.
 5. Para un inicio, usa solo los nombres de las entradas `NNNN-start.json` y `NNNN-end.json` de `<W>/.aisy/execution/<plan-id>/` al reservar rutas. Cuenta los nombres ocupados aunque su contenido esté incompleto. Asigna el máximo ordinal de cuatro dígitos más uno, o `1` si no hay entradas, y verifica que los dos destinos estén libres. Si no puedes determinarlo con certeza, el número supera `9999` o hay una colisión, desactiva el registro. Conserva `exec` en memoria para su cierre. Los nombres sirven solo para reservar rutas de escritura. Nunca leas el contenido de los eventos ni uses el registro para decidir sobre el plan.
 
 El registro es de escritura única. Si una comprobación o escritura falla o se deniega, desactívalo en silencio para el resto de la sesión, sin reintento ni limpieza de lo que ya exista. Continúa el flujo normal con el mismo resultado, reintentos, prompts, códigos de salida y status. Los eventos existentes permanecen intactos.
+
+#### Emitir los eventos del registro
+
+Cada fichero de evento contiene una sola línea JSON con `aisy_execution: 1`, `kind: "task"`, `event` (`"start"` o `"end"`), `plan` (ID v1), `exec` (entero) y `task` (`Txx`). El fichero se llama `NNNN-start.json` o `NNNN-end.json`, con `exec` rellenado a cuatro dígitos. Usa solo los campos del contrato publicado. El mtime del fichero indica la hora aproximada del evento.
+
+- Inicio. Tras las comprobaciones de 4a y en el punto indicado por 4a-bis o 4b, aplica la preparación del registro y crea `NNNN-start.json` con `event: "start"` y `baseline` igual al ID completo del commit base verificado en 4a. Puedes incluir `agent` con la etiqueta del plan sin `@` y `mode` con `"sequential"`, `"parallel"` o `"unattended"` cuando proceda. Solo si la herramienta confirma la creación, conserva en memoria el inicio pendiente de cierre y su identidad.
+- Cierre con resultado. Tras la verificación completa del commit en 4d y antes de avanzar o devolver un bloqueo, intenta un cierre de ese inicio con `outcome: "completed"` para `[x]` o `outcome: "blocked"` para `[blocked]`. Incluye `commit` con el ID completo del commit de resultado verificado.
+- Cierre al parar. En cualquier salida controlada del escritor tras un inicio pendiente, si consta que no se creó un commit de resultado, intenta un cierre con `outcome: "stopped"`. Puedes incluir `cause` con el valor enumerado que mejor corresponde a la decisión de parar. Usa `"review_required"` para una parada para revisión, `"dispatch_unavailable"` si el ejecutor no está disponible, `"result_unverified"` si falla el registro o la verificación del resultado, `"permission_denied"` si se deniega un permiso requerido por la tarea, u `"other"` para otra parada controlada. Si un commit de resultado pudo crearse pero quedó sin verificar, conserva el inicio abierto.
+- Para cualquiera de los cierres, usa la identidad guardada en la sesión, aplica las comprobaciones del registro de nuevo y verifica por nombre que existe su fichero de inicio y que la ruta de cierre está libre. Crea `NNNN-end.json` con `event: "end"` solo si se confirmó el inicio en esa sesión. No recrees un inicio desaparecido ni vuelvas a intentar un cierre omitido o fallido.
+
+Los reintentos comparten el inicio de la primera ejecución. La recuperación de resultados, la revisión de lotes y sus correcciones, las tareas `[-]`, la adopción, la importación, la finalización y la limpieza carecen de eventos propios. Una interrupción abrupta puede dejar un inicio abierto.
 
 #### Recover a pending task result before dispatch
 
@@ -381,6 +392,7 @@ If you cannot finish, use STATUS: BLOCKED: {specific reason}. Give any evidence 
 - Leave the task to the person.
 - In parallel mode, stop without processing or changing the task and return `FINAL_STATUS: PENDING_HUMAN` with its exact steps. The coordinator reports the pending action without updating the worktree.
 - In sequential mode:
+  - En modo interactivo, emite el inicio del registro justo antes de presentar la acción a la persona, siguiendo las comprobaciones del registro opcional.
   - **Present the exact steps to the user** (the plan itself details them) and **pause**, waiting for their confirmation.
   - If the person explicitly confirms they performed the step, pass `[x]` and their confirmation to Step 4d. Record who or what role confirmed it, the date and the step they confirmed, without inventing details.
   - If they postpone it or cannot perform it, pass `[blocked]` with the reason `pending human action` to Step 4d. Never dispatch or retry an `@human` task through an agent.
@@ -388,6 +400,8 @@ If you cannot finish, use STATUS: BLOCKED: {specific reason}. Give any evidence 
 Only if the task is **not** `@human`, continue with 4b.
 
 #### 4b. Dispatch the subagent (first attempt) — non-`@human` tasks only
+
+Emite el inicio del registro justo antes de la primera invocación, siguiendo las comprobaciones del registro opcional.
 
 Invoke with `Agent`:
 - `subagent_type`: agent detected by `@tag` or `general-purpose`
@@ -461,7 +475,11 @@ Stage only the approved literal paths, including deletions, with `git --literal-
 
 Use **Commit a validated tree** in Step 2b with the subject `{type}: {id} {Txx} {title}`. Use the repository's commit type appropriate to the task, or `chore` if it only records progress. Use the task title before `:` and render any `#N` in it as `issue N` to avoid issue-closing syntax. If staging or commit fails, report Git's output, retain the worktree and index as they are, and stop before dispatching or finalizing. Do not retry the task to solve a commit failure.
 
-After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block and matching progress entry with `git -C <W> show HEAD:<P>/plan.md` and `git -C <W> show HEAD:<P>/progress.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding. After a verified `[x]` commit, return to lot selection. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree. When Step 4e needs to record blockers for several tasks from the same committed verdict, finish those records one task per commit before returning the blocked result.
+After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block and matching progress entry with `git -C <W> show HEAD:<P>/plan.md` and `git -C <W> show HEAD:<P>/progress.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding.
+
+Después de verificar el commit, emite el cierre con su resultado si hay un inicio pendiente en esta sesión, siguiendo las comprobaciones del registro opcional.
+
+After a verified `[x]` commit, return to lot selection. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree. When Step 4e needs to record blockers for several tasks from the same committed verdict, finish those records one task per commit before returning the blocked result.
 
 #### 4e. Review each lot before advancing
 

@@ -22,6 +22,12 @@ Estado: x
 Resumen: Se documentó la activación del registro, el marcador autoignorado y la reserva del ordinal.
 Evidencia: [T03](plan.md)
 
+### T04
+
+Estado: x
+Resumen: Se conectaron inicio y cierre con el despacho, la espera humana y el resultado verificado.
+Evidencia: [T04](plan.md)
+
 ## Lotes
 
 ### Lote 1
