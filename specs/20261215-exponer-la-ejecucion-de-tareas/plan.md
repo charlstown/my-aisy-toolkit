@@ -61,7 +61,8 @@ Batch review: required
   - Evidence: git diff --check: código 0; la comparación con HEAD confirmó 4a, 4c y 4e intactos y conservó las comprobaciones de 4d.
 - [x] T05 · @code-developer · Cablear paralelo, desatendido, permisos y 5c: Añadir al Worker prompt la línea `Registro de ejecución` con el resultado de la comprobación del coordinador, que no emite; en "Unattended mode" leer la línea del runner y excluir las escrituras del registro de la regla "a required permission is denied"; sin eventos `@human` en paralelo o desatendido; en 5c eximir solo `":(top,literal,exclude).aisy/execution"` de la comprobación de ignorados.
   - Evidence: git diff --check: código 0; la prueba en Git desechable detectó los demás ignorados y las rutas versionadas bajo el registro.
-- [ ] T06 · @code-developer · Activar el registro desde el runner: En tools/unattended/aisy_unattended.py, dentro de `session()`, resolver `git -C <root> rev-parse --path-format=absolute --git-common-dir` en cada sesión y añadir al prompt la línea `Registro de ejecución: activado` solo si existe `aisy/execution/` como directorio. Si Git falla o no existe, no hay línea ni aviso, y los códigos de salida y el status no cambian.
+- [x] T06 · @code-developer · Activar el registro desde el runner: En tools/unattended/aisy_unattended.py, dentro de `session()`, resolver `git -C <root> rev-parse --path-format=absolute --git-common-dir` en cada sesión y añadir al prompt la línea `Registro de ejecución: activado` solo si existe `aisy/execution/` como directorio. Si Git falla o no existe, no hay línea ni aviso, y los códigos de salida y el status no cambian.
+  - Evidence: py -3 -B -m unittest discover -s tools/unattended -p test_*.py: 38 pruebas OK; git diff --check: código 0.
 
 ## Lote 3 · Pruebas automatizadas
 

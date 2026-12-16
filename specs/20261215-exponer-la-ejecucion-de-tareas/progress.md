@@ -34,6 +34,12 @@ Estado: x
 Resumen: Se conectó la activación por modo y se limitó la exención de retirada a los registros ignorados.
 Evidencia: [T05](plan.md)
 
+### T06
+
+Estado: x
+Resumen: Se añadió la comprobación por sesión y la línea opcional de activación en ambos adaptadores.
+Evidencia: [T06](plan.md)
+
 ## Lotes
 
 ### Lote 1
