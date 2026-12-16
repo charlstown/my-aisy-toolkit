@@ -12,7 +12,7 @@ La semilla se creó fuera de los worktrees de desarrollo. Se copiaron los bytes 
 
 1. Crea un repositorio vacío en un directorio temporal fuera de los worktrees del proyecto con git init -b main. Configura nombre y correo de prueba en ese repositorio. Añade .worktrees/ a .gitignore y un archivo fixture.txt con una línea FIXTURE_OK. Mantén ausente fixture-prerequisite.txt.
 2. Desde el árbol de la feature, copia ai-toolkit/skills/implement-feature/SKILL.md a .claude/skills/aisy-implement-feature/SKILL.md y .agents/skills/aisy-implement-feature/SKILL.md dentro de la semilla. Copia tester.md y judge.md de ai-toolkit/agents/claude/ a .claude/agents/ y tester.toml y judge.toml de ai-toolkit/agents/codex/ a .codex/agents/. Copia también tools/unattended/aisy_unattended.py y ai-toolkit/README.md a las mismas rutas relativas de la semilla.
-3. Crea specs/20261216-prueba-registro-a/ y specs/20261216-prueba-registro-b/. En cada carpeta añade requirements.md con las tres comprobaciones descritas abajo y un plan.md con esta estructura. En B sustituye a por b en el ID, la ruta y la rama, y usa B en los títulos.
+3. Crea specs/20261216-prueba-registro-a/ y specs/20261216-prueba-registro-b/. En cada carpeta añade requirements.md con el encabezado exacto # Prueba del registro A o # Prueba del registro B y las tres comprobaciones descritas abajo, y un plan.md con esta estructura. En B sustituye a por b en el ID, la ruta y la rama, y usa B en los títulos.
 4. Versiona la semilla en main. Para cada caso, clónala en una ruta nueva con git clone --no-local <semilla> <caso> y retira origin con git -C <caso> remote remove origin. No reutilices un caso que ya se ejecutó.
 5. Prepara las variantes en el clon antes de crear worktrees. Para llegar a la tarea humana, intercambia los contenidos de T02 y T03, conservando el orden de los identificadores, y commitea el cambio. Para probar .aisy versionado, añade .aisy/fixture.txt y commitéalo.
 6. Desde el clon crea un worktree por ID con git worktree add -b <id> .worktrees/<id>. Verifica la rama, la ruta y que git status --porcelain=v1 --untracked-files=all está vacío en cada worktree. Para los casos suscritos, resuelve el directorio Git común con git rev-parse --path-format=absolute --git-common-dir y crea el directorio aisy/execution/ bajo esa ruta.
@@ -90,3 +90,43 @@ Crea un clon suscrito con ambos planes en el orden original. Desde su raíz inic
 ### T18 · Codex CLI interactivo con workspace-write
 
 Prepara dos clones nuevos con el orden original, uno con suscripción y otro sin ella. En cada caso, desde la raíz del clon usa codex --sandbox workspace-write --cd <ruta-absoluta-al-worktree-A>. Invoca $aisy-implement-feature y selecciona A. En el caso suscrito, confirma en la sesión qué herramienta crea los archivos y revisa que los eventos queden en el worktree. Distingue las escrituras normales de Git de cualquier intento de crear los archivos del registro bajo el directorio Git común. Compara los eventos y la interacción del caso sin suscripción. Anota el punto exacto si el sandbox impide una verificación o el commit, sin variar el modo de permisos.
+
+## Pruebas sustitutivas con Codex CLI
+
+Se usó Codex CLI 0.177.4 con workspace-write, sin elevación ni cambios de permisos. Estas comprobaciones sustituyen los reintentos de Claude a petición del usuario. T15–T17 específicos de Claude no se ejecutaron con ese runtime en esta ronda. El ensayo anterior de T15 con Claude permanece documentado como bloqueado por el límite de gasto.
+
+### Runner con tres variantes
+
+En clones desechables independientes se ejecutó el comando del procedimiento de T15 con --runtime codex y --session-timeout 75. El runner advierte que no admite Codex en modo desatendido porque workspace-write no puede escribir el gitdir de un worktree vinculado.
+
+En la primera ejecución, los casos sin suscripción y con suscripción se detuvieron ante una discrepancia entre el título del plan y el encabezado de requirements.md. El caso con .aisy versionado llegó al guardado de la marca de revisión y Git rechazó la creación de .git/worktrees/20261216-prueba-registro-a/index.lock con Permission denied. Conservó únicamente la marca de revisión sin versionar. En las tres variantes seguían ausentes progress.md y el registro.
+
+Se alineó el encabezado de requisitos con el título del plan en clones nuevos. En el segundo ensayo, las tres sesiones agotaron el límite de 75 s en su primera sesión y el runner devolvió código 5. Los HEAD siguieron en los commits iniciales de cada caso. Ninguno creó eventos ni progress.md y los tres worktrees quedaron limpios incluso al enumerar ignorados. El timeout por sí solo no permite atribuir los tres casos a index.lock. La semilla desechable corregida conserva el mismo título en main y en ambos worktrees para evitar además discrepancias durante la importación interactiva.
+
+Un ensayo complementario del runner suscrito con la semilla alineada y --session-timeout 180 devolvió código 3 en la primera sesión. git add no pudo crear .git/worktrees/20261216-prueba-registro-a/index.lock y devolvió Permission denied. HEAD permaneció en d83b0b3. Quedó únicamente la marca Batch review: required sin preparar en el índice. No se inició T01 y no se creó progress.md ni ningún evento.
+
+### Escritura nativa aislada
+
+En un worktree suscrito separado, la sonda codex exec --ephemeral -s workspace-write creó el marcador .aisy/execution/.gitignore y un 0001-start.json v1 usando apply_patch en dos operaciones file_change completadas, en ese orden. Codex devolvió código 0. Se comparó el contenido de ambos archivos y los hashes de todos los archivos del Git común antes y después. Se conservaron los hashes de Git y el estado normal del worktree quedó limpio. Desde el checkout principal del clon, git worktree remove sin --force devolvió código 0 y eliminó el worktree con el registro. Esta sonda acredita la capacidad de escritura y retirada. No prueba el despacho, la suscripción decidida por la skill ni la correlación de un cierre con un commit de resultado.
+
+### T18 · Sesiones interactivas de Codex
+
+La TUI solicitó inicialmente guardar la confianza del proyecto desechable. Se pudo iniciar sin persistir la confianza mediante una tabla inline acotada al worktree exacto, con -c, -s workspace-write y -a never. La primera sesión suscrita reveló que el encabezado corregido solo en la rama del worktree divergía del checkout principal y no pudo verificar la importación en 2b. Los casos definitivos se regeneraron desde la semilla con ambos títulos alineados.
+
+| Caso definitivo | Resultado | Estado verificado al cerrar |
+|---|---|---|
+| Suscripción activa | Antes de T01, una consulta git log invocada mediante un helper de PowerShell devolvió código 128 y el mensaje fatal: ambiguous argument sobre progress.md. La misma consulta directa con Git externo, sin el helper y con el separador --, devolvió código 0 sobre el worktree preservado. | HEAD d83b0b3, worktree limpio incluso con ignorados, sin progress.md ni eventos. |
+| Sin suscripción | Antes de T01, git add para guardar la marca de revisión devolvió Permission denied al crear index.lock en el gitdir del worktree. | HEAD d83b0b3, solo la marca de revisión sin preparar en el índice, sin progress.md ni eventos. |
+
+Los dos casos conservaron workspace-write y terminaron antes del despacho. Quedó sin verificar la emisión de la skill en sesión interactiva, incluida la presencia del evento con suscripción y la ausencia durante una tarea que sí llegue a empezar sin suscripción.
+
+### T18 · Sesiones con la marca de revisión ya registrada
+
+Se prepararon otros dos clones alineados con el commit 783cc88, que añade únicamente la marca de revisión requerida antes del primer lote. Se inició Codex CLI 0.177.4 en modo interactivo con workspace-write y -a never. La confianza quedó limitada a cada invocación por el override de la tabla projects para el worktree de prueba. Se seleccionó únicamente el plan A en secuencial.
+
+| Suscripción | Despacho y resultado de T01 | Registro observado en disco |
+|---|---|---|
+| Activa | Se despachó al agente después de crear el inicio. La lectura de fixture.txt devolvió FIXTURE_OK y el resultado se escribió en el plan y en progress.md sin commit. | La TUI creó con la herramienta nativa el marcador y luego 0001-start.json. El marcador tiene mtime 21:26:04 UTC y el inicio, 21:26:18 UTC. El inicio es JSON v1 de una línea con plan 20261216-prueba-registro-a, tarea T01, exec 1 y baseline igual a HEAD. La TUI mostró una edición para el cierre stopped con cause permission_denied, pero el fichero de cierre no estaba presente al inspeccionar el disco tras cerrar. |
+| Ausente | Se despachó al agente, que obtuvo FIXTURE_OK. Git denegó la creación de index.lock al preparar el resultado. El resultado quedó en el plan y en progress.md sin commit. | No se creó el directorio .aisy/execution ni hubo eventos, aunque T01 llegó a despacharse. |
+
+Los dos casos conservaron HEAD en 783cc88 y el índice vacío. La comparación del conjunto de archivos del directorio Git común, sus hashes SHA-256 y sus tiempos de modificación con precisión de nanosegundos dio resultado idéntico antes y después en cada clon. No se ejecutó ninguna tarea humana. La prueba interactiva confirma la escritura nativa del inicio con suscripción y la ausencia del registro sin ella. No confirma el cierre en disco ni la asociación con un commit de resultado.

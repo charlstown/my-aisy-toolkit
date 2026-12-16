@@ -91,7 +91,7 @@ Evidencia: [T14](plan.md)
 ### T15
 
 Estado: blocked
-Resumen: Claude Code devolvió rate_limit por límite mensual de gasto en la primera sesión de los tres casos; el reintento falló igual. Véase [verification.md](verification.md).
+Resumen: El runner de Codex no pudo escribir el índice con workspace-write. La evidencia de ambos runtimes queda en verification.md.
 Evidencia: [T15](plan.md)
 
 ## Lotes
