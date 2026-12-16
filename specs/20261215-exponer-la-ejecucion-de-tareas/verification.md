@@ -158,3 +158,17 @@ Los dos casos conservaron HEAD en 783cc88 y el índice vacío. La comparación d
 El responsable de la entrega autorizó el 16 de diciembre de 2026 aplazar T15, T16 y T17. La validación de Claude Code y la corrección del fallo de suscripción quedan pendientes en [la issue 90](https://github.com/charlstown/my-aisy-toolkit/issues/90). Los ensayos anteriores se conservan como evidencia del fallo.
 
 Para T18 se conserva la prueba interactiva de Codex CLI 0.177.4 con workspace-write. Se verificó la creación nativa del inicio con suscripción, la ausencia de eventos sin suscripción y la integridad del directorio Git. El cierre y su asociación con un commit quedaron pendientes. El funcionamiento observado en Codex no constituye evidencia de compatibilidad con Claude.
+
+## T19 · Ejecución final integrada
+
+Se ejecutaron una vez los cuatro scripts del job Windows de verify.yml y la suite completa del runner sobre el commit 3c067c6. El entorno local usó Git 2.52.0.windows.1, Windows PowerShell 5.1.26100.10248 y Python 3.14.2.
+
+| Comando | Código | Resultado |
+|---|---:|---|
+| `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-observability.ps1` | 0 | 40 comprobaciones de observabilidad correctas. |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-install-matrix.ps1` | 0 | 59 instalaciones verificadas para Claude y Codex en los perfiles default y ui-ux y en el pack utils. |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-prefix.ps1` | 0 | 15 skills verificadas en destinos, launchers y comandos públicos. |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1` | 0 | Ejemplos v1, esquema, D1–D8, ciclo del worktree y neutralidad nominal verificados. |
+| `py -3 -B -m unittest discover -s tools/unattended -p "test_*.py"` | 0 | 38 pruebas correctas en 114,202 s. |
+
+La verificación integrada se ejecutó localmente. Las sesiones reales de Claude siguen aplazadas a la issue #90 y el cierre de Codex no quedó verificado en disco.

@@ -94,6 +94,12 @@ Estado: x
 Resumen: Se acepta para esta entrega la verificación interactiva registrada de Codex CLI 0.177.4, limitada al inicio y al estado del directorio Git.
 Evidencia: [T18](plan.md)
 
+### T19
+
+Estado: x
+Resumen: Se ejecutaron los cuatro scripts de CI y la suite de 38 pruebas del runner.
+Evidencia: [T19](plan.md)
+
 ## Lotes
 
 ### Lote 1
