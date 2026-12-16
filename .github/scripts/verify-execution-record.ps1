@@ -37,6 +37,12 @@ function Assert-FixturePath([string] $Path) {
 }
 
 function Test-Record($Record, [string] $Plan, [string] $Name) {
+  # PowerShell property lookup is case-insensitive, while JSON keys are case-sensitive.
+  $fields = @($Record.PSObject.Properties.Name)
+  foreach ($required in @('aisy_execution', 'kind', 'event', 'plan', 'exec', 'task')) {
+    if ($required -cnotin $fields) { return $false }
+  }
+
   if (($Record.aisy_execution -isnot [int] -and $Record.aisy_execution -isnot [long]) -or $Record.aisy_execution -ne 1 -or
       $Record.kind -isnot [string] -or $Record.kind -cne 'task' -or
       $Record.event -isnot [string] -or $Record.event -cnotin @('start', 'end') -or
@@ -48,22 +54,21 @@ function Test-Record($Record, [string] $Plan, [string] $Name) {
     return $false
   }
 
-  $fields = @($Record.PSObject.Properties.Name)
   $oid = '^(?:[0-9a-f]{40}|[0-9a-f]{64})$'
   if ($Record.event -ceq 'start') {
-    return ($Record.baseline -is [string] -and $Record.baseline -cmatch $oid -and
+    return ('baseline' -cin $fields -and $Record.baseline -is [string] -and $Record.baseline -cmatch $oid -and
       ('agent' -cnotin $fields -or ($Record.agent -is [string] -and $Record.agent -cmatch '^[a-z0-9][a-z0-9-]*$')) -and
       ('mode' -cnotin $fields -or ($Record.mode -is [string] -and $Record.mode -cin @('sequential', 'parallel', 'unattended'))) -and
       'outcome' -cnotin $fields -and 'commit' -cnotin $fields -and 'cause' -cnotin $fields)
   }
-  if ('baseline' -cin $fields -or 'agent' -cin $fields -or 'mode' -cin $fields -or
+  if ('baseline' -cin $fields -or 'agent' -cin $fields -or 'mode' -cin $fields -or 'outcome' -cnotin $fields -or
     $Record.outcome -isnot [string]) { return $false }
   if ($Record.outcome -ceq 'stopped') {
     return ('commit' -cnotin $fields -and ('cause' -cnotin $fields -or
       ($Record.cause -is [string] -and $Record.cause -cin
         @('review_required', 'dispatch_unavailable', 'result_unverified', 'permission_denied', 'other'))))
   }
-  return ($Record.outcome -cin @('completed', 'blocked') -and $Record.commit -is [string] -and
+  return ($Record.outcome -cin @('completed', 'blocked') -and 'commit' -cin $fields -and $Record.commit -is [string] -and
     $Record.commit -cmatch $oid -and 'cause' -cnotin $fields)
 }
 
@@ -188,6 +193,14 @@ try {
     task = '001'; baseline = 'abcdef'; agent = '@tester'; mode = 'background'
   }
   Assert-InvalidFields $end '0001-end.json' @{ outcome = 'running'; commit = 'abcdef' }
+  $wrongCase = $start.PSObject.Copy()
+  $wrongCase.PSObject.Properties.Remove('aisy_execution')
+  $wrongCase | Add-Member -NotePropertyName Aisy_Execution -NotePropertyValue 1
+  Assert-True (-not (Test-Record $wrongCase $planA '0001-start.json')) 'A differently cased key satisfied a required field'
+  $unknownMode = $start.PSObject.Copy()
+  $unknownMode.PSObject.Properties.Remove('mode')
+  $unknownMode | Add-Member -NotePropertyName Mode -NotePropertyValue 'future mode'
+  Assert-True (Test-Record $unknownMode $planA '0001-start.json') 'A differently cased optional key was interpreted as known'
   $stopped = $end.PSObject.Copy()
   $stopped.PSObject.Properties.Remove('commit')
   $stopped.outcome = 'stopped'
