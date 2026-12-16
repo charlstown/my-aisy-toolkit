@@ -100,6 +100,12 @@ Estado: x
 Resumen: Se ejecutaron los cuatro scripts de CI y la suite de 38 pruebas del runner.
 Evidencia: [T19](plan.md)
 
+### T20
+
+Estado: x
+Resumen: La revisión independiente aprobó la primera entrega y su alcance de validación explícito.
+Evidencia: [T20](plan.md)
+
 ## Lotes
 
 ### Lote 1
