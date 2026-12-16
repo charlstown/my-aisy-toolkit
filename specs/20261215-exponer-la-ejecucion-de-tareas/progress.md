@@ -158,4 +158,3 @@ Estado: approved
 Punta: 9fefd35c1e75f475a3a520f6c7971146018ca3e0
 Requisitos: 057137e827cff71c410ba6771db24ea28a49facb
 Resultado: PASS
-
