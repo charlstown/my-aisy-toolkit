@@ -110,5 +110,6 @@ Estado: pending
 #### Ronda 1
 Punta: 08973c28d4afacc520893d2cbfeb8d55456c3626
 Requisitos: 057137e827cff71c410ba6771db24ea28a49facb
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+- Hallazgo 1 (T08, .github/scripts/verify-execution-record.ps1:39): Test-Record acepta Aisy_Execution en lugar de aisy_execution. Validar nombres exactos de las claves obligatorias comunes y específicas. Añadir una mutación representativa y conservar tolerancia a campos desconocidos.
 
