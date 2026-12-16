@@ -170,3 +170,14 @@ Estado: approved
 Punta: 9fefd35c1e75f475a3a520f6c7971146018ca3e0
 Requisitos: 057137e827cff71c410ba6771db24ea28a49facb
 Resultado: PASS
+
+### Lote 5
+Tareas: T14, T15, T16, T17, T18, T19, T20
+Base: 9fefd35c1e75f475a3a520f6c7971146018ca3e0
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+Punta: 700be65688a30e5177143e9a32ed4f5403237102
+Requisitos: 057137e827cff71c410ba6771db24ea28a49facb
+Resultado: in_progress
