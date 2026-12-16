@@ -88,6 +88,12 @@ Estado: x
 Resumen: Se preparó un entorno desechable y se documentaron las versiones y los casos de sesión real.
 Evidencia: [T14](plan.md)
 
+### T18
+
+Estado: x
+Resumen: Se acepta para esta entrega la verificación interactiva registrada de Codex CLI 0.177.4, limitada al inicio y al estado del directorio Git.
+Evidencia: [T18](plan.md)
+
 ## Lotes
 
 ### Lote 1
