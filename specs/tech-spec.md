@@ -258,6 +258,8 @@ For changes to the instructions block or to Step 4a, use disposable Git reposito
 
 For changes to `setup-other.md`, review the preview against documented destinations, the transformation record, permission-preserving agent decisions, conflict handling, and per-stage results. Use the supported checks available in the tested session. Observability integration coverage exercises the actual activation script and registered hook commands in disposable Git repositories.
 
+La verificación del registro en sesiones reales está pendiente. En repositorios desechables, comprueba Claude Code interactivo y desatendido y Codex CLI interactivo. Comprueba los puntos de emisión, la ausencia de eventos sin suscripción y el fallo silencioso ante una escritura denegada, según las capacidades de cada modo. Registra en `verification.md` del plan las versiones, los resultados y las limitaciones de cada sesión.
+
 Verify launcher scenarios independently in the same temporary-HOME run: Claude, Codex, and `both` only when explicitly selected. Confirm exactly one authorization after the local installation, no access to the other agent's root for a single-target run, no root creation when the selected root is absent, literal template reuse without a new `setup-ai.md` fetch, idempotent reruns, and post-copy path/bytes/transient-hash/frontmatter checks. From a second scratch repository, invoke the selected launcher and use discovery only when the session exposes it; otherwise record the limitation. Also verify automatic utils, all `aisy-<name>` destinations, an unchanged aggregate in the final report, and detailed per-artifact failures.
 
 > [!warning] Never verify the launcher against the real home directory
@@ -267,9 +269,13 @@ Verify launcher scenarios independently in the same temporary-HOME run: Claude, 
 
 The persistent contract test `.github/scripts/verify-setup-fetch-contract.test.sh` checks the written fetch-recovery rules without making network requests. It must cover bootstrap/catalog/artifact direct-download recovery, structural-method memory, exact-URL-only behavior, and the absence of launcher auto-update, including the `CRYPT_E_NO_REVOCATION_CHECK` diagnosis. Manual scratch-repo verification remains necessary for real agent behavior and destination writes.
 
-The `.github/workflows/verify.yml` Windows job runs `verify-aisy-install-matrix.ps1`, `verify-aisy-prefix.ps1`, and `verify-observability.ps1`. The first two check simulated installation and catalog naming. `verify-aisy-install-matrix.ps1` also checks, without copying the block text and tolerating a CRLF checkout, that `catalog.yaml` declares `instructions` once with an existing `ai-toolkit/instructions/<name>.md` source, that the begin and end markers each appear exactly once, alone on the source's first and last lines, and that `setup-ai.md`, both launcher templates and `setup-other.md` validate that path and contain the instructions step. The observability runner checks script hashes, event sanitization and storage, rotation and retention, activation, rollback, preservation of existing hooks, inheritance by new worktrees, per-worktree exclusion, `Status`, and foreign Git hooks. The inheritance checks exercise only the route of the Git that runs them: the config hook with 2.54 or later (CI), the hook file with an older Git (local run).
+The `.github/workflows/verify.yml` Windows job runs `verify-aisy-install-matrix.ps1`, `verify-aisy-prefix.ps1`, `verify-observability.ps1`, and `verify-execution-record.ps1`. The first two check simulated installation and catalog naming. `verify-aisy-install-matrix.ps1` also checks, without copying the block text and tolerating a CRLF checkout, that `catalog.yaml` declares `instructions` once with an existing `ai-toolkit/instructions/<name>.md` source, that the begin and end markers each appear exactly once, alone on the source's first and last lines, and that `setup-ai.md`, both launcher templates and `setup-other.md` validate that path and contain the instructions step. The observability runner checks script hashes, event sanitization and storage, rotation and retention, activation, rollback, preservation of existing hooks, inheritance by new worktrees, per-worktree exclusion, `Status`, and foreign Git hooks. The inheritance checks exercise only the route of the Git that runs them: the config hook with 2.54 or later (CI), the hook file with an older Git (local run).
+
+El script [`verify-execution-record.ps1`](../.github/scripts/verify-execution-record.ps1) comprueba el esquema v1 y sus ejemplos publicados, las reglas D1 a D8, la separación de planes concurrentes, el autoignorado, la guarda de `.aisy` versionado, el alcance de la exención de 5c y la neutralidad nominal. Las pruebas usan repositorios Git desechables.
 
 The unattended runner has `unittest` tests that replace the agent runtime with mocks or fake scripts: `python -m unittest discover -s tools/unattended -p "test_*.py"` (`py -3` also works on Windows). They are run manually; `verify.yml` does not include them. The workflow skills are instructions, verified through disposable Git repositories and agent sessions.
+
+`SessionLimitTests.test_each_session_receives_the_plan_through_its_runtime_adapter` comprueba, con ambos adaptadores simulados, que el prompt omite la línea de activación si falta la suscripción y la añade cuando el directorio aparece entre dos sesiones. El script de contrato y la suite de 38 pruebas del runner pasaron en la validación del lote 3.
 
 ## 🔌 Deployment
 
@@ -474,6 +480,7 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 
 - Each plan runs in its own worktree on its declared branch. Without worktree support execution stops; there is no `git checkout -b` fallback.
 - One writer per plan owns `plan.md`, `progress.md`, Git and publication: the orchestrator in sequential mode, the plan's worker in parallel mode (the coordinator only reads and summarizes). Task agents edit their task's files and return a report. A parallel worker never asks questions; it stops and reports. If workers cannot dispatch task agents and the judge, execution is sequential.
+- El escritor del plan es también el único emisor del registro de ejecución opcional en su worktree ([ADR-019](#adr-019-presence-activated-execution-record-in-the-plan-worktree)).
 - The plan folder is imported from the main working tree, which is never written, comparing paths and Git blob hashes (so line-ending filters do not cause false differences). A copy whose provenance cannot be established stops the plan.
 - The first dispatch of a task needs a clean worktree. Each `[x]` or `[blocked]` result is one commit with the plan block, its progress entry and the task's changes (`{type}: {id} {Txx} {title}`, without issue-closing syntax).
 - Commits use a validated tree: stage only approved paths, `write-tree`, load that tree into a temporary index (`GIT_INDEX_FILE`), commit with hooks active and no pathspec, then verify parent, tree, real index and files.
@@ -491,7 +498,8 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 - Agents receive only the frontmatter, preamble, current batch heading, their task block, the requirements path and the progress record.
 - Dependencies come only from `depends_on`. Cycles, absent, blocked or unrecorded dependencies stop dependents while other plans continue. Shared files only raise a merge-conflict warning.
 - Publication requires a complete, committed, clean and approved plan. The PR follows the repository's base and title conventions (or the verified remote default branch) and cites `Refs #N`, never closing keywords. A complete but undelivered plan can be resumed for finalization only.
-- The worktree is removed from the main repository, without `--force`, only after verified publication and when it has no changes or files, ignored ones included. The branch is kept.
+- The worktree is removed from the main repository, without `--force`, only after verified publication and when the checks in Step 5c find no changes or files. The branch is kept.
+- El paso 5c solo exime `.aisy/execution` de la comprobación de archivos ignorados. La comprobación de cambios y archivos sin seguimiento sigue abarcando todo el worktree ([ADR-019](#adr-019-presence-activated-execution-record-in-the-plan-worktree)).
 
 **Context**: A textual claim of completion was enough to mark a task, and inferred dependencies were unreliable. Closing keywords would close the issue on merge before `clean-feature` audits the delivery. `git worktree remove` silently deletes ignored files, and on Windows running it from inside the worktree fails after emptying it.
 
@@ -505,11 +513,14 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 
 **Consequences**: Unmarked older plans keep their previous behavior. Missing or stale approval evidence blocks publication and defers cleanup.
 
+El registro de ejecución opcional describe actividad local y se conserva fuera de Git. La memoria persistida de tareas y lotes se sigue leyendo de `progress.md` ([ADR-019](#adr-019-presence-activated-execution-record-in-the-plan-worktree)).
+
 ### ADR-016: Separate Python runner for bounded unattended sessions
 
 **Decision**: `tools/unattended/aisy_unattended.py --plan <plan.md> --runtime claude|codex --max-sessions <N> [--session-timeout <s>]` (default 3600) launches one session at a time, each processing at most one task or review correction, with no push, PR or worktree removal. The plan must belong to a linked worktree. The prompt goes through stdin, arguments are a list without a shell, `.cmd`/`.bat` launchers are rejected, no model is pinned, and a timeout or Ctrl+C kills the session's process tree.
 
 - **Result contract**: exactly `{"status": "continue"|"done"|"blocked", "reason": string}`, non-empty reason when blocked, no duplicate keys. The runner revalidates it even when the runtime enforces the schema.
+- Antes de cada sesión, el runner comprueba si existe el directorio de suscripción. Si existe, añade la línea `Registro de ejecución: activado` al prompt. La sesión emite los eventos ([ADR-019](#adr-019-presence-activated-execution-record-in-the-plan-worktree)).
 - **Claude adapter**: `claude -p --permission-prompts none --permission-mode acceptEdits --output-format json --json-schema <schema> --no-session-persistence`; only `structured_output` of a successful envelope is read. No `--dangerously-skip-permissions`, `bypassPermissions` or `--bare` (the last one ignores the subscription login and `CLAUDE.md`).
 - **Codex adapter**: `codex exec -c 'approval_policy="never"' --ephemeral -s workspace-write -C <worktree> --output-schema <file> -o <file> -`. The global `-a never` was not honored in testing.
 - **`done`** is accepted only with a clean worktree, every task in `HEAD` resolved and, for marked plans, every batch `approved` with a final `PASS`. The full diff gate stays in the skills.
@@ -522,6 +533,8 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 ### ADR-017: Simplified commits for unattended mode, Claude Code only
 
 **Decision**: Unattended sessions replace the temporary-index protocol with plain, literal, single `git` commands (no environment variables, substitution, chaining or redirection): check branch, `HEAD` and an empty index, `git add -A -- <approved paths>`, verify the index, `git commit -m` with hooks, then verify the result. A mismatch or permission denial ends `blocked` without trying another command form. The user must allow `Bash(git add *)` and `Bash(git commit *)`, plus any other command a task needs. Codex CLI is not supported in this mode.
+
+La regla de permisos requeridos exime las escrituras opcionales del registro. Si se deniega una, el registro se desactiva en silencio para el resto de la sesión y la tarea sigue su flujo habitual ([ADR-019](#adr-019-presence-activated-execution-record-in-the-plan-worktree)).
 
 **Context**: Claude Code denied the commands that use `GIT_INDEX_FILE` even with `Bash(git *)` allowed, and permissions were not to be widened. In a linked worktree the Git directory lies outside Codex's `workspace-write` sandbox, so it cannot create `index.lock`; the sandbox is not widened either.
 
@@ -551,9 +564,63 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 - (-) Codex may not load a block appended to a long `AGENTS.md`, or any block when `AGENTS.override.md` exists.
 - Mitigation: Codex targets warn before asking and again in the report.
 
+### ADR-019: Presence-activated execution record in the plan worktree
+
+**Decisión**. El escritor de ADR-013 publica actividad local mediante un registro opcional y separado. Los estados persistidos siguen en `plan.md` y la memoria de tareas y lotes en `progress.md` (ADR-015). La gramática v1 se conserva. El consumidor usa [Reading precedence](../ai-toolkit/README.md#reading-precedence) y cruza el registro con la [proyección JSONL](../ai-toolkit/README.md#jsonl-projection) por (`plan`, `task`).
+
+**Activación y almacenamiento**
+
+- La identidad del clon es su directorio Git común, obtenido con `git rev-parse --path-format=absolute --git-common-dir`. La identidad del worktree es su ruta en `git worktree list --porcelain`. El emisor comprueba la presencia del directorio `<git-common-dir>/aisy/execution/` sin inspeccionar su contenido. Quitar el directorio desactiva la emisión.
+- En interactivo se comprueba la suscripción antes de cada escritura. En paralelo el coordinador comunica su comprobación a cada worker y solo los workers emiten. En desatendido el runner comprueba la presencia antes de cada sesión y, si está activa, añade `Registro de ejecución: activado` al prompt. Solo la sesión emite.
+- Cada evento ocupa una línea JSON en `<W>/.aisy/execution/<plan>/NNNN-start.json` o `NNNN-end.json`. Antes de emitir, el escritor comprueba que `git ls-files -- .aisy` no devuelve rutas. Crea `<W>/.aisy/execution/.gitignore` con una sola regla `*` antes de cualquier evento. Un marcador con otro contenido desactiva la emisión.
+- El escritor usa la herramienta nativa de ficheros, sin shell, hooks, PID ni variables de entorno para emitir. Crea cada fichero una vez. Una comprobación o escritura fallida, una colisión o una denegación desactiva el registro en silencio para el resto de la sesión, sin reintento ni cambio en el resultado del plan. La exención de 5c cubre exclusivamente `.aisy/execution`. Los eventos desaparecen con el worktree al retirarlo conforme a ese paso.
+- Para asignar `exec` se consultan únicamente los nombres de las entradas `NNNN-start.json` o `NNNN-end.json` del directorio del plan, incluyendo nombres ocupados por escrituras parciales. Se toma el mayor ordinal más uno, o `1` si no hay entradas, y se comprueba que ambos nombres de destino están libres. Se usa el ordinal en memoria hasta el cierre. Los nombres sirven solo para reservar rutas de escritura. El escritor no abre los JSON, no usa el registro para seleccionar tareas ni deriva estados de él. Si no puede comprobar los nombres de forma fiable o se llega al límite de `9999`, aplica fallo silencioso. La numeración se conserva mientras exista ese directorio en el worktree. Tras retirar el worktree termina la serie local.
+
+**Esquema v1**
+
+- Campos comunes de ambos eventos. `aisy_execution` es el entero `1`, `kind` es `"task"`, `event` coincide con el sufijo del fichero (`"start"` o `"end"`), `plan` es el ID v1 y `task` es su identificador `Txx`. `exec` es un entero entre `1` y `9999` con cuatro dígitos en el nombre del fichero, rellenados con ceros a la izquierda.
+- Un inicio lleva `baseline`, el ID completo del commit base verificado en 4a. Puede llevar `agent`, la asignación del plan sin `@`, y `mode`, uno de `sequential`, `parallel` o `unattended`. Los opcionales se omiten cuando no se consignan.
+- Un cierre lleva `outcome`. Para `completed` o `blocked`, requiere `commit` con el ID completo del commit de resultado verificado y omite `cause`. Para `stopped`, omite `commit` y puede llevar `cause` con uno de estos valores: `review_required` (parada para revisión), `dispatch_unavailable` (ejecutor no disponible), `result_unverified` (fallo al registrar o verificar el resultado), `permission_denied` (permiso requerido por el flujo de la tarea, ajeno a la emisión) u `other` (otra parada controlada). Si aplican varios, se registra el que determinó la parada.
+- No se guardan explicaciones, evidencias ni marcas de tiempo. El consumidor usa el mtime del fichero como hora aproximada del evento. Omite campos desconocidos en versiones admitidas y pospone los ficheros incompletos hasta el siguiente sondeo.
+
+**Ciclo de vida**
+
+1. El escritor emite el inicio tras las comprobaciones de 4a, justo antes del primer despacho de 4b. Para `@human` emite en 4a-bis justo antes de presentar la acción en secuencial. La espera humana en paralelo y desatendido se deriva del plan.
+2. Solo después de que 4d verifique el commit se emite `completed` para `[x]` o `blocked` para `[blocked]`. Si el escritor se detiene de forma controlada tras el inicio sin commit de resultado, emite `stopped`. Si Git pudo haber registrado el resultado pero no pudo verificarse, se deja el inicio abierto para la derivación por Git. Cada inicio tiene como máximo un cierre. Una interrupción abrupta puede dejar solo el inicio.
+3. Los reintentos comparten el inicio y cierre de la misma ejecución. La recuperación de resultados, la revisión de lotes y sus correcciones, `[-]`, la adopción, la importación, la finalización y la limpieza se observan por el plan, `progress.md` o Git según corresponda.
+
+**Derivación para consumidores**
+
+Resolver primero D1 y D2. Comprobar la vigencia de los inicios sin cierre con D4 a D6. Aplicar D3 a los inicios que perdieron vigencia y D8 a las ejecuciones que siguen vigentes. Aplicar D7 solo a una ejecución vigente sin conflicto.
+
+La clave publicada de deduplicación es (`plan`, `exec`). Para aplicarla, conservar la procedencia de los eventos (clon, ruta del worktree y directorio del plan) y distinguir cada serie hasta resolver vigencia y conflictos. Correlacionar solo los ficheros presentes en esa serie en el sondeo. Al retirarse el worktree o desaparecer el directorio del plan, descartar su serie de la vista actual y de la caché de correlación, aunque se reutilice la ruta.
+
+1. **D1. Cierre explícito.** Conservar el primer cierre válido de la misma serie de origen que el inicio, con la misma clave (`plan`, `exec`) y el mismo `task`. Una colisión de los tres campos entre series mantiene sus ejecuciones separadas. El estado persistido del plan prevalece ante una discrepancia.
+2. **D2. Cierre por resultado.** Si falta el cierre, buscar el primer commit de resultado verificable de ese `Txx` posterior a `baseline` en la historia de la rama del plan, cotejando el asunto de 4d y el bloque de resultado del plan en ese commit. Derivar el desenlace de ese bloque aunque el HEAD se haya movido.
+3. **D3. Inicio superado.** Si un inicio sin cierre perdió vigencia según D4 a D6, clasificarlo como superado cuando haya un inicio posterior verificable del mismo plan. Dentro de la misma serie del worktree, un `exec` mayor ordena los inicios. Si falta un sucesor verificable, se mantiene la clasificación obsoleta.
+4. **D4. Worktree obsoleto.** Si el worktree desapareció o dejó de tener la rama declarada en el plan efectivo, el inicio restante es obsoleto.
+5. **D5. Base obsoleta.** Si el HEAD del worktree difiere de `baseline`, el inicio restante es obsoleto.
+6. **D6. Tarea resuelta.** Si la tarea ya está `[x]` o `[-]` en el plan efectivo, el inicio restante es obsoleto.
+7. **D7. Actividad sin confirmar.** El inicio restante se presenta como «iniciada, sin confirmar», salvo señal de vida propia del consumidor. Si supera el tiempo máximo del consumidor sin confirmación, se presenta como «posiblemente interrumpida». El toolkit no emite latidos.
+8. **D8. Conflicto incierto.** Dos o más ejecuciones vigentes y sin cierre del mismo plan tras aplicar D1, D2 y D4 a D6 quedan sin confirmar. Esto incluye dos inicios en la misma serie con valores distintos de `exec`, igual base vigente y ambas tareas pendientes. Se conserva la procedencia de los ficheros al detectar el conflicto.
+
+**Reglas de diseño comprobables**
+
+- **R1.** Los artefactos distribuibles (`ai-toolkit/` y `catalog.yaml`) omiten nombres de consumidores concretos. CI comprueba esta neutralidad nominal.
+- **R2.** El contrato se publica en el README del toolkit bajo `aisy_execution: 1`. Los lectores ignoran campos desconocidos. Una versión admite adiciones compatibles. Un cambio incompatible requiere una versión nueva.
+- **R3.** La presencia activa la emisión. El escritor solo crea eventos inmutables y cualquier fallo del registro es silencioso.
+- **R4.** Cada plan tiene un único emisor, su escritor según ADR-013. Se conservan los prompts de agentes y del judge.
+- **R5.** El registro queda fuera de `git status`, commits y publicación. Se conservan las comprobaciones de 4a, 4c y 4d.
+- **R6.** El inicio sigue a las comprobaciones de 4a. Un cierre con resultado sigue al commit verificado de 4d.
+- **R7.** El lector puede cotejar los identificadores, la base y el resultado con Git y el plan. El nombre del fichero verifica la secuencia y el tipo de evento. Los valores opcionales se cotejan con la asignación y el modo del despacho, y `cause` con la enumeración.
+- **R8.** Cualquier punto nuevo del ciclo de vida amplía el contrato publicado mediante esta vía de emisión.
+- **R9.** El consumidor solo crea o elimina el directorio de suscripción. Las skills, ajustes y hooks quedan fuera de la integración.
+
+**Alternativas y consecuencias**. Se descartó añadir un estado «en curso» a `plan.md` porque una sesión interrumpida lo dejaría persistido sin resultado. Un fichero mutable compartido o un latido introducirían coordinación y escrituras repetidas. Escribir bajo el directorio Git introduciría dependencias de permisos del runtime. Los ficheros inmutables y locales permiten detectar una escritura interrumpida sin tocar el plan. La vigencia sigue siendo una inferencia y la precisión del mtime y la disponibilidad de las herramientas nativas se comprueban en la verificación por runtime.
+
 ## ⚠️ Known Limitations
 
-- CI verifies the simulated installation matrix, prefix contract, and observability scripts. The network-free shell test for setup fetch recovery runs separately. Checking the behavior of installation in a real agent session still requires a scratch repo.
+- CI verifies the simulated installation matrix, prefix contract, observability scripts, and execution record contract. The network-free shell test for setup fetch recovery runs separately. Checking the behavior of installation in a real agent session still requires a scratch repo.
 - Other is experimental and project-scoped. The evidence available for each product and session determines which artifacts can be installed and which checks can be verified.
 - Observability v1 requires Windows. Claude Code was tested in non-interactive `claude -p` sessions and Codex CLI in an interactive session with a simulated provider. Those tests preceded the current activation script and Git-local hook command. In later real sessions (Claude Code 2.1.346 and Codex CLI, version not recorded; Git 2.52, `post-checkout` file route) a worktree made with `git worktree add` without `Enable` recorded events for both runtimes, with the current hooks and writer. Authenticated Codex providers, subagent hooks, hook reloading, and abrupt shutdown remain unverified.
 - Observability may lose asynchronous events on exit. Use `UserPromptSubmit` to count executions. Claude Code main-session events do not supply model or token counts, and neither runtime's hooks expose cost.
@@ -562,6 +629,9 @@ GitHub Actions runs `pr-title-check.yml`, `publish-version-tag.yml`, and the `ve
 - Observability does not capture where a hooks file is tracked: a tracked `.claude/settings.local.json` excludes that worktree, and a tracked `.codex/hooks.json` in the main checkout excludes Codex in every worktree. In a bare repository with worktrees Codex is skipped, because its behavior there is unverified; Claude Code works per worktree. Claude Code on Windows reads settings only from the folder where the session starts, so sessions opened in a subfolder do not record; Codex was not tested there. `Enable` running in parallel with `Repair` is not protected.
 - Codex CLI support is best-effort. Real sessions (0.175.0) exercised native-agent planning, integration-branch resolution, the spec audit in `clean-feature` and the `@human` pause; task delegation, parallel execution, publication and the `quick-fix` hand-off remain unverified, and unattended mode is unsupported.
 - Unattended mode was verified end to end only with Claude Code on Windows, with one two-task batch. Judge corrections, batch blocking, interrupted-session recovery and the minimal permission rules were not exercised in real sessions.
+- El registro de ejecución solo cubre worktrees dentro del directorio de trabajo de la sesión. Si el repositorio versiona alguna ruta bajo `.aisy/`, la guarda desactiva la emisión.
+- El mtime del fichero da una hora aproximada del evento y depende del sistema de archivos. Las correcciones de lote carecen de eventos propios. Su resultado se consulta en `progress.md` y en Git.
+- El registro requiere Git con soporte para worktrees y acceso al directorio Git común. Sin estos requisitos, se omite la emisión en silencio.
 - A new feature branch starts from the main working tree's `HEAD`; a dependency that is complete but not yet merged into that base is not detected.
 - `depends_on` resolves only against plans still discoverable in worktrees, so a dependency whose folder was already cleaned up is treated as absent.
 - A realigned block still differs from the source, so each rerun asks again. Removing the block is manual. Codex may not load a block appended to a long `AGENTS.md` (32 KiB) or any block when `AGENTS.override.md` exists. A launcher installed before Step 4a does not manage the instruction files until the bootstrap is rerun.

@@ -207,6 +207,105 @@ For the example plan above (`T01` done, `T02` dropped, `T03` blocked, `T04` pend
 {"kind":"task","plan":"20261210-contrato-plan","task":"T04","batch":2,"agent":"judge","state":" ","title":"Revisar la entrega","reason":null}
 ```
 
+## Registro de ejecución v1
+
+El registro describe el inicio y cierre de una ejecución local de `aisy-implement-feature`. Los estados persistidos de tareas y lotes siguen en `plan.md` y `progress.md`, respectivamente. Para combinar actividad y progreso en el mismo clon, selecciona el plan efectivo según [Reading precedence](#reading-precedence) y cruza cada evento con su tarea de la [JSONL projection](#jsonl-projection) por (`plan`, `task`), donde `task` es el `Txx`. Conserva una sola fila por tarea proyectada.
+
+### Descubrimiento y suscripción
+
+Desde cualquier checkout del clon, ejecuta:
+
+```text
+git rev-parse --path-format=absolute --git-common-dir
+git worktree list --porcelain
+```
+
+La primera salida identifica el clon. La existencia del directorio `<git-common-dir>/aisy/execution/` activa la suscripción. Una persona o un consumidor puede crear ese directorio vacío y retirarlo para desactivar la emisión. El toolkit comprueba su presencia sin leer ni escribir dentro.
+
+Usa las rutas `worktree` de la segunda salida para localizar los registros. Cada worktree `<W>` guarda sus eventos en `<W>/.aisy/execution/<plan-id>/`. El propio directorio `<W>/.aisy/execution/` queda ignorado mediante su `.gitignore` con una sola regla `*`, creada antes de escribir eventos. Si `git ls-files -- .aisy` devuelve entradas o el marcador tiene otro contenido, se desactiva la emisión.
+
+### Formato de los eventos
+
+Cada fichero contiene una línea JSON. Se crea una sola vez y permanece inmutable. El mtime del fichero es la hora aproximada del evento. El número `exec` figura como entero en el JSON y como cuatro dígitos en el nombre. Por ejemplo, `exec: 1` corresponde a `0001-start.json` y `0001-end.json`.
+
+| Campo | Tipo y valores | Presencia |
+|---|---|---|
+| `aisy_execution` | Entero `1` | Ambos eventos |
+| `kind` | Cadena `"task"` | Ambos eventos |
+| `event` | Cadena `"start"` o `"end"`, según el sufijo del fichero | Ambos eventos |
+| `plan` | ID de plan v1, igual al nombre del directorio | Ambos eventos |
+| `exec` | Entero de `1` a `9999` | Ambos eventos |
+| `task` | ID de tarea `Txx` dentro del plan | Ambos eventos |
+| `baseline` | ID completo del commit base verificado en 4a | Solo inicio, obligatorio |
+| `agent` | Etiqueta de asignación de la tarea sin `@` | Solo inicio, opcional |
+| `mode` | `"sequential"`, `"parallel"` o `"unattended"` | Solo inicio, opcional |
+| `outcome` | `"completed"`, `"blocked"` o `"stopped"` | Solo cierre, obligatorio |
+| `commit` | ID completo del commit de resultado verificado | Obligatorio para `completed` y `blocked`, ausente para `stopped` |
+| `cause` | Motivo enumerado de parada | Opcional para `stopped`, ausente en los demás cierres |
+
+Ejemplo de `0001-start.json`.
+
+```json
+{"aisy_execution":1,"kind":"task","event":"start","plan":"20261210-contrato-plan","exec":1,"task":"T01","baseline":"1111111111111111111111111111111111111111","agent":"tester","mode":"sequential"}
+```
+
+Ejemplo de `0001-end.json` para esa ejecución.
+
+```json
+{"aisy_execution":1,"kind":"task","event":"end","plan":"20261210-contrato-plan","exec":1,"task":"T01","outcome":"completed","commit":"2222222222222222222222222222222222222222"}
+```
+
+Valores admitidos de `cause`.
+
+| Valor | Parada que representa |
+|---|---|
+| `review_required` | El escritor se detiene para revisión |
+| `dispatch_unavailable` | El ejecutor requerido no está disponible |
+| `result_unverified` | Falla el registro o la verificación del resultado y consta que no hubo commit de resultado |
+| `permission_denied` | Se deniega un permiso requerido por el flujo de la tarea, ajeno a la escritura del registro |
+| `other` | Otra parada controlada |
+
+El escritor asigna `exec` con los nombres de fichero ocupados en el directorio del plan, incluyendo escrituras parciales. Usa el mayor ordinal más uno, o `1` cuando aún no hay entradas, y comprueba que las rutas de inicio y cierre están libres. Conserva el valor en memoria hasta el cierre. Los nombres se consultan para reservar esas rutas. El contenido de los JSON queda únicamente para lectura externa. La serie se mantiene durante la vida del directorio del plan en ese worktree.
+
+### Emisión y retención
+
+En una sesión interactiva, el escritor comprueba la suscripción antes de cada escritura. En modo paralelo, el coordinador comunica su comprobación a cada worker y cada worker emite solo en el worktree de su plan. En modo desatendido, el runner comprueba el directorio antes de cada sesión y comunica la activación con `Registro de ejecución: activado`. La sesión emite los eventos.
+
+- Tras las comprobaciones de 4a, justo antes del primer despacho de 4b, se emite el inicio. En una tarea `@human` secuencial, se emite en 4a-bis antes de presentar la acción. En paralelo y desatendido, la espera humana se deriva del plan.
+- Tras verificar el commit de resultado en 4d, se emite `completed` para `[x]` o `blocked` para `[blocked]`. Una parada controlada tras el inicio emite `stopped` cuando consta que no hubo commit de resultado. Si Git pudo haber registrado un resultado que quedó sin verificar, se conserva el inicio abierto para la derivación por Git. Cada inicio admite como máximo un cierre.
+- Los reintentos pertenecen a la misma ejecución. La recuperación de resultados se deriva de Git. Las revisiones de lotes y sus correcciones se consultan en `progress.md` y Git. Las tareas `[-]`, la adopción, la importación, la finalización y la limpieza se observan por el plan o Git. Esos pasos carecen de eventos propios. Una interrupción abrupta puede dejar un inicio abierto.
+- El escritor crea los eventos con la herramienta nativa de ficheros, sin shell, hooks, PID ni variables de entorno. Una denegación, un fallo, una colisión o el agotamiento de la numeración silencian el registro durante el resto de la sesión, sin reintento ni cambio en el resultado del plan. Sin suscripción, el flujo funciona sin escrituras, avisos, preguntas ni permisos adicionales.
+- La retención termina al retirar el worktree. El paso 5c exime únicamente `.aisy/execution` de su comprobación de ignorados. La retirada normal elimina el directorio con el worktree.
+
+**Verificación de la primera entrega.** En Codex CLI interactivo se verificó la creación nativa del inicio con suscripción y la ausencia de eventos sin ella. El cierre y su correlación con el commit de resultado quedan pendientes. En las pruebas de Claude Code desatendido se denegó la comprobación de la suscripción. La sesión omitió los eventos y el runner mostró el motivo. La validación en Claude Code y la corrección del fallo quedan pendientes en la [issue #90](https://github.com/charlstown/my-aisy-toolkit/issues/90).
+
+### Lectura y derivación
+
+Lee los ficheros de la versión admitida e ignora sus campos desconocidos. Si un fichero está incompleto o los campos requeridos aún no se pueden interpretar, vuelve a leerlo en el siguiente sondeo. La clave publicada de deduplicación es (`plan`, `exec`). Conserva junto a cada evento su procedencia (clon, ruta del worktree y directorio del plan) y deduplica dentro de la misma serie. Si la clave coincide entre varias procedencias, conserva cada una hasta aplicar las reglas de vigencia y conflicto. Correlaciona en cada sondeo solo los ficheros presentes en la serie de origen. Cuando se retire el worktree o desaparezca el directorio del plan, descarta de la vista actual la serie anterior y sus eventos en caché, aunque se reutilice la misma ruta.
+
+Las siguientes reglas se aplican sin latidos. El estado persistido del plan prevalece ante cualquier discrepancia. Resuelve primero los cierres D1 y D2. Para los inicios sin cierre, comprueba D4 a D6 antes de distinguir los inicios superados (D3) de los conflictos entre ejecuciones vigentes (D8). Aplica D7 solo a una ejecución vigente sin conflicto.
+
+1. **D1. Cierre explícito.** Para cada inicio, conserva el primer cierre válido de la misma serie de origen cuya clave (`plan`, `exec`) y cuyo `task` coincidan. Usa el desenlace registrado. La coincidencia de esos campos entre series deja abiertas sus ejecuciones por separado si faltan sus propios cierres.
+2. **D2. Cierre por resultado.** Si falta el cierre, busca el primer commit de resultado verificable de ese `Txx` después de `baseline` en la historia de la rama del plan. Verifica la ascendencia con `git merge-base --is-ancestor <baseline> <branch>`. Inspecciona la historia con `git log --full-history --ancestry-path --reverse <baseline>..<branch> -- <plan-path>`. Coteja el asunto de 4d y el bloque de la tarea con `git show <commit>:<plan-path>`. El desenlace se deriva del estado de ese bloque aunque HEAD se haya movido.
+3. **D3. Inicio superado.** Clasifica como superado un inicio sin cierre que perdió vigencia según D4 a D6 si hay un inicio posterior verificable del mismo plan. En una misma serie del worktree, un `exec` mayor demuestra que el inicio es posterior. Ese ordinal solo ordena los inicios. Si falta un sucesor verificable, conserva la clasificación obsoleta de D4 a D6.
+4. **D4. Worktree obsoleto.** El inicio restante es obsoleto si el worktree desapareció o dejó de tener la rama declarada en el plan efectivo. Comprueba la ruta y la rama con `git worktree list --porcelain`.
+5. **D5. Base obsoleta.** El inicio restante es obsoleto si el `HEAD` allí indicado difiere de `baseline`.
+6. **D6. Tarea resuelta.** El inicio restante es obsoleto si el plan efectivo tiene la tarea en `[x]` o `[-]`.
+7. **D7. Actividad sin confirmar.** El inicio restante se presenta como «iniciada, sin confirmar», salvo que el consumidor aporte su propia señal de vida. Si supera el tiempo máximo configurable del consumidor sin confirmación, se presenta como «posiblemente interrumpida».
+8. **D8. Conflicto incierto.** Si quedan dos o más ejecuciones vigentes y sin cierre del mismo plan tras comprobar D1, D2 y D4 a D6, ninguna puede confirmarse. Esto incluye dos inicios de la misma serie con distinta numeración, igual base vigente y ambas tareas pendientes.
+
+### Reglas de diseño
+
+- **R1.** Los artefactos distribuibles omiten nombres de consumidores concretos. CI comprueba esta regla.
+- **R2.** Este contrato usa `aisy_execution: 1`. Los lectores ignoran campos desconocidos. Las adiciones compatibles conservan la versión y los cambios incompatibles requieren una nueva.
+- **R3.** La presencia del directorio de suscripción activa la emisión. Los eventos se escriben una sola vez y cualquier fallo del registro es silencioso.
+- **R4.** Cada plan tiene un único emisor, su escritor. Los prompts de subagentes y del judge se conservan.
+- **R5.** El registro queda fuera de `git status`, commits y publicación. Las comprobaciones de 4a, 4c y 4d se conservan.
+- **R6.** El inicio sigue a las comprobaciones de 4a. El cierre con resultado sigue al commit verificado de 4d.
+- **R7.** El lector puede cotejar las identidades, la base y el resultado con Git y el plan, la secuencia y el evento con su nombre de fichero, y los valores opcionales con la asignación, el modo de despacho o la enumeración aplicable. El esquema se limita a identidad, estado y commits. Excluye prompts, respuestas, evidencias, títulos, descripciones, marcas de tiempo y texto libre.
+- **R8.** Cualquier punto nuevo del ciclo de vida amplía este contrato mediante la misma vía de emisión.
+- **R9.** El consumidor solo crea o elimina el directorio de suscripción. Las skills, ajustes y hooks quedan fuera de la integración.
+
 ## Maintenance
 
 - Change a skill only in `skills/<name>/SKILL.md`, then review its path in the root `../catalog.yaml`; do not move or duplicate the manifest.

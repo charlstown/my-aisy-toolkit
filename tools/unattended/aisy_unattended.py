@@ -199,6 +199,13 @@ def session(args):
               "status es continue si queda trabajo ejecutable, done solo si el plan y sus revisiones "
               "están completos y versionados, o blocked si requiere intervención. reason es una cadena "
               "y no puede estar vacía para blocked.")
+    try:
+        common_dir = Path(git(args.root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+        if common_dir.is_absolute() and (common_dir / "aisy" / "execution").is_dir():
+            prompt += "\nRegistro de ejecución: activado"
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        pass
+
     with tempfile.TemporaryDirectory(prefix="aisy-unattended-") as temp:
         schema = json.dumps(SCHEMA, separators=(",", ":"))
         if args.runtime == "codex":

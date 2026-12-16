@@ -31,6 +31,8 @@ Use this mode only when the invocation explicitly asks for unattended mode and g
 
 **No interaction.** Ask no questions and never wait for a reply. Whenever a step would ask, pause for confirmation, stop for review or report `NEEDS_REVIEW` or `PENDING_HUMAN`, preserve the current state and end with `blocked`. Do the same if task agents or the native judge cannot be dispatched, or a required permission is denied. For an `@human` task, leave it unchanged and put its exact pending steps in the reason.
 
+**Registro de ejecución.** La línea exacta `Registro de ejecución: activado` en el prompt del runner habilita las comprobaciones del registro de Step 4 en esta sesión. Sin esa línea, omite también las comprobaciones del registro. La sesión es el único emisor en desatendido. Las tareas `@human` en este modo no generan eventos. Las escrituras del registro son opcionales ante la regla de permisos requeridos. Si se deniega una, el registro se desactiva en silencio y la sesión continúa sin cambiar su resultado.
+
 **Setup.** The given path must be `<W>/specs/<folder>/plan.md`, a valid v1 plan in a linked worktree `<W>` (not `<R>`) that has its declared `branch` checked out; otherwise end with `blocked`. Run Step 0a, check `depends_on` with the table in Step 1 (any dependency that is not complete means `blocked`), and run Step 2b as the sequential writer, treating `HEAD` at session start as the selected branch commit. Skip plan discovery and selection, the mode question and Steps 0d, 2 and 2a: never create, switch or remove a worktree.
 
 **At most one task per session.** Apply the recovery, selection, task and review rules of Step 4. The session's single task is whichever of these it dispatches first:
@@ -271,7 +273,7 @@ Only use parallel mode when the active runtime exposes background plan workers a
 
 For up to two eligible plans at a time:
 
-1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Use an available general-purpose worker of the active runtime that can dispatch task agents and the native judge.
+1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Use an available general-purpose worker of the active runtime that can dispatch task agents and the native judge. Antes de iniciar cada worker de ejecución, el coordinador comprueba si existe el directorio de suscripción con las reglas de Step 4 y comunica el resultado como `activado` o `desactivado`. Si omite la comprobación o no puede verificar el directorio, comunica `desactivado`. El coordinador no emite eventos.
 2. The worker is the sole writer for its plan. Pass the explicit mode and recorded completed commit when applicable. It applies Steps 2b, 4 and 5 for execution, or verifies Step 2a and goes directly to Step 5 for finalization only. Each execution-mode worker dispatches one task agent at a time.
 3. Wait for the workers to finish. The coordinator reads the reports and, when needed, the plan's persisted state. It never uses the reports to rewrite `plan.md` or `progress.md`, stage or commit a worker's changes, or publish a worker's branch.
 4. Re-evaluate dependencies before launching another worker. If a worker reports that task-agent dispatch is unavailable, wait until the worker has ended before transferring ownership. Finish waiting for other active workers, explain the fallback and use sequential mode. Read the persisted plan in the existing worktree before resuming.
@@ -290,6 +292,7 @@ Branch: {branch}
 Main working tree (read-only source): {main_root}
 Branch created in this run: {yes_or_no}
 Discovery source and branch commit, if applicable: {plan_source_and_commit}
+Registro de ejecución: {activado_o_desactivado}
 
 Use the explicit mode. For finalize_only, verify Step 2a first and go straight to Step 5. Stop with NEEDS_REVIEW if the selected commit, plan, branch or worktree state differs. For execute, apply Steps 2b, 4 and 5 in order. When a step requires a decision from the person, stop and report NEEDS_REVIEW, or PENDING_HUMAN for an @human task. Leave the task for the person. If an execution-mode session cannot dispatch task agents, stop with NEEDS_REVIEW and the reason "task-agent dispatch is unavailable".
 
@@ -304,6 +307,31 @@ FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW | PENDING_HUMAN
 ### Step 4 — Shared task loop
 
 > The writer for an execution-mode plan runs this loop in the assigned worktree. Run Git commands and dispatch task agents from its absolute path.
+
+#### Preparar el registro de ejecución opcional
+
+Solo el escritor puede emitir el [registro de ejecución v1](../../README.md#registro-de-ejecución-v1) de su plan. Aplica estas comprobaciones al llegar a un punto de emisión, antes de crear cualquier directorio, marcador o evento del registro.
+
+En paralelo, la línea del coordinador refleja la presencia de la suscripción al iniciar el worker. El worker comprueba su presencia en cada punto de emisión, incluso si recibió `Registro de ejecución: desactivado`, y vuelve a comprobarla antes de cada escritura. Si se instala la suscripción durante la sesión, el worker puede emitir a partir del siguiente inicio de tarea. En desatendido, el escritor aplica estas comprobaciones solo si la línea del runner dice `Registro de ejecución: activado` y confirma que la suscripción sigue presente antes de cada escritura. En secuencial interactivo decide el propio escritor.
+
+1. Identifica el directorio Git común a partir de información Git ya verificada o de los metadatos del checkout consultados con la herramienta nativa de ficheros. Para un worktree vinculado, sigue el puntero `gitdir:` de `<W>/.git` y resuelve el fichero `commondir` de ese directorio Git. Resuelve cada ruta relativa respecto al directorio del fichero que la declara. Si no puedes identificar el directorio común con certeza, omite el registro.
+2. Justo antes de cada escritura, comprueba con la herramienta nativa que `<git-common-dir>/aisy/execution/` existe como directorio. Comprueba solo su existencia, sin abrir ni modificar su contenido. Si no existe, omite la escritura. Sin suscripción, el flujo sigue sin comandos adicionales, mensajes, preguntas ni permisos. Con suscripción, antes de preparar rutas o emitir, ejecuta `git ls-files -- .aisy` desde `<W>`. Si hay alguna entrada o Git falla, desactiva el registro para el resto de la sesión.
+3. Usa únicamente rutas bajo el `<W>` verificado y el ID validado del plan. Comprueba que las rutas de escritura siguen dentro del worktree, que los directorios existentes son reales y que ningún componente es un enlace simbólico, una unión de directorios ni una redirección equivalente. Usa solo la herramienta nativa de ficheros del runtime para crear directorios y ficheros. Como único escritor, verifica inmediatamente antes de cada creación que el destino está libre. Si no puedes comprobar las rutas o efectuar la creación nativa tras verificar la ausencia, desactiva el registro. No uses shell, scripts, hooks, PID ni variables de entorno para emitir.
+4. Antes de crear el directorio del plan o cualquier evento, verifica que `<W>/.aisy/execution/.gitignore` es un fichero regular con una única línea `*` (con o sin el salto de línea final). Si no existe, crea primero ese marcador con la regla `*`. Si existe con otro contenido o tipo, desactiva el registro y consérvalo.
+5. Para un inicio, usa solo los nombres de las entradas `NNNN-start.json` y `NNNN-end.json` de `<W>/.aisy/execution/<plan-id>/` al reservar rutas. Cuenta los nombres ocupados aunque su contenido esté incompleto. Asigna el máximo ordinal de cuatro dígitos más uno, o `1` si no hay entradas, y verifica que los dos destinos estén libres. Si no puedes determinarlo con certeza, el número supera `9999` o hay una colisión, desactiva el registro. Conserva `exec` en memoria para su cierre. Los nombres sirven solo para reservar rutas de escritura. Nunca leas el contenido de los eventos ni uses el registro para decidir sobre el plan.
+
+El registro es de escritura única. Si una comprobación o escritura falla o se deniega, desactívalo en silencio para el resto de la sesión, sin reintento ni limpieza de lo que ya exista. Continúa el flujo normal con el mismo resultado, reintentos, prompts, códigos de salida y status. Los eventos existentes permanecen intactos.
+
+#### Emitir los eventos del registro
+
+Cada fichero de evento contiene una sola línea JSON con `aisy_execution: 1`, `kind: "task"`, `event` (`"start"` o `"end"`), `plan` (ID v1), `exec` (entero) y `task` (`Txx`). El fichero se llama `NNNN-start.json` o `NNNN-end.json`, con `exec` rellenado a cuatro dígitos. Usa solo los campos del contrato publicado. El mtime del fichero indica la hora aproximada del evento.
+
+- Inicio. Tras las comprobaciones de 4a y en el punto indicado por 4a-bis o 4b, aplica la preparación del registro y crea `NNNN-start.json` con `event: "start"` y `baseline` igual al ID completo del commit base verificado en 4a. Puedes incluir `agent` con la etiqueta del plan sin `@` y `mode` con `"sequential"`, `"parallel"` o `"unattended"` cuando proceda. Solo si la herramienta confirma la creación, conserva en memoria el inicio pendiente de cierre y su identidad.
+- Cierre con resultado. Tras la verificación completa del commit en 4d y antes de avanzar o devolver un bloqueo, intenta un cierre de ese inicio con `outcome: "completed"` para `[x]` o `outcome: "blocked"` para `[blocked]`. Incluye `commit` con el ID completo del commit de resultado verificado.
+- Cierre al parar. En cualquier salida controlada del escritor tras un inicio pendiente, si consta que no se creó un commit de resultado, intenta un cierre con `outcome: "stopped"`. Puedes incluir `cause` con el valor enumerado que mejor corresponde a la decisión de parar. Usa `"review_required"` para una parada para revisión, `"dispatch_unavailable"` si el ejecutor no está disponible, `"result_unverified"` si falla el registro o la verificación del resultado, `"permission_denied"` si se deniega un permiso requerido por la tarea, u `"other"` para otra parada controlada. Si un commit de resultado pudo crearse pero quedó sin verificar, conserva el inicio abierto.
+- Para cualquiera de los cierres, usa la identidad guardada en la sesión, aplica las comprobaciones del registro de nuevo y verifica por nombre que existe su fichero de inicio y que la ruta de cierre está libre. Crea `NNNN-end.json` con `event: "end"` solo si se confirmó el inicio en esa sesión. No recrees un inicio desaparecido ni vuelvas a intentar un cierre omitido o fallido.
+
+Los reintentos comparten el inicio de la primera ejecución. La recuperación de resultados, la revisión de lotes y sus correcciones, las tareas `[-]`, la adopción, la importación, la finalización y la limpieza carecen de eventos propios. Una interrupción abrupta puede dejar un inicio abierto.
 
 #### Recover a pending task result before dispatch
 
@@ -367,8 +395,9 @@ If you cannot finish, use STATUS: BLOCKED: {specific reason}. Give any evidence 
 **Before dispatching anything**, look at the task's tag. If it is `· @human` (write/migration/deletion on PROD or its hosting/database dashboard, the merge that triggers the deploy, go/no-go decisions, or reads only possible from a web dashboard):
 
 - Leave the task to the person.
-- In parallel mode, stop without processing or changing the task and return `FINAL_STATUS: PENDING_HUMAN` with its exact steps. The coordinator reports the pending action without updating the worktree.
+- In parallel mode, stop without processing or changing the task and return `FINAL_STATUS: PENDING_HUMAN` with its exact steps. The coordinator reports the pending action without updating the worktree. El worker no emite eventos para esa tarea.
 - In sequential mode:
+  - En modo interactivo, emite el inicio del registro justo antes de presentar la acción a la persona, siguiendo las comprobaciones del registro opcional.
   - **Present the exact steps to the user** (the plan itself details them) and **pause**, waiting for their confirmation.
   - If the person explicitly confirms they performed the step, pass `[x]` and their confirmation to Step 4d. Record who or what role confirmed it, the date and the step they confirmed, without inventing details.
   - If they postpone it or cannot perform it, pass `[blocked]` with the reason `pending human action` to Step 4d. Never dispatch or retry an `@human` task through an agent.
@@ -376,6 +405,8 @@ If you cannot finish, use STATUS: BLOCKED: {specific reason}. Give any evidence 
 Only if the task is **not** `@human`, continue with 4b.
 
 #### 4b. Dispatch the subagent (first attempt) — non-`@human` tasks only
+
+Emite el inicio del registro justo antes de la primera invocación, siguiendo las comprobaciones del registro opcional.
 
 Invoke with `Agent`:
 - `subagent_type`: agent detected by `@tag` or `general-purpose`
@@ -449,7 +480,11 @@ Stage only the approved literal paths, including deletions, with `git --literal-
 
 Use **Commit a validated tree** in Step 2b with the subject `{type}: {id} {Txx} {title}`. Use the repository's commit type appropriate to the task, or `chore` if it only records progress. Use the task title before `:` and render any `#N` in it as `issue N` to avoid issue-closing syntax. If staging or commit fails, report Git's output, retain the worktree and index as they are, and stop before dispatching or finalizing. Do not retry the task to solve a commit failure.
 
-After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block and matching progress entry with `git -C <W> show HEAD:<P>/plan.md` and `git -C <W> show HEAD:<P>/progress.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding. After a verified `[x]` commit, return to lot selection. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree. When Step 4e needs to record blockers for several tasks from the same committed verdict, finish those records one task per commit before returning the blocked result.
+After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block and matching progress entry with `git -C <W> show HEAD:<P>/plan.md` and `git -C <W> show HEAD:<P>/progress.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding.
+
+Después de verificar el commit, emite el cierre con su resultado si hay un inicio pendiente en esta sesión, siguiendo las comprobaciones del registro opcional.
+
+After a verified `[x]` commit, return to lot selection. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree. When Step 4e needs to record blockers for several tasks from the same committed verdict, finish those records one task per commit before returning the blocked result.
 
 #### 4e. Review each lot before advancing
 
@@ -532,7 +567,7 @@ Take the PR title from the plan's `title` with the prefix required by the reposi
 
 After verified publication and after the task agents have ended, confirm that `<W>` is still the expected registered worktree for the plan's branch. Resolve its absolute path and compare it with the path selected in Step 2 and the current `git -C <R> worktree list --porcelain`. Preserve the worktree if the path differs, it is locked, its branch or commit has changed, or inspection fails.
 
-Immediately before removal, check `git -C <W> status --porcelain=v1 --untracked-files=all --ignored`. Preserve and report the worktree whenever that command lists any changes or files, including ignored files. When the result is empty, invoke removal from the main repository so that no command runs with the worktree itself as its current directory:
+Justo antes de retirar el worktree, comprueba los cambios y ficheros sin seguimiento con `git -C <W> status --porcelain=v1 --untracked-files=all` para todas las rutas. Comprueba los ignorados con `git -C <W> status --porcelain=v1 --untracked-files=all --ignored -- ":(top,literal,exclude).aisy/execution"`. Conserva el worktree e informa si falla alguna comprobación o si se lista algún cambio o fichero. Así se excluye únicamente `.aisy/execution` de la comprobación de ignorados. Si las dos salidas están vacías, ejecuta la retirada desde el repositorio principal.
 
 ```bash
 git -C <R> worktree remove "<W>"

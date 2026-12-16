@@ -25,3 +25,6 @@ jobs:
 
       - name: aisy prefix contract
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-prefix.ps1
+
+      - name: Contrato del registro de ejecución
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1
