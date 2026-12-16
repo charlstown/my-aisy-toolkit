@@ -48,8 +48,9 @@ Batch review: required
 - [x] T01 · @architect · Redactar el ADR-019 en la tech-spec: Añadir a specs/tech-spec.md el ADR-019 "Presence-activated execution record in the plan worktree": dato separado frente a estado en curso, suscripción en el git-common-dir, ubicación y formato en el worktree, ciclo de vida, D1–D8, valores enumerados de `cause`, asignación de `exec` sin que la skill lea el registro para decidir, y reglas de FR-015 numeradas R1..Rn.
   - Check: El ADR resuelve cada decisión abierta de FR-002, 004, 005, 012 y 014 sin texto libre en el esquema.
   - Evidence: git diff --check: código 0; el único cambio de la tarea fue el ADR-019 en specs/tech-spec.md.
-- [ ] T02 · @code-developer · Publicar el contrato en el README del toolkit: Añadir a ai-toolkit/README.md la sección del registro de ejecución según el ADR-019: clave `aisy_execution: 1`, campos de start y end con ejemplos JSON, ubicación, suscripción, comandos de descubrimiento, puntos de emisión, casos sin evento, D1–D8, deduplicación por (`plan`, `exec`), cruce con la JSONL projection por (`plan`, `Txx`), privacidad, lectura tolerante y reglas R1..Rn.
+- [x] T02 · @code-developer · Publicar el contrato en el README del toolkit: Añadir a ai-toolkit/README.md la sección del registro de ejecución según el ADR-019: clave `aisy_execution: 1`, campos de start y end con ejemplos JSON, ubicación, suscripción, comandos de descubrimiento, puntos de emisión, casos sin evento, D1–D8, deduplicación por (`plan`, `exec`), cruce con la JSONL projection por (`plan`, `Txx`), privacidad, lectura tolerante y reglas R1..Rn.
   - Check: Reutiliza Reading precedence y JSONL projection por enlace, sin una segunda regla de precedencia, y no nombra a ningún consumidor concreto.
+  - Evidence: git diff --check: código 0; ambos ejemplos JSON se decodificaron con ConvertFrom-Json y coincidieron en su identidad.
 
 ## Lote 2 · Emisión en implement-feature y activación en el runner
 
