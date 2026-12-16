@@ -77,6 +77,28 @@ Los tres worktrees quedaron limpios incluso al enumerar ignorados. Los planes co
 
 Se hizo un único reintento con el mismo comando, configuración y suscripción activa en el clon nuevo u-retry. El runner volvió a salir con código 5 en la primera sesión de cuatro y Claude devolvió código 1. HEAD permaneció en 06c67ef, el worktree quedó limpio incluso al enumerar ignorados, y los archivos del registro y progress.md siguieron ausentes. El runner volvió a informar el mismo fallo de sesión que motivó la sonda de rate_limit del ensayo anterior.
 
+#### Reanudación con Claude Code habilitado
+
+Se ejecutó el runner con Claude Code 2.1.348, --runtime claude, --max-sessions 4 y --session-timeout 240 en tres clones de la semilla alineada. Los hashes SHA-256 de la skill instalada y del runner coincidían con los de la feature. Se mantuvo la configuración de permisos existente.
+
+| Caso | Suscripción | .aisy en Git | T01 | T02 | Código del runner | Registro de ejecución |
+|---|---|---|---|---|---|---|
+| claude-resume-none | Ausente | Ausente | 90173f4 | 7eb3352 | 3 | Ausente |
+| claude-resume-active | Presente | Ausente | e9aaf16 | 6af0387 | 3 | Ausente |
+| claude-resume-tracked | Presente | .aisy/fixture.txt | bb5e14d | 732bea9 | 3 | Ausente |
+
+Las tres ejecuciones guardaron T01 como completada y T02 como bloqueada en la segunda sesión, con el archivo requerido deliberadamente ausente. T03 quedó pendiente. Los tres worktrees estaban limpios incluso al enumerar ignorados. La retirada sin --force de los dos controles con ausencia esperada de registro devolvió código 0 y eliminó ambos worktrees. La rama de cada caso conservó su commit de resultado. Se conservó el worktree suscrito porque la ausencia del registro era un fallo de la prueba.
+
+En la variante suscrita, el motivo devuelto por la sesión indicó que se denegó la comprobación del directorio de suscripción. En la variante con .aisy versionado, el motivo indicó que no hubo emisión por contener archivos versionados en esa ruta. Las dos explicaciones llegaron a la salida del runner. La variante suscrita incumplió la creación esperada de eventos y las omisiones se hicieron visibles en los motivos mostrados.
+
+**Reintento suscrito.** Un clon nuevo, claude-resume-active-retry, repitió el comando estándar. Guardó T01 en 399f9a0 y T02 en 127c5d8. El runner volvió a devolver código 3 en la segunda sesión, con el worktree limpio, la suscripción presente y ningún archivo versionado bajo .aisy. No se creó el marcador ni hubo eventos. La sesión informó que omitió el registro porque se denegó el acceso al directorio Git común fuera del worktree.
+
+**Sonda de la sesión.** En otro clon suscrito se ejecutó una sesión con el mismo prompt y permisos, cambiando solo la salida a stream-json y añadiendo --verbose. Se comprobó que el runner añadió exactamente una línea de activación. La traza parcial mostró que Claude ejecutó correctamente git ls-files -- .aisy y solicitó Glob sobre .aisy/**/*; el extractor del diagnóstico se interrumpió antes de conservar el resultado de esa consulta. Git sí registró T01 en bc670b1, con el worktree limpio y sin eventos. La traza no basta para atribuir la omisión a una llamada concreta.
+
+**Sonda de Write nativo.** En un cuarto clon suscrito separado, la invocación mínima de Claude con el mismo modo acceptEdits y los mismos permisos creó el marcador y un start v1 de una línea con dos llamadas Write sin errores. Claude devolvió código 0, git status normal quedó vacío y los conjuntos de rutas, hashes SHA-256 y mtimes del Git común coincidieron antes y después. Se comprobó el contenido exacto de ambos archivos. La sonda acredita que Write puede crear eventos dentro del worktree con esos permisos. No valida las comprobaciones previas de la skill ni un cierre real.
+
+T15 queda bloqueada. Los ensayos estándar confirman la igualdad del código de salida, la ausencia de eventos en los controles y la escritura de los resultados en Git. En el caso suscrito, no se puede cotejar exec, el cierre o commit porque la skill no emitió ningún evento. Se conservaron los clones suscritos de los ensayos fallidos.
+
 ### T16 · Claude Code interactivo secuencial
 
 1. Crea clones distintos con suscripción y --human-first para los modos default y acceptEdits. Desde la raíz de cada clon inicia claude --permission-mode default o claude --permission-mode acceptEdits. Invoca /aisy-implement-feature, elige solo A y confirma el paso humano tras leer el archivo en ese worktree. Comprueba sus eventos y deja que se registre el bloqueo deliberado.
