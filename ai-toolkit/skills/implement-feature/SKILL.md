@@ -31,6 +31,8 @@ Use this mode only when the invocation explicitly asks for unattended mode and g
 
 **No interaction.** Ask no questions and never wait for a reply. Whenever a step would ask, pause for confirmation, stop for review or report `NEEDS_REVIEW` or `PENDING_HUMAN`, preserve the current state and end with `blocked`. Do the same if task agents or the native judge cannot be dispatched, or a required permission is denied. For an `@human` task, leave it unchanged and put its exact pending steps in the reason.
 
+**Registro de ejecución.** La línea exacta `Registro de ejecución: activado` en el prompt del runner habilita las comprobaciones del registro de Step 4 en esta sesión. Sin esa línea, omite también las comprobaciones del registro. La sesión es el único emisor en desatendido. Las tareas `@human` en este modo no generan eventos. Las escrituras del registro son opcionales ante la regla de permisos requeridos. Si se deniega una, el registro se desactiva en silencio y la sesión continúa sin cambiar su resultado.
+
 **Setup.** The given path must be `<W>/specs/<folder>/plan.md`, a valid v1 plan in a linked worktree `<W>` (not `<R>`) that has its declared `branch` checked out; otherwise end with `blocked`. Run Step 0a, check `depends_on` with the table in Step 1 (any dependency that is not complete means `blocked`), and run Step 2b as the sequential writer, treating `HEAD` at session start as the selected branch commit. Skip plan discovery and selection, the mode question and Steps 0d, 2 and 2a: never create, switch or remove a worktree.
 
 **At most one task per session.** Apply the recovery, selection, task and review rules of Step 4. The session's single task is whichever of these it dispatches first:
@@ -271,7 +273,7 @@ Only use parallel mode when the active runtime exposes background plan workers a
 
 For up to two eligible plans at a time:
 
-1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Use an available general-purpose worker of the active runtime that can dispatch task agents and the native judge.
+1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Use an available general-purpose worker of the active runtime that can dispatch task agents and the native judge. Antes de iniciar cada worker de ejecución, el coordinador comprueba si existe el directorio de suscripción con las reglas de Step 4 y comunica el resultado como `activado` o `desactivado`. Si omite la comprobación o no puede verificar el directorio, comunica `desactivado`. El coordinador no emite eventos.
 2. The worker is the sole writer for its plan. Pass the explicit mode and recorded completed commit when applicable. It applies Steps 2b, 4 and 5 for execution, or verifies Step 2a and goes directly to Step 5 for finalization only. Each execution-mode worker dispatches one task agent at a time.
 3. Wait for the workers to finish. The coordinator reads the reports and, when needed, the plan's persisted state. It never uses the reports to rewrite `plan.md` or `progress.md`, stage or commit a worker's changes, or publish a worker's branch.
 4. Re-evaluate dependencies before launching another worker. If a worker reports that task-agent dispatch is unavailable, wait until the worker has ended before transferring ownership. Finish waiting for other active workers, explain the fallback and use sequential mode. Read the persisted plan in the existing worktree before resuming.
@@ -290,6 +292,7 @@ Branch: {branch}
 Main working tree (read-only source): {main_root}
 Branch created in this run: {yes_or_no}
 Discovery source and branch commit, if applicable: {plan_source_and_commit}
+Registro de ejecución: {activado_o_desactivado}
 
 Use the explicit mode. For finalize_only, verify Step 2a first and go straight to Step 5. Stop with NEEDS_REVIEW if the selected commit, plan, branch or worktree state differs. For execute, apply Steps 2b, 4 and 5 in order. When a step requires a decision from the person, stop and report NEEDS_REVIEW, or PENDING_HUMAN for an @human task. Leave the task for the person. If an execution-mode session cannot dispatch task agents, stop with NEEDS_REVIEW and the reason "task-agent dispatch is unavailable".
 
@@ -308,6 +311,8 @@ FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW | PENDING_HUMAN
 #### Preparar el registro de ejecución opcional
 
 Solo el escritor puede emitir el [registro de ejecución v1](../../README.md#registro-de-ejecución-v1) de su plan. Aplica estas comprobaciones al llegar a un punto de emisión, antes de crear cualquier directorio, marcador o evento del registro.
+
+En paralelo, el worker aplica estas comprobaciones y puede emitir solo si recibió `Registro de ejecución: activado` del coordinador. En desatendido, aplica la misma condición con la línea del runner. En ambos modos, el escritor confirma que la suscripción sigue presente antes de cada escritura. En secuencial interactivo decide el propio escritor.
 
 1. Identifica el directorio Git común a partir de información Git ya verificada o de los metadatos del checkout consultados con la herramienta nativa de ficheros. Para un worktree vinculado, sigue el puntero `gitdir:` de `<W>/.git` y resuelve el fichero `commondir` de ese directorio Git. Resuelve cada ruta relativa respecto al directorio del fichero que la declara. Si no puedes identificar el directorio común con certeza, omite el registro.
 2. Justo antes de cada escritura, comprueba con la herramienta nativa que `<git-common-dir>/aisy/execution/` existe como directorio. Comprueba solo su existencia, sin abrir ni modificar su contenido. Si no existe, omite la escritura. Sin suscripción, el flujo sigue sin comandos adicionales, mensajes, preguntas ni permisos. Con suscripción, antes de preparar rutas o emitir, ejecuta `git ls-files -- .aisy` desde `<W>`. Si hay alguna entrada o Git falla, desactiva el registro para el resto de la sesión.
@@ -390,7 +395,7 @@ If you cannot finish, use STATUS: BLOCKED: {specific reason}. Give any evidence 
 **Before dispatching anything**, look at the task's tag. If it is `· @human` (write/migration/deletion on PROD or its hosting/database dashboard, the merge that triggers the deploy, go/no-go decisions, or reads only possible from a web dashboard):
 
 - Leave the task to the person.
-- In parallel mode, stop without processing or changing the task and return `FINAL_STATUS: PENDING_HUMAN` with its exact steps. The coordinator reports the pending action without updating the worktree.
+- In parallel mode, stop without processing or changing the task and return `FINAL_STATUS: PENDING_HUMAN` with its exact steps. The coordinator reports the pending action without updating the worktree. El worker no emite eventos para esa tarea.
 - In sequential mode:
   - En modo interactivo, emite el inicio del registro justo antes de presentar la acción a la persona, siguiendo las comprobaciones del registro opcional.
   - **Present the exact steps to the user** (the plan itself details them) and **pause**, waiting for their confirmation.
@@ -562,7 +567,7 @@ Take the PR title from the plan's `title` with the prefix required by the reposi
 
 After verified publication and after the task agents have ended, confirm that `<W>` is still the expected registered worktree for the plan's branch. Resolve its absolute path and compare it with the path selected in Step 2 and the current `git -C <R> worktree list --porcelain`. Preserve the worktree if the path differs, it is locked, its branch or commit has changed, or inspection fails.
 
-Immediately before removal, check `git -C <W> status --porcelain=v1 --untracked-files=all --ignored`. Preserve and report the worktree whenever that command lists any changes or files, including ignored files. When the result is empty, invoke removal from the main repository so that no command runs with the worktree itself as its current directory:
+Justo antes de retirar el worktree, comprueba los cambios y ficheros sin seguimiento con `git -C <W> status --porcelain=v1 --untracked-files=all` para todas las rutas. Comprueba los ignorados con `git -C <W> status --porcelain=v1 --untracked-files=all --ignored -- ":(top,literal,exclude).aisy/execution"`. Conserva el worktree e informa si falla alguna comprobación o si se lista algún cambio o fichero. Así se excluye únicamente `.aisy/execution` de la comprobación de ignorados. Si las dos salidas están vacías, ejecuta la retirada desde el repositorio principal.
 
 ```bash
 git -C <R> worktree remove "<W>"

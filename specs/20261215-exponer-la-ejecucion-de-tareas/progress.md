@@ -28,6 +28,12 @@ Estado: x
 Resumen: Se conectaron inicio y cierre con el despacho, la espera humana y el resultado verificado.
 Evidencia: [T04](plan.md)
 
+### T05
+
+Estado: x
+Resumen: Se conectó la activación por modo y se limitó la exención de retirada a los registros ignorados.
+Evidencia: [T05](plan.md)
+
 ## Lotes
 
 ### Lote 1
