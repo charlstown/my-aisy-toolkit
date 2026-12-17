@@ -101,3 +101,16 @@ VERDICT: PASS
 T03, T04 y T05 cumplen los criterios del lote. La consulta seleccionó al escritor frente al coordinador con un solo snapshot simulado y omitió la identidad ante un panel ausente, duplicado, inactivo, de otro clon o sin terminal. La prueba usó un worktree vinculado desechable y no creó `.aisy`.
 
 `verify-execution-record.ps1` pasó con HOME temporal y consola UTF-8. `git diff --check` pasó. La emisión sigue a cargo del escritor mediante la herramienta nativa, y la validación conserva los inicios v1 históricos, el cierre y el ciclo de limpieza. Las rutas de `default`, `ui-ux` y `utils` siguen intactas. La actividad real en Herdr y la actualización del tablero quedan pendientes de T07 y T08.
+
+### Lote 3
+
+Tareas: T06, T07, T08, T09
+Base: 248d5688c3fbe119b086c51cb89b8ee0500a5390
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: c9669fd701aea5da11368f42bcaa7c3fb4d3d5c2
+Requisitos: 3ae1254a6c6a8c18ed489496c46558fffb508504
+Resultado: in_progress
