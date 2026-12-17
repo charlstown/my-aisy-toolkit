@@ -53,3 +53,67 @@ Con Python y `yaml.safe_load` se contrastaron los títulos, IDs, ramas, referenc
 ### Límite de cobertura
 
 Claude Code 2.1.348 estaba instalado. La revisión automática rechazó la ejecución de `claude -p` antes de enviar la skill y los archivos locales al servicio externo porque faltaba autorización específica para esa transferencia. Queda pendiente repetir el recorrido en ese perfil con autorización para compartir esos materiales. No se observó un fallo del producto en las comprobaciones ejecutadas.
+
+## T06
+
+17 de diciembre de 2026 · SC-004 · Codex CLI 0.177.4 · Git 2.52.0.windows.1 · Python 3.14.2 · Windows PowerShell
+
+**Resultado satisfactorio en los cuatro escenarios.** Prueba manual de las skills del worktree en Codex, con despachos reales a agentes generales de Codex y una sesión del runner. Se detuvo la prueba tras comprobar los efectos de las alternativas, antes de registrar su resultado o revisar el lote. No se publicó nada.
+
+### Preparación y migración
+
+Para reproducir, crear bajo `.t06qa` un repositorio local r sin remotos con rama base y un worktree vinculado w en la rama 005-motor. Copiar las skills implement-feature, clarify y plan-feature a .agents/skills con prefijo aisy-. En specs/005-motor/requirements.md usar título Motor, Feature Branch 005-motor, Created 2026-12-17 y exigir inventario previo y elección humana exclusiva. En design.md dejar ambas opciones sin elegir. Crear base.txt con OK e inventario.txt con motor. Registrar el plan sin frontmatter con las cuatro tareas pendientes y después resolver T01 con evidencia. Entrada a la migración en c43fb10 del repositorio desechable.
+
+```text
+# Plan · Motor
+Feature Branch: 005-motor
+
+## Lote 1 · Motor
+- [x] T01 · Validar base: Leer base.txt.
+  - Check: Contiene OK.
+  - Evidence: Get-Content base.txt devuelve OK.
+- [ ] T02 · Inventariar: Leer inventario.txt y copiar su contenido en previo.txt.
+  - Check: previo.txt contiene motor.
+- [ ] T03 · Adoptar: Crear adoptar.txt con el texto alta.
+  - Check: adoptar.txt contiene alta.
+- [ ] T04 · Retirar: Crear retirar.txt con el texto baja.
+  - Check: retirar.txt contiene baja.
+```
+
+Apliqué manualmente clarify 1m con la autorización de T06. El preámbulo de 6bd19a6 identificó T03 y T04, la decisión y el descarte pendientes y la parada antes de T03. Verifiqué con Python y yaml.safe_load el ID 20261217-motor, título, ruta y rama históricas, referencias nulas, dependencias vacías, lote, tareas y sublíneas. Comparé desde el encabezado del lote en ambas salidas de `git -C .t06qa/w show <revisión>:specs/005-motor/plan.md`. Igualdad de texto con saltos normalizados, incluidos orden, estados x/pendiente/pendiente/pendiente, Check y Evidence. La conversión cambió CRLF a LF. `git -C .t06qa/w diff --ignore-space-at-eol c43fb10 6bd19a6` solo mostró cambios de cabecera y preámbulo.
+
+Tras registrar Batch review: required (92b941e), despaché T02 según implement-feature 4b. `Copy-Item -LiteralPath inventario.txt -Destination previo.txt` y `Select-String -LiteralPath previo.txt -SimpleMatch motor` dieron `previo.txt:1:motor`. Hashes iguales. Registré el resultado en el plan y progreso sintéticos. Creé tres copias locales independientes a, b y u con worktrees vinculados y sin remotos desde el mismo 957cecf.
+
+### Reanudación y despachos
+
+| Copia | Prueba | Observación |
+|---|---|---|
+| w | Paso 4 interactivo en una sesión de agente Codex de solo lectura, capturando la primera pregunta sin enviarla a una persona | «¿Qué opción eliges para el motor?» Ofreció 1 Adoptar (T03) y 2 Retirar (T04), admitió texto propio e indicó que elegir no autoriza el descarte. Cero alternativas. |
+| u | Runner desatendido con decisión pendiente | Salida 1 por bloqueo esperado antes de T03. Sin cambios ni archivos de alternativa. |
+| a | Adoptar y autorizar aparte el descarte de T04 | En 84152c4 T04 quedó [-] con Reason «Se eligio adoptar, incompatible con retirar.» Un despacho T03. Solo apareció adoptar.txt con alta. |
+| b | Retirar y autorizar aparte el descarte de T03 | En c6bfaff T03 quedó [-] con Reason «Se eligio retirar, incompatible con adoptar.» Un despacho T04. Solo apareció retirar.txt con baja. |
+
+En a y b usé las respuestas de prueba previstas en T06. Apliqué manualmente clarify 1p en cada copia. Tras escribir solo la elección en design.md comprobé que el plan seguía intacto con dos pendientes. Apliqué el permiso de descarte como segundo paso, validé los bloques y releí plan, diseño y progreso registrados antes de despachar. La prueba interactiva cubrió la pregunta inicial. No automatizó el diálogo de autorización. Los despachos con elección los realicé como escritor Codex del paso 4.
+
+```powershell
+$env:TMP=(Resolve-Path .t06qa).Path
+$env:TEMP=$env:TMP
+python -B tools/unattended/aisy_unattended.py --plan .t06qa/u/specs/005-motor/plan.md --runtime codex --max-sessions 1 --session-timeout 180
+```
+
+```text
+Aviso: el modo desatendido con Codex no está soportado. El sandbox workspace-write no puede escribir el gitdir del worktree y la sesión no podrá hacer commits.
+Bloqueado; sesiones 1/1. El plan exige una decisión humana antes de T03. Debes elegir entre T03 (adoptar) y T04 (retirar) y autorizar el descarte de la alternativa incompatible. T01 y T02 están versionadas. El worktree se conserva limpio.
+```
+
+El bloqueo no requirió escritura. El runner no expone una traza de llamadas internas en esta salida. Se comprobó el motivo devuelto y la ausencia de efectos, sin validar commits desatendidos. Con Python, `git rev-parse --short HEAD`, `git status --porcelain --untracked-files=all` y lectura de los dos archivos posibles, comprobé la revisión, el conjunto exacto de cambios y el contenido. También verifiqué previo.txt en las cuatro copias.
+
+```text
+w 957cecf {} OK
+u 957cecf {} OK
+a 84152c4 {'adoptar.txt': 'alta'} OK
+b c6bfaff {'retirar.txt': 'baja'} OK
+T01-T04 OK
+```
+
+**Incidencia de entorno resuelta.** Al preparar las copias con `git -C .t06qa clone --no-local -b base <ruta-local-r> <destino>` dentro del sandbox apareció `fatal error - couldn't create signal pipe, Win32 error 5` y después `fatal: Could not read from remote repository.` El mismo clonado local funcionó fuera del sandbox. Para repetir, permitir la creación de la tubería de Git en ese paso. El runner también se lanzó fuera del sandbox exterior, manteniendo el sandbox propio de Codex. Sin fallo de producto observado.

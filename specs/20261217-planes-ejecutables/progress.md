@@ -34,4 +34,10 @@ Estado: x
 Resumen: El selector y las pruebas manuales en Codex validaron entregas, asignación de responsables y cobertura E2E.
 Evidencia: [T05](plan.md)
 
+### T06
+
+Estado: x
+Resumen: Codex conservó el plan migrado y verificó las dos elecciones, la pregunta interactiva y el bloqueo desatendido.
+Evidencia: [T06](plan.md)
+
 ## Lotes
