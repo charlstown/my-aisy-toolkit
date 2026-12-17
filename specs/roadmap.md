@@ -3,7 +3,7 @@
 > |---|---|
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-14 |
+> | **Updated** | 2026-12-17 |
 > | **Parent specs** | [[product-spec]] · [[tech-spec]] |
 > | **Tracking** | GitHub Issues |
 
@@ -16,6 +16,10 @@
 | ID | Feature | Depends on | Status | Issue |
 |---|---|---|---|---|
 | F3.1 | Instalar instrucciones del toolkit en AGENTS.md y CLAUDE.md | — | ✅ Done 2026-12-15 | [#82](https://github.com/charlstown/my-aisy-toolkit/issues/82) |
+| F2.2 | Exponer la ejecución de tareas de planes entre worktrees | — | ✅ Done 2026-12-17 | [#86](https://github.com/charlstown/my-aisy-toolkit/issues/86) |
+| F3.2 | Validar planes ejecutables y evitar revisiones duplicadas | — | ✅ Done 2026-12-17 | [#92](https://github.com/charlstown/my-aisy-toolkit/issues/92) |
+| F3.3 | Ejecutar planes sin Git o sin worktrees a petición | — | ✅ Done 2026-12-17 | [#81](https://github.com/charlstown/my-aisy-toolkit/issues/81) |
+| F3.4 | Recuperar fallos de staging y correcciones pendientes | — | ✅ Done 2026-12-17 | [#88](https://github.com/charlstown/my-aisy-toolkit/issues/88) |
 
 **Gate**
 
