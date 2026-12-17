@@ -40,6 +40,12 @@ Estado: x
 Resumen: Los dos verificadores pasaron con UTF-8. La matriz cubrió 59 comprobaciones y 56 copias simuladas con SHA-256 coincidente.
 Evidencia: [Verificación de T06](verification.md#t06--contrato-v1-y-matriz-de-instalación)
 
+### T07
+
+Estado: x
+Resumen: Codex emitió el par vinculado a Git. El tablero de Tasker mostró la tarea activa y actualizó el resultado sin reabrirse.
+Evidencia: [Verificación de T07](verification.md#t07--tarea-real-entre-el-checkout-principal-y-el-worktree)
+
 ## Lotes
 
 ### Lote 1

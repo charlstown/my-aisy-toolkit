@@ -63,3 +63,32 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-
 | Matriz | 0 | `OK: 59 prefixed skill installs verified across Claude/Codex, default/ui-ux, and utils; instructions source and installer steps verified.` El total incluye 56 copias simuladas con SHA-256 de origen y destino coincidentes y tres comprobaciones del lanzador. |
 
 El SHA-256 de los verificadores en el clon fue `4BD13CB60A534F33FB4C834A87F27186969717F6AA2829099296B5B7ABE0FFC8` para el registro y `632B1410169FD5619E390B54DAD7AD8F67D030F1189E25CB0F5ECBA64101E8B3` para la matriz. `git rev-parse` devolvió el mismo blob `801db1e0944e628b2e0de10646fa6c42df1ff3e7` para `setup-ai.md` en la base de T01 (`f8edc008b0f82da6801bb20148bf5f7b0544e3d1`) y en el candidato. Los ensayos condicionados a un cambio del instalador quedan fuera de esta ejecución. La actualización interactiva del perfil `default` quedó registrada en T01.
+
+## T07 · Tarea real entre el checkout principal y el worktree
+
+**Resultado.** Codex CLI 0.178.0 ejecutó T01 en modo secuencial. El mismo tablero de Tasker mostró T01 bajo `IN PROGRESS 1` («En progreso») antes de liberar la tarea y bajo `COMPLETED 1` con `1/2 · 50%` después del commit y el cierre. La prueba se hizo el 17 de diciembre de 2026 con Herdr 0.9.5, Git 2.52.0.windows.1 y Python 3.14.2.
+
+- El clon independiente y su worktree estaban bajo `%TEMP%\aisy-t07-c9d90e90`, en `repo` y `worktree`. `git rev-parse --path-format=absolute --git-common-dir` resolvió `repo/.git` desde los dos directorios. La comprobación de tipo sobre `repo/.git/aisy/execution` devolvió `True` y la sesión escritora comprobó la suscripción antes de escribir.
+- `Get-FileHash -Algorithm SHA256` devolvió `41284A19C6DE26F0867715E84DB264092611EE84D25AA118EAF8FCE2AF6427D2` para el candidato en `f2d2782e581c236de2a4b70fdf5defe9947737d8` y para las dos copias `.agents/skills/aisy-implement-feature/SKILL.md`. El bloque nativo `<skill>` de la nueva sesión `01a285af-7b35-7770-8f26-a4f1276b7ab1` identificó la copia de `repo`. La sesión usó HOME temporal y autenticación de la sesión disponible sin copiar su token de refresco. Un primer arranque quedó en `Setting up sandbox...`. El arranque que completó la prueba usó `--no-daemon --no-alt-screen -s danger-full-access -a never` en el panel desechable.
+- Se abrió el ejecutable real `C:/Users/carlo/AppData/Local/aisy-tasker/builds/0.7.0-fc3602c-f61f84f/target/release/aisy-tasker.EXE` y se eligió el checkout principal en **Projects**. El proceso `4640` y el panel `w1:p2`, terminal `term_662da2ea3f1e72`, seguían siendo los mismos tras el cierre. Tanto el tablero como el escritor permanecieron en `repo`.
+- El escritor ejecutó `python tools/verify-writer-identity.py` desde `worktree` y obtuvo salida 0 con `{"pane_id":"w1:p3","terminal_id":"term_662da355bd5823"}`. Ese par coincide con `writer` y con el único panel en estado `working` del snapshot real de Herdr. El escritor creó el marcador y los eventos con `apply_patch`, según el registro nativo de la sesión.
+
+El controlador leyó el tablero con `herdr pane read w1:p2 --source visible` y el estado de Herdr con `herdr api snapshot` en el servidor desechable `t07-c9d90e90`. Guardó la captura en curso a las 20:27:34.729 UTC y después creó `release.txt` a las 20:27:34.733 UTC. El trabajador copió su línea inocua a `fixture-result.txt`. Tasker también mostró el resultado mientras el plan actualizado estaba todavía sin confirmar en el worktree. La captura posterior al commit y al cierre se guardó a las 20:28:36.735 UTC, con el tablero aún abierto.
+
+Los eventos observados en `worktree/.aisy/execution/20261217-t07-fixture/` fueron:
+
+```json
+{"aisy_execution":1,"kind":"task","plan":"20261217-t07-fixture","exec":1,"task":"T01","event":"start","baseline":"7a97734806188a981625b973bf55a7542bc518a0","agent":"worker","mode":"sequential","writer":{"pane_id":"w1:p3","terminal_id":"term_662da355bd5823"}}
+{"aisy_execution":1,"kind":"task","plan":"20261217-t07-fixture","exec":1,"task":"T01","event":"end","outcome":"completed","commit":"dbd4d670b2ee9c8f0194afdf78ac18ef59d5cb83"}
+```
+
+| Comprobación desde el worktree | Resultado |
+|---|---|
+| `git rev-parse HEAD HEAD^` | `dbd4d670b2ee9c8f0194afdf78ac18ef59d5cb83` seguido por `7a97734806188a981625b973bf55a7542bc518a0`. La segunda revisión coincide con HEAD antes de empezar. |
+| `git show dbd4d670b2ee9c8f0194afdf78ac18ef59d5cb83:specs/20261217-t07-fixture/plan.md` | `[x] T01` con evidencia. `[ ] T02` sigue pendiente. |
+| `git show dbd4d670b2ee9c8f0194afdf78ac18ef59d5cb83:fixture-result.txt` | `T07 verified`. |
+| `git ls-files -- .aisy` | Salida vacía y código 0. |
+| `git check-ignore -v -- .aisy/execution/.gitignore .aisy/execution/20261217-t07-fixture/0001-start.json .aisy/execution/20261217-t07-fixture/0001-end.json` | Código 0. Las tres rutas coinciden con la regla `*` en `.aisy/execution/.gitignore:1`. |
+| `git status --porcelain=v1` | Salida vacía en el worktree. En el checkout principal HEAD siguió en `7a97734` y la única entrada sin seguimiento fue la caché local `Microsoft/Windows/PowerShell/ModuleAnalysisCache`. |
+
+Los artefactos de la sesión están en el directorio desechable. `board-during.txt` y `board-after.txt` contienen las dos lecturas del mismo tablero. `herdr-during.json` y `herdr-after.json` contienen los snapshots. `start-observed.json` conserva el inicio capturado antes de liberar la tarea. El registro nativo está en `home/.codex/sessions/2026/12/17/rollout-2026-12-17T21-26-40-01a285af-7b35-7770-8f26-a4f1276b7ab1.jsonl`.
