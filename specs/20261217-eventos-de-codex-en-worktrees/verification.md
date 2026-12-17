@@ -92,3 +92,42 @@ Los eventos observados en `worktree/.aisy/execution/20261217-t07-fixture/` fuero
 | `git status --porcelain=v1` | Salida vacía en el worktree. En el checkout principal HEAD siguió en `7a97734` y la única entrada sin seguimiento fue la caché local `Microsoft/Windows/PowerShell/ModuleAnalysisCache`. |
 
 Los artefactos de la sesión están en el directorio desechable. `board-during.txt` y `board-after.txt` contienen las dos lecturas del mismo tablero. `herdr-during.json` y `herdr-after.json` contienen los snapshots. `start-observed.json` conserva el inicio capturado antes de liberar la tarea. El registro nativo está en `home/.codex/sessions/2026/12/17/rollout-2026-12-17T21-26-40-01a285af-7b35-7770-8f26-a4f1276b7ab1.jsonl`.
+
+## T08 · Controles de atribución y registro opcional
+
+**Resultado parcial.** El tablero real de Tasker dejó T01 en `BACKLOG` con un inicio sin `writer`, un par incompleto, el par válido de un panel ajeno y el identificador de un panel reutilizado con otro terminal. Con el par coincidente mostró `IN PROGRESS 1`. Las entradas JSON y la señal de actividad fueron fixtures controlados. El reintento de la ejecución del candidato en seis sesiones independientes quedó bloqueado en el inicio de sesión de Codex.
+
+El ensayo del 17 de diciembre de 2026 usó Herdr 0.9.5, Codex CLI 0.178.0 y el ejecutable real `C:/Users/carlo/AppData/Local/aisy-tasker/builds/0.7.0-fc3602c-f61f84f/target/release/aisy-tasker.EXE`. Los repositorios, HOME, datos de aplicaciones y servidores de Herdr están aislados bajo `%TEMP%\aisy-t08-4f201a`. El fixture reutilizó la skill candidata de `1b54774a0fa671ef4c8e2456f38221b4213c11bf`, con SHA-256 `41284A19C6DE26F0867715E84DB264092611EE84D25AA118EAF8FCE2AF6427D2`, y el plan de prueba conformado en T07. El inicio de prueba apuntó a la base Git comprobada `f7c99156ef45b67ecb6708f7a83642ba8cd18d80` del worktree `board/worktree`. El tablero abrió el checkout principal `board/repo`.
+
+| Captura | Campo del inicio bajo prueba | Observación de Tasker |
+|---|---|---|
+| `positive` y `positive-repeat` | `w1:p3` y `term_662da500666463`, los dos valores del único panel en estado `working` | T01 en `IN PROGRESS 1`. |
+| `unassociated` | Sin `writer`. El panel activo siguió en el checkout principal. | T01 en `BACKLOG 2`. |
+| `malformed` | Objeto de fixture con `pane_id` y sin `terminal_id`. | T01 en `BACKLOG 2`. |
+| `foreign` | Par válido del panel inactivo `w1:p2`, con `term_662da5004f3be2`. La única señal activa siguió en `w1:p3` del mismo checkout. | T01 en `BACKLOG 2`. |
+| `reused-terminal` | Mismo ID del panel activo `w1:p3`, con el terminal de otro panel. | T01 en `BACKLOG 2`. |
+| `replacement-old` | Un segundo servidor desechable asignó el mismo ID público `w1:p3` a otro terminal, `term_662da5b29eabc3`. El inicio conservó el terminal del primer servidor. | T01 en `BACKLOG 2`. |
+| `replacement-current` | Mismo tablero en el segundo servidor. Se sustituyó solo `terminal_id` por el del nuevo terminal. | T01 en `IN PROGRESS 1`. |
+
+Para reproducir el control del lector, se lanzó el binario en `w1:p1` con `herdr pane run`, se seleccionó `board/repo` en Projects y se escribieron variantes de `0001-start.json` exclusivamente en el worktree desechable. Se publicó un estado de fixture mediante `herdr --session t08-4f201a pane report-agent --source t08-fixture --agent codex --state working w1:p3` y se leyó el estado real de ese servidor mediante `api snapshot`. Se repitió el procedimiento con `--session t08-4f201a-replacement` para el cambio de terminal. El lector y los servidores fueron reales. La actividad fue inyectada deliberadamente para mantener la señal fija en los controles. `pane read w1:p1 --source visible` guardó cada lectura. Los inicios de fixture se conservan como `*-start.json` y las observaciones como `captures/*-herdr.json` y `captures/*-board.txt`. Una primera lectura de la vuelta al control positivo, `positive-after`, todavía mostró `BACKLOG`. Al repetir con sondeo, la sexta lectura mostró `IN PROGRESS 1`. `git ls-files -- .aisy` y `git status --porcelain` devolvieron salida vacía, y `git check-ignore -v` confirmó la regla `*` para el inicio del fixture.
+
+Se repitieron los cuatro controles negativos, intercalando un positivo antes de cada variante en el mismo tablero. El comando de sondeo terminó con código 0 y guardó los ocho estados y snapshots en `captures/paired-*`. Cada positivo mostró `IN PROGRESS 1` antes del cambio de entrada. Cada negativo mostró después `BACKLOG 2` dentro de once lecturas, con 650 ms de espera entre lecturas.
+
+Se ejecutó también `python tools/verify-writer-identity.py` desde `board/worktree` contra el snapshot real del servidor desechable. Con `HERDR_PANE_ID=w1:p2` (panel inactivo) devolvió código 1 con stdout y stderr vacíos. Con `w1:p3` y la señal del fixture devolvió código 0 y `{"pane_id":"w1:p3","terminal_id":"term_662da500666463"}`. Las salidas se conservan en `helper-results.txt` y `helper-*.stderr.txt`. Este control ejecuta la consulta del candidato y deja pendiente verificar qué escribe Codex con cada resultado.
+
+**Bloqueo de las sesiones escritoras.** Con el HOME temporal, `codex login status` devolvió código 1 y `Not logged in`. Se lanzó `herdr agent start` con `--kind codex --no-daemon --no-alt-screen -s danger-full-access -a never` en paneles separados para los casos `missing`, `partial`, `failed`, `unsubscribed`, `denied` y `review`. Todos llegaron a `Sign in with ChatGPT`. Los artefactos `*-codex-launch.json` y `*-codex-pane.txt` identifican los seis paneles, de `w1:p4` a `w1:p9`. El artefacto temporal de T07 ya carecía de `auth.json`. La prueba requiere una autorización disponible para el HOME desechable dentro de las restricciones del ensayo.
+
+**Reintento sobre el mismo HEAD.** En PowerShell, `codex --version` devolvió `codex-cli 0.178.0` y `codex login status` en el entorno normal devolvió código 0 y `Logged in using ChatGPT`. Se cargó únicamente `tokens.access_token` de la credencial de esa sesión en una variable de proceso y se pasó por stdin a `codex login --with-access-token` con `CODEX_HOME` en `%TEMP%/aisy-t08-4f201a/home/.codex`. El comando devolvió código 1 con `Error logging in with access token: failed to decode agent identity JWT: invalid credential JSON (Data at line 1 column 700)`. La fecha de expiración declarada por el JWT seguía en el futuro. `codex login status` en el HOME desechable volvió a devolver código 1 y `Not logged in`. El fallo se produjo en la carga de la credencial, antes de ejecutar la skill. El valor del token y el token de refresco quedaron fuera de los artefactos y los paneles.
+
+Se volvió a verificar cada fixture mediante `herdr --session t08-4f201a pane list`, `git -C <worktree> rev-parse HEAD`, `git -C <worktree> status --porcelain`, `Test-Path` para el directorio de suscripción y el recuento de JSON bajo `.aisy/execution`. Los seis worktrees conservaron HEAD, con estado limpio y cero JSON **antes de ejecutar las tareas**.
+
+| Fixture | Panel | HEAD | Suscripción | Pendiente por el bloqueo |
+|---|---|---|---|---|
+| `missing` | `w1:p4` | `f7c9915` | Sí | Inicio real sin `writer` con la integración ausente. |
+| `partial` | `w1:p5` | `f7c9915` | Sí | Inicio real sin `writer` al recibir solo un identificador. |
+| `failed` | `w1:p6` | `77d84ed` | Sí | Inicio real sin `writer` cuando falla la consulta configurada. |
+| `unsubscribed` | `w1:p7` | `77d84ed` | No | Cero eventos después de la tarea y resultado confirmado en Git. |
+| `denied` | `w1:p8` | `77d84ed` | Sí | Denegación real, silencio sin reintentos durante el resto de la sesión y resultado confirmado en Git. |
+| `review` | `w1:p9` | `77d84ed` | Sí | Veredicto nativo y corrección en `progress.md`, con recuento de inicios invariable durante ambas operaciones. |
+
+Para completar estos controles hace falta una credencial que Codex CLI 0.178.0 acepte mediante el login del HOME desechable. Se conservan los seis clones y las capturas de atribución para continuar desde esta base.

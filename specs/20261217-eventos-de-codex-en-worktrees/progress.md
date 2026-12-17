@@ -46,6 +46,12 @@ Estado: x
 Resumen: Codex emitió el par vinculado a Git. El tablero de Tasker mostró la tarea activa y actualizó el resultado sin reabrirse.
 Evidencia: [Verificación de T07](verification.md#t07--tarea-real-entre-el-checkout-principal-y-el-worktree)
 
+### T08
+
+Estado: blocked
+Resumen: Codex CLI 0.178.0 rechaza la credencial del HOME desechable (invalid credential JSON, salida 1). Quedan pendientes los seis ensayos de emisión, permisos y revisión en sesiones escritoras.
+Evidencia: [T08](plan.md)
+
 ## Lotes
 
 ### Lote 1
