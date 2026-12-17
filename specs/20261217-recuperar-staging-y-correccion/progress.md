@@ -41,4 +41,7 @@ Estado: pending
 
 Punta: 2deb4fe66d7be07396f0b425a2fed9bc512195da
 Requisitos: 14b04d69e9943fd8f2f91d08141241e89e858a44
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+1. T01 SKILL.md 243-248, 357-361, 494-496. Un hook rechazado permite otro commit al reanudar. Persistir el intento y su desenlace, conciliar el historial antes de actuar y detener resultados inciertos o rechazados. Probar rechazo real.
+2. T01 SKILL.md 351-361, 493-494. Reconstruir progress.md antes de cotejar el registro oculta cambios concurrentes. Comprobar paradas, intentos, instantánea e índice antes de escribir y reconstruir solo sin aprobación persistida. Probar reversión entre sesiones.
