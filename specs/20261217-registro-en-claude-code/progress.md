@@ -78,3 +78,16 @@ Estado: approved
 Punta: ef0d13f7cdf651531c14fb3ef113d04937edfef3
 Requisitos: 40aa5cf9661f2a19e2ed6d198c7ba674dc9559f8
 Resultado: PASS
+
+### Lote 2
+
+Tareas: T05, T06, T07, T08, T09, T10
+Base: ef0d13f7cdf651531c14fb3ef113d04937edfef3
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: a2bf15ea4ebfaf49637cc24d4d1d038849b943cc
+Requisitos: 40aa5cf9661f2a19e2ed6d198c7ba674dc9559f8
+Resultado: in_progress
