@@ -84,10 +84,18 @@ Resultado: PASS
 Tareas: T05, T06, T07, T08, T09, T10
 Base: ef0d13f7cdf651531c14fb3ef113d04937edfef3
 Ciclo: 1
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
 Punta: a2bf15ea4ebfaf49637cc24d4d1d038849b943cc
 Requisitos: 40aa5cf9661f2a19e2ed6d198c7ba674dc9559f8
-Resultado: in_progress
+Resultado: PASS
+
+Juez nativo: /root/f03_juez_r1
+
+VERDICT: PASS
+
+Las omisiones de T05–T09 están autorizadas y los ensayos pendientes tienen seguimiento en #105 y #106. La evidencia distingue el diagnóstico nativo, las pruebas con adaptadores simulados y los ensayos que el límite mensual impidió iniciar.
+
+T10 alinea producto, especificación técnica y contrato v1 con el comportamiento del runner y la skill. Verifiqué la activación por sesión, la baja en la siguiente sesión, las guardas locales, el silencio de las incidencias opcionales y la conservación del motivo real en `reason`. F3.7 figura en la edición local del roadmap y su ausencia en los árboles versionados está documentada. `git diff --check` terminó con código 0.
