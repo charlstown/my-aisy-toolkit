@@ -25,13 +25,23 @@ Follow these steps in order. **The planner** means whoever generates the plan, a
 
 The user may pass the path to the `requirements.md` as an argument to the skill, or mention it in their message.
 
-- If a path was provided, use it directly and skip discovery.
-- Otherwise use `Glob` to find all `specs/*/requirements.md`, including features without a `plan.md`.
-  - With no matches, inform the user and stop.
-  - With exactly one match, use it and continue without a selection or confirmation question.
-  - With multiple matches, ask which file to use with `AskUserQuestion` (one question with the paths found as options).
+- If a path was provided, select those requirements directly and skip the discovery and selection question. Apply the same effective-copy resolution and protections below to that folder.
+- Otherwise, use `Glob` to find `specs/*/requirements.md` in the repository worktrees listed by `git worktree list --porcelain`. When the current directory is confirmed to be outside a Git working tree, use local discovery. If Git inspection fails for another or unclear reason, report it and stop. With no matches, inform the user that no requirements were found and stop. Group copies of the same feature so they appear once, and resolve and classify the plan for every candidate before deciding:
+  - With exactly one candidate without a plan, announce its requirements path and select it without asking a selection or confirmation question.
+  - With several candidates without a plan, ask one question using Claude Code's `AskUserQuestion` or the Codex question mechanism above. Include every requirements path, listing the candidates without a plan first. Label each remaining candidate as already planned, state whether it can be regenerated, and give the reason when protected. If the native tool limits the number of options, include the complete indexed list in the question and allow selection by path or index through its free-text answer. Wait for the selection before continuing.
+  - If every candidate has a plan, explain that all features are already planned and show how to request permitted regeneration by passing the feature's `requirements.md` path to {invoke aisy-plan-feature}. Stop without writing or showing a success block.
 
-Read the selected `requirements.md` with `Read`.
+**Resolve and classify each effective plan.** In Git, follow **Reading precedence** in the toolkit README's plan v1 contract. Check `specs/{folder}/plan.md` across the worktrees, grouping v1 copies by ID within the repository. For the same ID and path, prefer the declared branch's worktree, then the branch tree via `git show <branch>:<path>`, then the main working tree. Use readable plan metadata from known copies to locate the declared branch and check for the plan at the same path there even if that copy cannot be parsed. Use `Feature Branch:` in the requirements when the declaration is unavailable. Outside Git, inspect the plan alongside the local requirements.
+
+Read the effective plan and its requirements from the same source. Only classify a feature as needing a plan when no plan is found under this precedence. Validate an existing v1 plan against the published format for existing plans. If the preferred plan is invalid, unreadable, or lacks its accompanying requirements, report the path, source and problem before offering selection or acting on the plan. Treat it as protected, without substituting a lower-priority copy or counting it as a new plan.
+
+- **v1 with any task in a state other than `[ ]`**: protected. If selected, keep it and refer the user to {invoke aisy-clarify} to edit it. Stop without showing a success block.
+- **v0 (no frontmatter)**: read on a best-effort, read-only basis. If selected, preserve its tasks, including any marked checkboxes, and refer the user to {invoke aisy-clarify} for an authorized migration when applicable. Stop without showing a success block.
+- **`aisy_plan` greater than 1**: warn and mark as protected. If selected, stop without modifying it or showing a success block.
+- **Invalid copy or unsupported format**: protected. If selected, stop without modifying it or showing a success block.
+- **Valid v1 with only `[ ]` tasks**: eligible for regeneration if its declared branch agrees with `Feature Branch:` in the requirements. Otherwise mark it as protected and, if selected, stop and ask to reconcile the branch identity before regenerating. Report any other frontmatter discrepancies on selection and use the requirements as described below. If resolving alternatives would discard an existing task, preserve the plan and route the change through {invoke aisy-clarify} Step 1p.
+
+Read the selected `requirements.md` from the effective source. Write alongside those requirements outside Git. For a new plan in Git, use a worktree containing the requirements, preferring the explicitly selected copy, then the declared branch's worktree, then the main working tree when present. For regeneration in Git, follow the README's working-copy rules. Use the declared branch's worktree when it is checked out. If the branch exists without a worktree, wait for the person to check it out, create a worktree, or explicitly confirm editing the current checkout. If the branch does not exist, announce the current checkout and ask which copy to edit if another worktree has the same plan path. A branch tree read via `git show` is read-only. Recheck the plan and requirements in the destination before regenerating there, applying the same protections to any existing destination plan and preserving tasks from the effective plan. Use the resolved requirements and absolute destination for writing and validation in Steps 5 and 5a.
 
 Then derive the plan metadata from it (the requirements prevail over any earlier plan):
 
@@ -42,13 +52,6 @@ Then derive the plan metadata from it (the requirements prevail over any earlier
 - `id`: an existing v1 plan keeps its `id`. Otherwise, if the `specs/{folder}/` name is a valid v1 ID, use it. If it is not (for example an older numbered folder such as `005-estado-fiable-...`), propose `YYYYMMDD-slug` with the date from `Created:` in the requirements and the slug rules of Steps 2–3 of `aisy-specify-feature` (transliteration, collisions, at most 40 characters), keeping the historical folder path and branch. If `Created:` is missing, ask the person for the creation date before proposing the ID.
 - Feature name: the text of the `# ` heading of `requirements.md`, with any leading feature-number prefix removed once. Keep its spaces, accents and punctuation. Derive `title` after classifying the existing plan.
 - `depends_on`: preserve an existing v1 plan's dependency list unless the user changes it. Verify each ID against existing plans before recording it. Use `[]` for a new plan with no dependencies.
-
-Check whether `specs/{folder}/plan.md` already exists:
-
-- **v1 (frontmatter `aisy_plan: 1`) with any task in a state other than `[ ]`**: keep it, do not overwrite it, and refer the user to {invoke aisy-clarify} to edit it. Stop and show no success block.
-- **v0 (no frontmatter)**: read it on a best-effort, read-only basis. If any checkbox is already marked, do not overwrite it and refer the user to {invoke aisy-clarify}, which offers the authorized v0 to v1 migration; it is not done here. Stop and show no success block.
-- **`aisy_plan` greater than 1**: skip it with a warning and do not modify it. Stop and show no success block.
-- **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements. If an existing v1 plan and the requirements declare different branches, stop and ask to reconcile the identity before regenerating. If resolving alternatives would discard an existing task, preserve the plan and route the change through {invoke aisy-clarify} Step 1p.
 
 For a new or regenerated plan, derive the visible title independently of its canonical ID, branch, folder and dependency links:
 
