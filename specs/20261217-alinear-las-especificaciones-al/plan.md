@@ -10,6 +10,8 @@ depends_on: []
 ---
 # Plan · f01-Alinear las especificaciones al final de cada feature y limpiar sus planes y worktrees
 
+Batch review: required
+
 ## Cobertura y alcance de validación
 
 | Resultado | Evidencia actual | Decisión | Qué falta comprobar |
