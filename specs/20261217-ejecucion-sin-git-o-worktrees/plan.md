@@ -24,6 +24,8 @@ Ejercitar la skill modificada en un entorno desechable con un agente real. Usar 
 
 Mantener los controles de `.github/workflows/verify.yml` para observabilidad, matriz de instalación y prefijos. Si cambia el ejecutor desatendido, sustituir el selector de T05 por `python -m unittest discover -s tools/unattended -p test_aisy_unattended.py` para cubrir el contrato común. Repetir comprobaciones solo ante fallos, cambios relevantes o controles obligatorios.
 
+Batch review: required
+
 ## Lote 1 · Ejecución interactiva según el entorno
 
 - [ ] T01 · @code-developer · Seleccionar el entorno antes de descubrir planes: En ai-toolkit/skills/implement-feature/SKILL.md, adaptar el inicio, los pasos 0 a 3 y las notas finales. Mantener el requisito desatendido. Distinguir repositorio, carpeta local y error. Si falta Git, inspeccionar directorio y ancestros, incluidos archivos .git. Detenerse ante indicios sin verificar o permisos insuficientes. Reservar la preparación de worktrees al modo aislado y limitar las otras rutas a un plan a la vez.
