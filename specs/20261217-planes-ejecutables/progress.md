@@ -28,4 +28,10 @@ Estado: x
 Resumen: Se alinearon el ejemplo v1, la proyección JSONL, las interfaces y los cuatro ADR.
 Evidencia: [T04](plan.md)
 
+### T05
+
+Estado: x
+Resumen: El selector y las pruebas manuales en Codex validaron entregas, asignación de responsables y cobertura E2E.
+Evidencia: [T05](plan.md)
+
 ## Lotes
