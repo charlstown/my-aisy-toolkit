@@ -58,6 +58,12 @@ Estado: -
 Resumen: Se aplazó la publicación del resumen hasta contar con los resultados de T08.
 Evidencia: [Seguimiento en la issue #106](https://github.com/charlstown/my-aisy-toolkit/issues/106)
 
+### T10
+
+Estado: x
+Resumen: Se alinearon producto, técnica y el contrato del registro y se documentaron la ausencia de F3.7 y los ensayos aplazados en #105 y #106.
+Evidencia: [Alineación de T10](verification.md#t10--alineación-de-las-especificaciones)
+
 ## Lotes
 
 ### Lote 1

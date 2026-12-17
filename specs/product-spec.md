@@ -162,6 +162,8 @@ Las dos excepciones son interactivas. El ejecutor desatendido exige un worktree 
 
 `python tools/unattended/aisy_unattended.py --plan <path to plan.md> --runtime claude --max-sessions <N>` runs `aisy-implement-feature` without interaction on one v1 plan in a linked Git worktree, at most one task per session, until the plan is done, blocked, a session fails, or the session limit is reached (`--session-timeout` is optional). It does not push or open a PR. It requires Python and Claude Code with the `Bash(git add *)` and `Bash(git commit *)` allow rules configured by the user. Codex CLI is not supported in this mode. The runner is not part of the catalog or of `setup-ai`.
 
+En Claude Code desatendido, el runner comprueba la suscripción al iniciar cada sesión. La señal de activación que envía fija la suscripción para el inicio y el cierre de esa sesión. Si se retira el directorio, la baja se aplica a la siguiente sesión. Una comprobación o escritura opcional que falla o se deniega desactiva el registro en silencio para el resto de la sesión. El resultado, los reintentos y el código de salida siguen correspondiendo a la tarea. Si hace falta intervenir, el motivo visible indica el bloqueo real.
+
 ### Catalog — profiles
 
 #### `default` profile

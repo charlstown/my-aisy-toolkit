@@ -102,3 +102,19 @@ La sonda salió con código 1. La respuesta JSON indicaba `type: result`, `subty
 El límite impidió iniciar los ensayos interactivos de T17. Quedan pendientes las dos series paralelas, la ausencia de eventos del coordinador, los controles de marcador y rutas, la integridad del directorio Git común y la retirada de los worktrees con eventos. La sonda comprobó el acceso al runtime y se ejecutó antes de instalar la skill en los proyectos de prueba. T16 queda aplazada en la [issue #105](https://github.com/charlstown/my-aisy-toolkit/issues/105) por indicación expresa de la persona responsable.
 
 En el único reintento de T07 se ejecutó el mismo comando una vez desde otro directorio temporal, con la misma cuenta y permisos habituales. Volvió a salir con código 1. El JSON repitió `is_error: true`, `num_turns: 1` y `You've hit your monthly spend limit`. El ensayo interactivo de T17 quedó sin iniciar.
+
+## T10 · Alineación de las especificaciones
+
+Se contrastó la entrega en `f35cc5d` con `ae483a8` y con el [inventario de especificaciones](requirements.md#spec-impact).
+
+| Documento | Resultado |
+|---|---|
+| [Especificación de producto](../product-spec.md#unattended-execution-optional) | Describe la activación por sesión en Claude Code desatendido, el momento efectivo de la baja y el motivo visible si la tarea requiere intervención. |
+| [Especificación técnica](../tech-spec.md) | La sección del ejecutor desatendido y ADR-019 distinguen la comprobación del runner de las guardas que aplica la skill en el worktree. La estrategia de pruebas recoge qué verifican los adaptadores simulados, la traza nativa del diagnóstico y las sesiones reales aplazadas. |
+| [Contrato del registro v1](../../ai-toolkit/README.md#registro-de-ejecución-v1) | Documenta la validez de la señal durante la sesión, la baja en la siguiente sesión y el tratamiento silencioso de las incidencias opcionales. Se conservan el esquema de eventos, los puntos de emisión y las reglas de lectura. |
+| [Roadmap](../roadmap.md) | Los requisitos identifican F3.7 y la [issue #90](https://github.com/charlstown/my-aisy-toolkit/issues/90). Ni el ID ni la URL figuran en el roadmap versionado de la rama o de `ae483a8`. La fila existe en una edición local del checkout principal ajena a la rama. Su estado queda pendiente de que esa fila se incorpore al roadmap versionado. |
+| [Runner](../../tools/unattended/aisy_unattended.py) y [catálogo](../../catalog.yaml) | Ya eran compatibles con la corrección. El runner ya comprueba la suscripción antes de lanzar cada sesión y propaga el resultado estructurado. El catálogo conserva el artefacto compartido de la skill. El cambio funcional reside en esa skill y la cobertura del runner se amplió en su archivo de pruebas. |
+
+La [traza nativa de T01](#t01--diagnóstico-de-la-sesión-suscrita) acredita la denegación de la segunda consulta en la versión anterior de la skill. Las [pruebas enfocadas](#t04--señal-de-suscripción-y-parada-del-runner) verifican la señal del runner y la propagación de un bloqueo con respuestas controladas. Las [sondas de T05](#t05--registro-desatendido-con-claude-code) y [T07](#t07--ensayo-paralelo-en-claude-code) acreditan el límite mensual que impidió comenzar los ensayos de la corrección. T16 se aplazó en [#105](https://github.com/charlstown/my-aisy-toolkit/issues/105). T15, T17, los escenarios del juez de #92 y la publicación de sus resultados se aplazaron en [#106](https://github.com/charlstown/my-aisy-toolkit/issues/106).
+
+`verify-execution-record.ps1` pasó con código 0, incluida la comprobación de neutralidad del contrato. Se comprobaron los 11 enlaces locales de esta sección y `git diff --check` terminó con código 0.
