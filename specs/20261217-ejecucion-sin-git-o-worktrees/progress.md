@@ -53,4 +53,5 @@ Estado: pending
 
 Punta: 5462d1a04b677071544eb1167d7036c33de4ca1d
 Requisitos: 1cd301904fec18a8e0c1a3fd7272c395b33db488
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+- T03 en ai-toolkit/skills/implement-feature/SKILL.md, líneas 198–201 y 234–238. Cuando la rama inicial contiene un plan registrado y la base verificada de una rama nueva carece de él, git switch -c lo retira e impide importarlo. Guardar contenido completo en instantánea independiente antes del cambio, materializarlo con seguridad en destino, verificar archivos, modos y procedencia y registrar la importación mediante árbol validado. Ampliar T06 en verification.md con el escenario real en Git y verificar conservación del plan, uso de base correcta y cero worktrees adicionales.
