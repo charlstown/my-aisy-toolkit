@@ -103,3 +103,14 @@ El commit `839485ef` tuvo como único padre `a79fa227` y su árbol `fb03e95ad601
 3. Tras `git add -A -- specs/20261217-dos` y `git write-tree`, el diff respecto de `53bcc054` contenía solo `plan.md`, `requirements.md` y `datos/a b.bin` bajo la carpeta del plan. El listado de `git ls-tree -r -z` coincidió con el de origen en rutas, blobs y modos (100644). Registré el árbol validado mediante un índice temporal cargado con `git read-tree`.
 
 El commit `ffe2ffda` tuvo como único padre `53bcc054` según `git log -1 --format=%P`. Su árbol `e4b3828e1724f8bae0803260e2cb29647b4b6cda` coincidió con el aprobado y el índice real. Verifiqué el asunto, la rama activa, el estado limpio, los bytes de los tres archivos y la conservación de `destino`. La lista de rutas de `git worktree list --porcelain` se mantuvo idéntica (1 → 1, cero worktrees adicionales).
+
+## Octavo escenario · Dos planes registrados solo en origen
+
+**PASS** con Python y Git en `%TEMP%\t06-pair-_ch1xdhz\repo`. El ensayo ejecutó directamente la tarea de cada plan. No incluyó despacho de subagentes, revisión ni publicación.
+
+Antes del primer cambio guardé fuera del repositorio ambas carpetas de `origen` (`2a44cd87`). Verifiqué por ID y rama los bytes de `plan.md`, `requirements.md` y `datos/a b.bin` contra los blobs de `git ls-tree -rz` mediante `git hash-object`. Ambas ramas partían de `b598d25c`, sin planes.
+
+1. `git switch --no-overwrite-ignore -c 20261217-uno b598d25c` retiró ambas carpetas. Importé solo la primera desde su instantánea (`06dfb275`) y ejecuté T01 para copiar su binario a `20261217-uno.bin` (`511e5ca9`).
+2. `git switch --no-guess --no-overwrite-ignore 20261217-dos` activó la rama existente. La segunda carpeta seguía ausente. Recuperé sus tres archivos desde la instantánea inicial (`b9853d47`) y ejecuté T01 para crear `20261217-dos.bin` (`6fd7a152`).
+
+En cada paso revalidé `refs/heads/origen` y los blobs guardados, comprobé la rama con `git symbolic-ref --short HEAD` y contrasté rutas, modos y blobs importados con el árbol original. Cada resultado de 257 bytes coincidió con su propio blob de origen. Ninguna rama contenía la carpeta ni el resultado de la otra. `git status --porcelain` quedó vacío y `git worktree list --porcelain` dio 1 → 1 → 1, sin worktrees adicionales.
