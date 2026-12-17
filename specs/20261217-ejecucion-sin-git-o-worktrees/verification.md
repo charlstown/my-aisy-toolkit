@@ -82,4 +82,14 @@ Ambos jueces devolvieron `VERDICT: PASS` para T01 y T02. Usaron `git cat-file bl
 
 **Incidencia del ensayo.** Descarté las primeras ejecuciones en actual y aislada. Mi auxiliar de registro separaba tareas por línea vacía y colocó Evidence de T01 bajo T02 cuando los bloques eran contiguos. Repetí desde bases limpias delimitando por inicio de tarea y comprobando la posición de cada evidencia. Los jueces confirmaron la atribución. No observé defectos de producto en los casos de T06.
 
-**Límites.** Los repositorios desechables carecen de remoto según `git remote`. Se conservaron las carpetas. No se probó publicación, PR ni conservación posterior a publicar. Se usó una rama existente y el fallo se provocó por ruta ocupada. No se ejercitaron creación de rama, permisos denegados ni base incierta.
+**Límites.** Los repositorios desechables carecen de remoto según `git remote`. Se conservaron las carpetas. No se probó publicación, PR ni conservación posterior a publicar. En los cinco casos iniciales se usó una rama existente y el fallo se provocó por ruta ocupada. No se ejercitaron permisos denegados ni base incierta.
+
+## Sexto escenario · Rama nueva desde una base sin el plan
+
+**PASS** en la prueba de preparación e importación con Python y Git real en `%TEMP%\t06-import-87vxt9a2\repo`. No se despacharon tareas en esta comprobación.
+
+1. Inicié el repositorio con `git init -b origen` y fijé `main` en la base `a79fa227`, que solo contenía `base`. En `origen` registré `solo-origen` y tres archivos bajo `specs/20261217-dos` en `4b4dfaf2`. Guardé fuera del repositorio los bytes de `plan.md`, `requirements.md` y `datos/a b.bin` (256 bytes). Contrasté los hashes con el commit de origen y conservé el listado de `git ls-tree -r -z`.
+2. Desde la copia limpia ejecuté `git switch --no-overwrite-ignore -c 20261217-dos a79fa227f9378869fa3ea08680ea22c7edc658c4`. Comprobé la rama simbólica, HEAD, la referencia de origen intacta y la desaparición de la carpeta del plan y de `solo-origen`. Verifiqué las rutas y creé los tres archivos desde la instantánea con apertura exclusiva. Los bytes y blobs coincidieron.
+3. Tras `git add -A -- specs/20261217-dos` y `git write-tree`, el diff respecto de la base contenía solo esas tres rutas. El listado del árbol coincidió con el de origen en rutas, blobs y modos (100644). Cargué el árbol validado con `git read-tree` en un índice temporal y registré `chore: 20261217-dos import 20261217-dos`.
+
+El commit `839485ef` tuvo como único padre `a79fa227` y su árbol `fb03e95ad6016c650758966934c8027f44727fee` coincidió con el aprobado y el índice real. Volví a verificar los tres archivos, el asunto, la rama y el estado limpio. El recuento de `git worktree list --porcelain` dio `PASS 1 1` en la misma carpeta, sin worktrees adicionales.
