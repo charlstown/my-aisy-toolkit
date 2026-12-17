@@ -122,7 +122,12 @@ depends_on: []
 
 # Plan · Contrato de plan
 
-El diseño y la evidencia ampliada pueden mantenerse junto al plan.
+Batch review: required
+
+### Alcance de validación
+
+- Review · Lote 1 · Contrastar la gramática con la evidencia de T01 y el motivo del descarte autorizado de T02.
+- Review · Lote 2 · Comprobar que la migración conserva los identificadores y que la proyección refleja los estados y motivos del plan migrado.
 
 ## Lote 1 · Contrato
 
@@ -135,8 +140,8 @@ El diseño y la evidencia ampliada pueden mantenerse junto al plan.
 
 - [blocked] T03 · @tester · Revisar un plan migrado: comprobar los identificadores y la evidencia original.
   - Reason: Falta la evidencia que acredita una tarea histórica completada.
-- [ ] T04 · @judge · Revisar la entrega: cotejar el plan y los resultados.
-  - Check: El agente de revisión puede seguir los enlaces de evidencia.
+- [ ] T04 · @code-developer · Actualizar el ejemplo JSONL: proyectar el plan migrado de T03 en la guía.
+  - Check: Cada tarea tiene un registro y los totales coinciden con sus estados.
 
 ## Dudas
 
@@ -154,6 +159,12 @@ El diseño y la evidencia ampliada pueden mantenerse junto al plan.
 - **Uniqueness and additions:** each `Txx` is unique in the plan and file order is the traversal order. When editing, a new task takes the highest existing ID plus one.
 - **Limits:** at most 99 tasks and 8,000 characters of preamble. Work beyond `T99` goes in another plan; excess detail goes in `design.md`. `aisy-plan-feature` validates all of this in its step 5a before reporting success.
 - **Completeness:** `aisy-clean-feature` treats a plan as complete when it has at least one identified task and only `[x]` or `[-]` states. The remaining closing criteria must still be reviewed.
+
+### Delivery and batch review
+
+The plan writer records results in `plan.md` and `progress.md` and commits them. Delegates return evidence and put detailed results in `verification.md`. Once a batch is resolved, Step 4e sends its Review criteria and checks together to the native judge for one initial verdict. A separate opinion needs a cited requirement or policy mandating an independent decision, its scope, its own criteria and the delivery action for each outcome.
+
+For example, if B depends on A, A's completed code and approved batches can unblock B before the coordinator pushes A's branch and opens its PR at finalization. A cannot require a live check of B. An open PR still awaits integration. Assign the joint deployment to one later plan with both verified IDs in `depends_on`. There, obtain human confirmation for each merge, verify actual integration, obtain deployment approval and verify the running service with separate evidence for A and B.
 
 ### Optional artifacts and evidence
 
@@ -204,7 +215,7 @@ For the example plan above (`T01` done, `T02` dropped, `T03` blocked, `T04` pend
 {"kind":"task","plan":"20261210-contrato-plan","task":"T01","batch":1,"agent":"tester","state":"x","title":"Verificar la gramática","reason":null}
 {"kind":"task","plan":"20261210-contrato-plan","task":"T02","batch":1,"agent":null,"state":"-","title":"Retirar el ejemplo anterior","reason":"Su contenido ya figura en la guía compartida."}
 {"kind":"task","plan":"20261210-contrato-plan","task":"T03","batch":2,"agent":"tester","state":"blocked","title":"Revisar un plan migrado","reason":"Falta la evidencia que acredita una tarea histórica completada."}
-{"kind":"task","plan":"20261210-contrato-plan","task":"T04","batch":2,"agent":"judge","state":" ","title":"Revisar la entrega","reason":null}
+{"kind":"task","plan":"20261210-contrato-plan","task":"T04","batch":2,"agent":"code-developer","state":" ","title":"Actualizar el ejemplo JSONL","reason":null}
 ```
 
 ## Registro de ejecución v1

@@ -175,11 +175,13 @@ Las dos excepciones son interactivas. El ejecutor desatendido exige un worktree 
 | `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
 | `/aisy-quick-fix` | Delivers a reproducible, localized bug fix from a description or existing issue on a working branch, with reproduction and verification evidence and no `requirements.md` or `plan.md`; hands off to the full workflow if the fix touches architecture, public contracts, data, or permissions. |
 | `/aisy-specify-feature` | Detects features from various sources (including the roadmap and open GitHub issues), scaffolds a `requirements.md` per feature in `specs/<YYYYMMDD-slug>/`, and links it to the roadmap when one exists. |
-| `/aisy-plan-feature` | Generates `plan.md` from a `requirements.md`, attributing tasks to subagents. |
-| `/aisy-implement-feature` | Ejecuta planes con evidencias por tarea y revisión por lote del agente `judge`. Con Git registra commits y abre o reutiliza una PR que mantiene la issue abierta. Véase [Ejecución interactiva de planes](#ejecución-interactiva-de-planes). |
+| `/aisy-plan-feature` | Generates `plan.md` from `requirements.md` and assigns tasks to subagents. Before acceptance, checks each task and its completion criteria against the assigned role, explicit dependencies and delivery order. Flags impossible waits and proposes corrections. |
+| `/aisy-implement-feature` | Registra evidencias por tarea y reúne los criterios de cada lote en una única revisión inicial del `judge` nativo. Devuelve los hallazgos a los responsables para su corrección y exige la aprobación del lote antes de avanzar. Con Git registra un commit por tarea y abre o reutiliza una PR que mantiene la issue abierta. Véase [Ejecución interactiva de planes](#ejecución-interactiva-de-planes). |
 | `/aisy-clean-feature` | For completed plans, audits the delivered changes, aligns the root specs, closes the associated issue, marks the linked roadmap item as done, deletes the feature folder, and publishes the cleanup following the repository's policy. |
 
 The feature skills share one identity per feature and a versioned `plan.md` format (v1) that records task state, evidence, and blockers. The format, including a JSONL projection for external readers, is documented in `ai-toolkit/README.md`.
+
+A completed plan can unblock another before its PR opens. Checks that require merged code or a verified live service belong in a later delivery, with human decisions on merging and deployment. For exclusive alternatives, interactive execution asks for the choice and unattended execution blocks before either option. Only the confirmed option may run, including after migration or resumption.
 
 **Agents (Claude Code subagents)**
 
