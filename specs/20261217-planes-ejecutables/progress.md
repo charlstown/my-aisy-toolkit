@@ -42,8 +42,21 @@ Evidencia: [T06](plan.md)
 
 ### T07
 
-Estado: blocked
-Resumen: Falta autorización para probar en Claude Code la skill de implementación y el juez con datos ficticios. Codex superó los tres escenarios (verification.md#t07-reintento-codex-con-git-real).
+Estado: x
+Resumen: En Codex se confirmó un despacho inicial por caso, una revisión tras la corrección y ningún cierre con respuesta inválida.
 Evidencia: [T07](plan.md)
 
 ## Lotes
+
+### Lote 1
+
+Tareas: T01, T02, T03, T04, T05, T06, T07
+Base: 5a2dd5d8671c573069d05e46858f11a631a4544a
+Ciclo: 1
+Estado: approved
+
+#### Ronda 1
+
+Punta: 788942db46abc2f7aac461e7dc600c1a31869054
+Requisitos: 9b62655f9c59defb8700c3245c402bdd16ee2875
+Resultado: PASS

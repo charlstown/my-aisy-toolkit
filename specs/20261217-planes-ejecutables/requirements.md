@@ -32,7 +32,7 @@ Quien ejecuta el plan quiere que el juez reciba los criterios del lote una sola 
 
 Why this priority: Una tarea ordinaria de juez duplica la revisión y devuelve un formato incompatible con el de un delegado.
 
-Independent Test: Observar los despachos y el resultado de la primera ronda de un lote normal en Codex y Claude Code.
+Independent Test: Observar los despachos y el resultado de la primera ronda de un lote normal en Codex.
 
 Acceptance Scenarios:
 
@@ -78,7 +78,7 @@ Acceptance Scenarios:
 
 - SC-001: Ambos bloqueos de entrega se detectan antes de aceptar el plan. El despliegue conjunto válido tiene un responsable y conserva las comprobaciones de ambas funcionalidades.
 - SC-002: Cada operación reservada detectada tiene una propuesta de reasignación concreta.
-- SC-003: En ambos perfiles, un lote normal genera una invocación inicial al juez y distingue aprobación, correcciones y respuesta inválida.
+- SC-003: En Codex, un lote normal genera una invocación inicial al juez y distingue aprobación, correcciones y respuesta inválida.
 - SC-004: Cada decisión ejecuta una sola alternativa y la ausencia de decisión ejecuta cero. La migración conserva todos los datos protegidos.
 - SC-005: Cada repetición de E2E en la misma revisión tiene un motivo explícito y cada riesgo conserva cobertura tras agrupar tareas.
 
@@ -99,3 +99,7 @@ Acceptance Scenarios:
 - `specs/tech-spec.md#ADR-012: Single effective plan copy and authorized v0 migration`: distinguir diagnóstico, migración y simplificación autorizada.
 - `specs/tech-spec.md#ADR-014: Evidence-gated results, explicit dependencies, and conservative delivery`: precisar el orden de entrega y las responsabilidades reservadas.
 - `` specs/tech-spec.md#ADR-015: Versioned task memory and batch review in `progress.md` ``: definir la revisión inicial única y el alcance de revisiones adicionales.
+
+### Alcance de SC-003 acordado el 17 de diciembre de 2026
+
+Por decisión expresa del usuario, esta entrega valida el ciclo nativo en Codex. La comprobación de los tres escenarios en Claude Code se aplaza y conserva su [seguimiento en el issue 90](https://github.com/charlstown/my-aisy-toolkit/issues/90#issuecomment-7799782727).
