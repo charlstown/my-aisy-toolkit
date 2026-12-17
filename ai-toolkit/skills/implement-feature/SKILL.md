@@ -353,6 +353,13 @@ When stopping for review, report the worktree path, `git -C <W> status --short` 
 
 After resolving any interrupted result, read `{worktree_path}/specs/<folder>/plan.md` again from the same worktree and adopt it for batch review using Step 4e. Count only lines with a valid `Txx` ID. Tell the user how many tasks there are in total and how many are completed. Use Step 4e to select the first lot in file order that still needs work or approval. Within it, choose the first `[ ]` or ordinary `[blocked]` task. A recorded `[blocked]` remains pending on a new run and its `Reason` is part of the task context. For a judge blocker, follow the reopening rules in Step 4e first. If recovery just committed a `[blocked]` result, stop this run without dispatching it. If there are no pending tasks, complete any pending reviews before finalization.
 
+#### Check execution conflicts
+
+On every run and resumption, before acting on the next task, retry, correction or Step 4e review, compare it with the current plan across lots, requirements, any `design.md`, recorded decisions and completed work. Check for Step 5a execution conflicts even without a migration warning. Allow earlier independent work in file order. Stop this plan at the first affected action, without skipping ahead or changing task states. Other plans still use only Step 1's explicit `depends_on` rules.
+
+- For exclusive alternatives, count completed work when checking that only the confirmed branch can run. Stop before either option if the choice is missing, contradictory or both branches remain executable. A scheduled `@human` decision itself follows Step 4a-bis. Include the exact choice in its confirmation. Hold the affected lot's review until the choice is reflected in the plan and `design.md`.
+- Report the affected IDs and required correction. In interactive mode ask for the missing decision and direct protected edits to {invoke aisy-clarify} Step 1p. A parallel worker returns `FINAL_STATUS: NEEDS_REVIEW` for the coordinator to ask, or `PENDING_HUMAN` for an `@human` task. In unattended mode return `blocked` with the reason. A choice alone never authorizes cancellation. Resume affected work only after verifying the authorized correction in the committed plan.
+
 Repeat Steps 4a–4d for each pending task in the selected lot. After each result, return to lot selection so a completed lot is reviewed before starting another.
 
 #### 4a. Build the context for the subagent

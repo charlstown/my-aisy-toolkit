@@ -46,7 +46,7 @@ Check whether `specs/{folder}/plan.md` already exists:
 - **v1 (frontmatter `aisy_plan: 1`) with any task in a state other than `[ ]`**: keep it, do not overwrite it, and refer the user to {invoke aisy-clarify} to edit it. Stop and show no success block.
 - **v0 (no frontmatter)**: read it on a best-effort, read-only basis. If any checkbox is already marked, do not overwrite it and refer the user to {invoke aisy-clarify}, which offers the authorized v0 to v1 migration; it is not done here. Stop and show no success block.
 - **`aisy_plan` greater than 1**: skip it with a warning and do not modify it. Stop and show no success block.
-- **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements.
+- **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements. If resolving alternatives would discard an existing task, preserve the plan and route the change through {invoke aisy-clarify} Step 1p.
 
 ### Step 2 — Evaluate critical gaps
 
@@ -132,6 +132,7 @@ A missing `planner` never stops the run. Give the selected subagent a prompt tha
 
 #### Execution rules
 
+- For mutually exclusive outcomes, document the options and any confirmed choice in the feature's `design.md`, preserving existing decisions. Link it from the plan. Include only the chosen work and its checks. If undecided, schedule an `@human` decision before dependent work and omit both branches. Require the choice as evidence and a plan update through {invoke aisy-clarify} before the affected lot can pass.
 - Group work with the same owner, scope and evidence into one task per verifiable outcome. Set no task quota. Preserve all requirements, risk coverage and mandatory CI checks. Identify which suites include E2E and give a concrete reason for each repeat on the same revision, such as a different target environment or a required CI gate.
 - Keep reserved operations out of delegated tasks and checks. Delegates return evidence and put extensive results in `verification.md`. The plan writer updates `plan.md` and `progress.md` and commits the result after verifying it. The coordinator pushes the branch and opens the PR during finalization.
 - Compare delivery conditions with task order and verified `depends_on` chains. Distinguish completed work, an open PR, actual merge and verified service. Plan completion can unblock a dependent before the PR opens. Keep merge and deployment decisions with the person and require confirmation at the relevant phase.
@@ -246,6 +247,7 @@ Also check that every `@tag` in the generated plan is in the Step 4 catalog or i
 
 Reapply the Step 5 execution rules to the written plan before acceptance:
 
+- Compare tasks and checks across all lots with the alternatives in `design.md`. Reject competing branches, even inside a single task, and any branch without a confirmed choice. For a pending choice verify that only the decision is scheduled for it. During migration apply `aisy-clarify` Step 1m to existing execution conflicts before considering any correction.
 - Read the related plans and trace each task and `Check` to the earliest phase when its prerequisites can hold. If B depends on A, flag A waiting for B to deploy. Also flag a task requiring its own publication before finalization opens its PR. Prose can reveal impossible waits but only `depends_on` controls execution order.
 - For each conflict, identify the plan and `Txx`, explain the cause and propose who should act and when. Verify that the proposed shared delivery names one owner, lists verified prerequisite IDs in `depends_on`, requires human approval for merge and deployment, and specifies evidence for each feature. If ownership is pending, present the choice to the person. Earlier plans can pass with that gap once no task or check waits for joint publication.
 - Return incompatible assignments for correction with the reserved role and phase from Step 5. Check grouped tasks against the coverage table and compare suite contents with separate E2E runs. Remove unjustified repeats while retaining required gates and coverage for each risk.
