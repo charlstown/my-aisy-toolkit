@@ -2,6 +2,14 @@
 
 Ensayo manual del protocolo con Git 2.52.0.windows.1 y Python 3.14.2 en repositorios desechables bajo `%TEMP%`. Se usó un plan mínimo con T01. El guion temporal simuló al escritor en dos procesos (`python check.py first` y `python check.py resume`). No se ejecutó una sesión completa del orquestador.
 
+## T01 · Reanudación tras rechazo de pre-commit
+
+En un repositorio desechable de `%TEMP%`, dos procesos de Python simularon al escritor con Git real y una tarea mínima. El aislamiento inicial impidió crear el repositorio (WinError 5). Con acceso autorizado a TEMP, el ensayo terminó con código 0.
+
+El primer proceso preparó el plan y su entrada de progreso. Guardó atómicamente el intento en curso en `.git/pending.json` con el árbol validado `4cd40fc2012b325cd946422d33ce390bee23d1c1` y el asunto. Con índice temporal, `git commit -m "chore: 20261217-demo T01 demo"` devolvió 1. El hook contó una ejecución e imprimió `QA_reject`. Se persistieron el fallo, el código y el diagnóstico.
+
+El segundo proceso leyó el registro y consultó `git log --format="%H %P %T %s" <base>..HEAD`. No había commits posteriores a `e02bd78a876e0379a968399ff5ae27baecefaa47`. Aunque `git write-tree` coincidía con el árbol aprobado, la decisión fue `REVIEW QA_reject children=0 index=approved`. Sin otro add ni commit, el contador siguió en uno. Coincidieron antes y después el estado porcelain, las entradas del índice, el diff sin preparar, el historial y las huellas SHA-256 de ambos archivos y del registro.
+
 ## Primer fallo y reanudación
 
 En `%TEMP%\57e0a9bf-1d98-48ca-a7e0-9be327cedab4\sample` (W), el comando autorizado fue idéntico en ambos intentos.
