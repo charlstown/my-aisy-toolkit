@@ -62,10 +62,18 @@ T02 documenta cómo comparar los bytes, actualizar el proyecto y comprobar la ru
 Tareas: T03, T04, T05
 Base: 89e01530e162427c7750885fe5e3e142d28897b2
 Ciclo: 1
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
 Punta: 248d5688c3fbe119b086c51cb89b8ee0500a5390
 Requisitos: 3ae1254a6c6a8c18ed489496c46558fffb508504
-Resultado: in_progress
+Resultado: PASS
+
+Juez nativo: 01a285a6-ce2e-74b1-bbb2-10b80d730e61
+
+VERDICT: PASS
+
+T03, T04 y T05 cumplen los criterios del lote. La consulta seleccionó al escritor frente al coordinador con un solo snapshot simulado y omitió la identidad ante un panel ausente, duplicado, inactivo, de otro clon o sin terminal. La prueba usó un worktree vinculado desechable y no creó `.aisy`.
+
+`verify-execution-record.ps1` pasó con HOME temporal y consola UTF-8. `git diff --check` pasó. La emisión sigue a cargo del escritor mediante la herramienta nativa, y la validación conserva los inicios v1 históricos, el cierre y el ciclo de limpieza. Las rutas de `default`, `ui-ux` y `utils` siguen intactas. La actividad real en Herdr y la actualización del tablero quedan pendientes de T07 y T08.
