@@ -23,7 +23,8 @@ Evidencia: [Plan T02](plan.md)
 Tareas: T01, T02
 Base: b216c2a467d50899e66ac1267e5f3d68cab8b35c
 Ciclo: 1
-Estado: pending
+Estado: blocked
+Motivo: El juez nativo volvió a terminar sin veredicto porque el token de renovación fue revocado.
 
 #### Ronda 1
 
@@ -36,4 +37,6 @@ Motivo: El juez nativo del CLI terminó sin veredicto; el servicio rechazó la r
 
 Punta: 6d805e4308e868788aba2054926baea5ba2012fe
 Requisitos: dc8bf4575eeafbe67b57325e7ba49c8a2db6c421
-Resultado: in_progress
+Resultado: invalid
+El juez nativo volvió a terminar sin veredicto porque el token de renovación fue revocado.
+Motivo: El segundo despacho acabó con el mismo error de autenticación; la revisión requiere reautenticar Codex y autorizar un nuevo ciclo.
