@@ -49,4 +49,3 @@ Requisitos: c745fe94565dae015dbbd674d9c048138684fae5
 Resultado: CHANGES_REQUESTED
 
 - T03 · ai-toolkit/skills/implement-feature/SKILL.md:439 · El paso 4 exige tener todas las tareas resueltas antes de reanudar un plan histórico pendiente. Verificar el origen histórico o la migración al iniciar, y exigir estados resueltos al finalizar. Documentar la actualización autorizada si no se puede acreditar la procedencia.
-
