@@ -41,7 +41,9 @@ Read the effective plan and its requirements from the same source. Only classify
 - **Invalid copy or unsupported format**: protected. If selected, stop without modifying it or showing a success block.
 - **Valid v1 with only `[ ]` tasks**: eligible for regeneration if its declared branch agrees with `Feature Branch:` in the requirements. Otherwise mark it as protected and, if selected, stop and ask to reconcile the branch identity before regenerating. Report any other frontmatter discrepancies on selection and use the requirements as described below. If resolving alternatives would discard an existing task, preserve the plan and route the change through {invoke aisy-clarify} Step 1p.
 
-Read the selected `requirements.md` from the effective source. Write alongside those requirements outside Git. For a new plan in Git, use a worktree containing the requirements, preferring the explicitly selected copy, then the declared branch's worktree, then the main working tree when present. For regeneration in Git, follow the README's working-copy rules. Use the declared branch's worktree when it is checked out. If the branch exists without a worktree, wait for the person to check it out, create a worktree, or explicitly confirm editing the current checkout. If the branch does not exist, announce the current checkout and ask which copy to edit if another worktree has the same plan path. A branch tree read via `git show` is read-only. Recheck the plan and requirements in the destination before regenerating there, applying the same protections to any existing destination plan and preserving tasks from the effective plan. Use the resolved requirements and absolute destination for writing and validation in Steps 5 and 5a.
+Read the selected `requirements.md` from the effective source. Write alongside those requirements outside Git. For a new plan in Git, use a worktree containing the requirements, preferring the explicitly selected copy, then the declared branch's worktree, then the main working tree when present. For regeneration in Git, follow the README's working-copy rules. Use the declared branch's worktree when it is checked out. If the branch exists without a worktree, wait for the person to check it out, create a worktree, or explicitly confirm editing the current checkout. If the branch does not exist, announce the current checkout and ask which copy to edit if another worktree has the same plan path. A branch tree read via `git show` is read-only. Recheck the plan and requirements in the destination before regenerating there, applying the same protections to any existing destination plan and preserving tasks from the effective plan.
+
+Record the requirements source and its full content separately from the absolute filesystem destination for `plan.md`. Identify the requirements source by its absolute filesystem path when read from disk, or by its branch and repository-relative path when read with `git show`. Pass the source, content, and destination to Step 5, and keep the same absolute destination for Step 5a.
 
 Then derive the plan metadata from it (the requirements prevail over any earlier plan):
 
@@ -134,12 +136,12 @@ Select the first option this session supports:
 
 A missing `planner` never stops the run. Give the selected subagent a prompt that includes the following (when generating the plan yourself, apply the same inputs and rules):
 
-1. The **absolute path** of the `requirements.md`
-2. The **full content** of the `requirements.md` (so the agent does not need to request it again)
+1. The **requirements source** recorded in Step 1, either an absolute filesystem path or a branch and repository-relative path
+2. The **full content** read from that requirements source
 3. If there were questions in Step 3: the **user's answers** as additional context, clearly marked as "User clarifications:" before the answers
 4. The **agent catalog** from Step 4 (or the note that there are no agents)
 5. The mandatory **plan v1 format** (see below) and the metadata derived in Step 1
-6. The instruction to write the `plan.md` in **the same folder** as the `requirements.md`. Immediately before writing, repeat the Step 1 title inventory and confirm that the selected number is still free in every other effective plan. For a new allocation, recompute the next number if the maximum changed and update both title fields before saving. For a retained number that now collides, stop and report the conflict. Verify after writing that the number is still unique.
+6. The **absolute plan destination** resolved in Step 1 and the instruction to write `plan.md` there. Immediately before writing, repeat the Step 1 title inventory and confirm that the selected number is still free in every other effective plan. For a new allocation, recompute the next number if the maximum changed and update both title fields before saving. For a retained number that now collides, stop and report the conflict. Verify after writing that the number is still unique.
 7. The **coverage findings, decision table and validation rules** from Step 4a. Require a concise coverage decision table and validation scope in `plan.md`, with tasks derived from the uncovered behavior and risks rather than from the number of requirements
 8. The **execution rules** below and the paths of related plans, including plans that depend on this one. Ask the planner to check each task and its `Check` against those plans and report conflicts with proposed corrections.
 
@@ -195,9 +197,10 @@ A task may have at most one contiguous sub-line per label, indented two spaces: 
 Example prompt to the planner:
 
 ```
-Generate the plan.md for the feature in specs/{folder}/.
+Generate the feature plan.
 
-Requirements path: specs/{folder}/requirements.md
+Requirements source: {absolute filesystem path, or branch and repository-relative path from Step 1}
+Plan destination: {absolute plan.md destination from Step 1}
 
 Requirements content:
 ---
@@ -247,12 +250,12 @@ to reuse. Give concrete execution commands/selectors or manual steps and the
 conditions for broader regression. Consolidate overlapping test work; do not
 translate each requirement into a separate test or rerun the suite per task.
 
-Write the plan.md to specs/{folder}/plan.md.
+Write the plan.md to the absolute plan destination above.
 ```
 
 ### Step 5a — Validate the plan and the proposed test work
 
-Read the generated `plan.md` before reporting success. First validate the v1 contract:
+Read the generated `plan.md` at the absolute destination resolved in Step 1 before reporting success. Apply any corrections and revalidate at that same destination. First validate the v1 contract:
 
 - Frontmatter has all fields with the Step 1 values (`aisy_plan: 1`, `id`, `title`, `requirements`, `issue`, `roadmap`, `branch`, `depends_on`) and no counters. `id` matches `^\d{8}-[a-z0-9]+(-[a-z0-9]+)*$` and has at most 40 characters; `roadmap` is `null` or matches `^[FP]\d+\.\d+$`; `issue` is `null` or an integer; `depends_on` is a list of plan IDs.
 - Read back the serialized YAML frontmatter. For a generated or regenerated plan, require single quotes with doubled embedded apostrophes, the retained or newly allocated number from Step 1, and the exact feature name from the requirements, including punctuation and whitespace within the name. Require `# Plan · {title}` to use the decoded title. For a v0 migration, check the exact historical title derived in Step 1. When reading or editing an existing v1 plan, accept its historical unnumbered title and preserve its established identity.
