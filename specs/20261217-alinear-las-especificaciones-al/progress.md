@@ -46,6 +46,12 @@ Estado: x
 Resumen: Se actualizaron los consumidores y se verificó la instalación compartida de los perfiles y el pack utils.
 Evidencia: [T07](plan.md)
 
+### T08
+
+Estado: x
+Resumen: El ensayo local verificó la entrega y los títulos en el tablero. El artefacto documenta los límites de la invocación por CLI y de GitHub.
+Evidencia: [verification.md](verification.md#t08)
+
 ## Lotes
 
 
