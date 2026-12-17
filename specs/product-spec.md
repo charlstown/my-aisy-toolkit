@@ -144,7 +144,7 @@ La suscripción al registro de ejecución (`<git-common-dir>/aisy/execution/`) c
 
 ### Ejecución interactiva de planes
 
-`/aisy-implement-feature` elige el entorno antes de buscar planes. Si falla la comprobación del entorno o la preparación de un worktree, explica la causa y se detiene sin cambiar de modalidad.
+`/aisy-implement-feature` elige el entorno antes de buscar planes. Si falla la comprobación del entorno o la preparación de un worktree, explica la causa y se detiene sin cambiar de modalidad. Tras el descubrimiento y la clasificación, selecciona automáticamente el único plan ofrecido, incluso para recuperación o finalización. Si hay varios, pregunta cuáles ejecutar. Si no hay ninguno, explica el motivo y termina. Se mantienen los controles de dependencias, revisión y publicación.
 
 | Entorno | Ejecución y entrega |
 |---|---|
@@ -153,6 +153,8 @@ La suscripción al registro de ejecución (`<git-common-dir>/aisy/execution/`) c
 | Carpeta verificada fuera de Git | Antes de buscar planes o despachar tareas, la skill avisa de que la observabilidad local y la ejecución paralela mediante worktrees están indisponibles. Continúa secuencialmente en la carpeta inicial y comunica el resultado, las evidencias y los dictámenes por lote sin exigir rama, commits ni PR. |
 
 En los tres entornos, `plan.md` indica el estado de las tareas y `progress.md` conserva las evidencias y revisiones. Si al reanudar fuera de Git los registros y los archivos discrepan, la skill conserva el trabajo y pide revisión antes de repetir tareas o avanzar.
+
+La última tarea de los planes nuevos contrasta el trabajo implementado con las especificaciones. En una entrega con Git, sus actualizaciones y el estado del ítem vinculado llegan en la misma PR de funcionalidad. La issue de origen verificada se cierra al fusionar esa PR y el worktree se conserva durante la revisión. Después de la fusión, `/aisy-clean-feature` agrupa las eliminaciones en una PR de mantenimiento y retira los worktrees asociados que se puedan retirar con seguridad.
 
 ### Unattended execution (optional)
 
@@ -175,9 +177,9 @@ Las dos excepciones son interactivas. El ejecutor desatendido exige un worktree 
 | `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
 | `/aisy-quick-fix` | Delivers a reproducible, localized bug fix from a description or existing issue on a working branch, with reproduction and verification evidence and no `requirements.md` or `plan.md`; hands off to the full workflow if the fix touches architecture, public contracts, data, or permissions. |
 | `/aisy-specify-feature` | Detects features from various sources (including the roadmap and open GitHub issues), scaffolds a `requirements.md` per feature in `specs/<YYYYMMDD-slug>/`, and links it to the roadmap when one exists. |
-| `/aisy-plan-feature` | Generates `plan.md` from `requirements.md` and assigns tasks to subagents. Before acceptance, checks each task and its completion criteria against the assigned role, explicit dependencies and delivery order. Flags impossible waits and proposes corrections. |
-| `/aisy-implement-feature` | Registra evidencias por tarea y reúne los criterios de cada lote en una única revisión inicial del `judge` nativo. Devuelve los hallazgos a los responsables para su corrección y exige la aprobación del lote antes de avanzar. Con Git registra un commit por tarea y abre o reutiliza una PR que mantiene la issue abierta. Véase [Ejecución interactiva de planes](#ejecución-interactiva-de-planes). |
-| `/aisy-clean-feature` | For completed plans, audits the delivered changes, aligns the root specs, closes the associated issue, marks the linked roadmap item as done, deletes the feature folder, and publishes the cleanup following the repository's policy. |
+| `/aisy-plan-feature` | Usa el único archivo de requisitos si no se indica una ruta, pregunta cuando hay varios y avisa cuando no hay ninguno. Genera un plan con título visible numerado, conserva el número al regenerarlo y asigna las tareas a subagentes. Comprueba los roles, las dependencias y el orden de las tareas. Programa la alineación de las especificaciones como última tarea. |
+| `/aisy-implement-feature` | Registra evidencias por tarea y exige la aprobación del `judge` nativo antes de avanzar de lote. Con Git registra un commit por tarea y entrega los cambios y las especificaciones alineadas en una PR que vincula la issue de origen para su cierre al fusionar. Conserva el worktree durante la revisión. Véase [Ejecución interactiva de planes](#ejecución-interactiva-de-planes). |
+| `/aisy-clean-feature` | Tras la fusión, identifica los planes terminados en la revisión integrada, propone la retirada conjunta y agrupa las eliminaciones en una PR de mantenimiento. Retira los worktrees asociados que sean seguros, protege el trabajo local y puede abrir un seguimiento de tareas omitidas si el usuario lo elige. |
 
 The feature skills share one identity per feature and a versioned `plan.md` format (v1) that records task state, evidence, and blockers. The format, including a JSONL projection for external readers, is documented in `ai-toolkit/README.md`.
 

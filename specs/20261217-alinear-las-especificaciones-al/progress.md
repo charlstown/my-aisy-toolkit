@@ -58,6 +58,12 @@ Estado: x
 Resumen: El ensayo local verificó las retiradas, el diff de solo eliminaciones y la protección de worktrees con cambios.
 Evidencia: [verification.md](verification.md#t09)
 
+### T10
+
+Estado: x
+Resumen: Se alinearon producto y técnica con la entrega, se registró F3.5 y se contrastaron las demás especificaciones.
+Evidencia: [verification.md](verification.md#t10)
+
 ## Lotes
 
 

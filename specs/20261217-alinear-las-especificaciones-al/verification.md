@@ -70,3 +70,11 @@ En las dos aceptaciones, `git diff --cached --name-status --no-renames -z <punta
 ### Alcance de la comprobación
 
 Pasaron ocho aserciones estáticas sobre las instrucciones de `clean-feature`, incluidas la ausencia de despachos auxiliares, la propuesta única, la creación del seguimiento antes de retirar y el límite de una PR. El ensayo ejercitó los efectos de Git mediante un script que modela las decisiones. La confirmación interactiva, los despachos efectivos, la consulta o creación de issues y la publicación de una PR no se observaron en una invocación real. GitHub quedó fuera del ensayo por elección del usuario. La comprobación de esos efectos sigue registrada en [my-aisy-toolkit #98](https://github.com/charlstown/my-aisy-toolkit/issues/98).
+
+## T10
+
+- Se contrastaron la selección de requisitos y planes, el título visible, la tarea final, la PR de funcionalidad y la clasificación y retirada conjunta con `specs/product-spec.md` y `specs/tech-spec.md`. Se actualizaron el catálogo, la ejecución, las integraciones, las decisiones técnicas y la estrategia de pruebas.
+- Se incorporó al roadmap la fila F3.5 de la copia principal con su identidad y vínculo a [#98](https://github.com/charlstown/my-aisy-toolkit/issues/98), y el estado de entrega del 2026-12-17 en la rama de la feature.
+- Se revisó `specs/ui-spec.md`. Su recorrido ya enumera las mismas skills en el mismo orden y los cambios no modifican la interfaz del README. Se conservó su contenido.
+- El [ensayo de entrega](#t08) verificó una fusión Git local, los tres documentos y los títulos mostrados por el tablero. El [ensayo de limpieza](#t09) verificó los efectos de Git mediante decisiones modeladas. Quedaron pendientes la ejecución de los flujos completos por CLI y las operaciones de ensayo en GitHub. Este registro y la [issue de origen](https://github.com/charlstown/my-aisy-toolkit/issues/98) conservan los pasos y el alcance aplazados.
+- `git diff --check` terminó con código 0. Se comparó la fila F3.5 con la copia principal y se confirmó que es el único cambio del roadmap.
