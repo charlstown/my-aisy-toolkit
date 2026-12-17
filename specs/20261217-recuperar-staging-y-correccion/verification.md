@@ -2,6 +2,14 @@
 
 Ensayo manual del protocolo con Git 2.52.0.windows.1 y Python 3.14.2 en repositorios desechables bajo `%TEMP%`. Se usó un plan mínimo con T01. El guion temporal simuló al escritor en dos procesos (`python check.py first` y `python check.py resume`). No se ejecutó una sesión completa del orquestador.
 
+## T01 · Reversión de progress.md entre sesiones
+
+Ejecuté `python -` con dos procesos que simularon al escritor en un repositorio desechable de %TEMP% con Git real. El ensayo terminó con código 0. No se ejecutó el orquestador completo.
+
+1. En la rama `sample`, el primer proceso guardó en `.git/pending.json` la aprobación de T01, el índice previo y el intento. El comando `git --literal-pathspecs -C <W> add -A -- plan.md progress.md` salió con 128. Un filtro de limpieza obligatorio de prueba recibió WinError 32 al intentar abrir un temporal para escritura exclusiva. Se guardó el diagnóstico y se retiró el filtro de prueba.
+2. Entre procesos, repuse solo los bytes de `git show HEAD:progress.md`. El estado era ` M plan.md`. Al reanudar, coincidieron rama, base, índice previo y blob del plan. Había un solo intento de staging y ninguno de commit. El blob de progreso era `3ead881cfaa59e21a892201da7096e2a587a67e3`, igual al de HEAD y distinto del aprobado `25fe778f31ac63f0711cdd99e7ac802fd35ca2ea`.
+3. El segundo proceso registró `REVIEW progress.md reverted` sin reconstruir la entrada, repetir el staging ni crear un commit. Antes y después de la decisión coincidieron las huellas SHA-256 de los archivos y del índice, además de las salidas de `git status --porcelain=v1 -uall`, `git ls-files --stage -z`, `git diff --raw --no-abbrev` y `git log --format="%H %P %T %s"`.
+
 ## T01 · Reanudación tras rechazo de pre-commit
 
 En un repositorio desechable de `%TEMP%`, dos procesos de Python simularon al escritor con Git real y una tarea mínima. El aislamiento inicial impidió crear el repositorio (WinError 5). Con acceso autorizado a TEMP, el ensayo terminó con código 0.
