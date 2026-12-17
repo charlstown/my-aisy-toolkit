@@ -28,6 +28,8 @@ Comparar la instantánea aprobada y el estado tras cada recorrido con `git statu
 
 La lógica reside en las instrucciones compartidas. Las comprobaciones manuales ejercitan el comportamiento del escritor y evitan fijar el texto de la skill en pruebas. Ampliar a `python -m unittest discover -s tools/unattended` si cambia el contrato del ejecutor o aparece una regresión relacionada. Mantener los controles de `.github/workflows/verify.yml` para observabilidad, matriz de instalación y prefijos en CI, sin repetirlos por tarea.
 
+Batch review: required
+
 ## Lote 1 · Registro interactivo y recuperación verificable
 
 - [ ] T01 · @code-developer · Acotar el reintento de staging por resultado aprobado: En los pasos 2b y 4d de la skill compartida, exigir prueba de ejecución de Git y E/S transitoria. Persistir atómicamente por copia y resultado el intento antes de lanzarlo y su desenlace. Permitir repetir una vez el comando autorizado idéntico tras cotejar rama, base, rutas, blobs, modos, bajas e índice previo o parcial aprobado. Aplicar FR-003 ante divergencias, denegación, incertidumbre o segundo fallo.
