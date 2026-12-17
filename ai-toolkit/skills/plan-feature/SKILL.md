@@ -280,26 +280,19 @@ If the plan fails these checks, correct it or return concrete corrections to the
 
 ### Step 6 — Confirm to the user
 
-When the planner finishes, inform the user of:
+If no plan was both written and validated in Step 5a, stop after reporting why planning stopped. Omit the success summary and implementation recommendation.
+
+For each plan written and validated in Step 5a, inform the user of:
 - The path of the generated `plan.md`
 - The number of batches and tasks created
 - If the plan attributes agents: the agents used and how many tasks it assigned to each; if no agent was available for attribution, note that
 - If there were clarifications incorporated into the plan, mention them briefly
 - Summarize which coverage is reused, which tests need extending/adding and why, and the execution scope (including any required broader suite or unverified coverage). Zero new tests is a valid outcome; do not invent counts that were not established.
 
-Show this block only when the run finished successfully, meaning the planner finished and `plan.md` was written. If the run ended any other way (no `requirements.md` exists under `specs/`, or an existing plan with progress was kept and the skill stopped at Step 1), show nothing: no block, no next step line.
-
-Then close with:
+After the summaries, make one recommendation for the full set of validated plans. Use the user's language and the invocation syntax in `## Language`, adapting the wording for one or several plans:
 
 ```
-✅ Done. Suggested next step, pick one:
-
-A) ❓ {invoke aisy-clarify} specs/{folder}/plan.md to close gaps and sharpen the definition.
-B) 🚀 {invoke aisy-implement-feature} to run the plan, align the specifications, and open the feature PR.
+🚀 Suggested next step: {invoke aisy-implement-feature} to run the validated plans, align the specifications, and open the corresponding PRs.
 ```
 
-Replace `specs/{folder}/plan.md` with the real path of the generated plan.
-
-Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
-
-This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
+Stop and wait for the user to invoke the skill. Do not execute it or ask for a choice.
