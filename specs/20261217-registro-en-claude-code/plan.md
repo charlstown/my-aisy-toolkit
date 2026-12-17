@@ -43,8 +43,9 @@ La suite Python y la CI carecen de sesiones reales. Conservar en la PR los cuatr
   - Evidence: git diff --check: código 0. Los cuatro controles de verify.yml pasaron y la suite desatendida pasó 38 pruebas.
 - [x] T03 · @test-developer · Cubrir la retirada de la señal en el runner: Ampliar test_each_session_receives_the_plan_through_its_runtime_adapter en tools/unattended/test_aisy_unattended.py. Retirar la suscripción real tras el lanzamiento activo de Claude y observar que el siguiente prompt del runner omite la línea de activación. Reutilizar la secuencia existente.
   - Evidence: py -3 -B tools/unattended/test_aisy_unattended.py SessionLimitTests.test_each_session_receives_the_plan_through_its_runtime_adapter -v: pasó.
-- [ ] T04 · @tester · Verificar la señal y el bloqueo del runner: Desde la raíz ejecutar `py -3 -m unittest discover -s tools/unattended -p "test_*.py" -k test_each_session_receives -k test_blocked_exits_3`. Si cambia el código compartido del runner, ejecutar en su lugar el descubrimiento completo sin filtros para cubrir ambos adaptadores.
+- [x] T04 · @tester · Verificar la señal y el bloqueo del runner: Desde la raíz ejecutar `py -3 -m unittest discover -s tools/unattended -p "test_*.py" -k test_each_session_receives -k test_blocked_exits_3`. Si cambia el código compartido del runner, ejecutar en su lugar el descubrimiento completo sin filtros para cubrir ambos adaptadores.
   - Check: Verificar la transición de la señal al cambiar la suscripción y la parada con código 3 y motivo real. Registrar selección y resultado.
+  - Evidence: [Verificación enfocada de T04](verification.md#t04--señal-de-suscripción-y-parada-del-runner)
 
 ## Lote 2 · Sesiones reales y trazabilidad de la entrega
 

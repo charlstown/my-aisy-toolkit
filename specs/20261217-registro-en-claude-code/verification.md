@@ -38,3 +38,19 @@ La comprobación repetida de la suscripción que exige el paso 4 de la skill pre
 En la sesión 2 de la sonda, Claude intentó leer el progreso, inspeccionar `.git` y ambos directorios de registro y consultar el archivo ausente mediante un único `Bash` compuesto. En las líneas 25–27 Claude denegó la llamada con «This Bash command contains multiple operations». El runner recibió `blocked` y salió con código 3. T02 quedó pendiente sin despacho. Este bloqueo de una llamada compuesta es distinto del error de `Glob` de la primera sesión. El worktree siguió limpio, `.aisy` siguió ausente y la suscripción permaneció activa. `git diff --name-only 87325e3 HEAD` solo enumeró `plan.md` y `progress.md` en ambos casos.
 
 La reproducción atribuye la omisión de T01 a la consulta repetida del directorio de suscripción. Quedaron pendientes el bloqueo deliberado tras despachar T02, la correlación de inicios y cierres y su retirada con el worktree, que corresponden al ensayo de extremo a extremo posterior.
+
+## T04 · Señal de suscripción y parada del runner
+
+Se ejecutaron los dos casos enfocados desde la raíz en la revisión `0985929f5bec7dc5c31f72ed40c8b5ca07deb716`, con Python 3.14.2 y Git 2.52.0.windows.1. T03 modificó el archivo de pruebas y T02 modificó la skill. El código compartido del runner quedó fuera de esos cambios.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE = '1'
+py -3 -m unittest discover -s tools/unattended -p "test_*.py" -k test_each_session_receives -k test_blocked_exits_3
+```
+
+El comando salió con código 0 y devolvió `Ran 2 tests in 2.007s` y `OK`.
+
+- `test_each_session_receives_the_plan_through_its_runtime_adapter` ejecutó el runner con Git real y procesos de Claude Code y Codex simulados. Al crear y retirar el directorio real de suscripción en el repositorio de prueba, los prompts de Claude Code mostraron cero, una y cero líneas exactas `Registro de ejecución: activado` en tres sesiones consecutivas. Codex conservó cero y una en dos sesiones.
+- `test_blocked_exits_3_reports_reason_and_stops` suministró a cada adaptador una respuesta controlada `blocked` con el motivo `falta una decision humana`, seguida de una respuesta disponible `continue`. El runner salió con código 3, mostró el motivo en stdout y se detuvo tras un único despacho en cada adaptador.
+
+La prueba del bloqueo verifica la propagación del motivo recibido. En la sonda nativa de T01, el código 3 correspondió a la denegación del `Bash` compuesto en la segunda sesión, que quedó sin despacho. El ensayo de extremo a extremo posterior debe verificar con la skill actualizada el motivo del bloqueo deliberado por el archivo ausente, la emisión de eventos y el silencio ante fallos del registro opcional.

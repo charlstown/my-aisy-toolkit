@@ -22,4 +22,10 @@ Estado: x
 Resumen: El caso Claude prueba ausencia, activación y baja del directorio real de suscripción con el runtime simulado. El caso Codex conserva sus dos sesiones.
 Evidencia: [T03 en el plan](plan.md)
 
+### T04
+
+Estado: x
+Resumen: Las dos pruebas enfocadas verificaron la retirada de la señal y el código 3 con el motivo controlado. La verificación distingue la sonda real de Claude y la prueba del runner con adaptadores simulados.
+Evidencia: [Verificación enfocada de T04](verification.md#t04--señal-de-suscripción-y-parada-del-runner)
+
 ## Lotes
