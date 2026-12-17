@@ -28,4 +28,10 @@ Estado: x
 Resumen: Se documentaron los entornos, las evidencias y la entrega en las especificaciones de producto y técnica.
 Evidencia: [T04](plan.md)
 
+### T05
+
+Estado: x
+Resumen: Se comprobaron el rechazo desatendido, la reanudación local y el control de dependencias con dos dictámenes PASS.
+Evidencia: [T05](plan.md)
+
 ## Lotes
