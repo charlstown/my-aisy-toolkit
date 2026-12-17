@@ -18,8 +18,8 @@ Evidencia: [T02](plan.md)
 
 ### T03
 
-Estado: blocked
-Resumen: La rama existente sin carpeta del plan pierde el plan registrado al cambiar de rama. Extender la restauración desde la instantánea a ese caso y comprobar en T06 conservación, padre correcto y cero worktrees adicionales.
+Estado: x
+Resumen: Se verificó la restauración segura del plan al cambiar de rama tanto nueva como existente sin carpeta de origen en destino.
 Evidencia: [T03](plan.md)
 
 ### T04
