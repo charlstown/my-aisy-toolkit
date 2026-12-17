@@ -1,6 +1,6 @@
 ---
 name: aisy-plan-feature
-description: Given a requirements.md path, evaluates gaps, asks up to 3 critical questions if needed, discovers the repo's native agents, then generates a plan.md through the planner subagent or an available fallback, attributing tasks to the best-fitting invocable agent (`@agent`). Trigger when the user says "plan-feature", "genera el plan", "planifica esta feature", "crea el plan.md", or invokes /aisy-plan-feature.
+description: Uses the requirements.md path or discovers the requirements, asks up to 3 critical gap questions if needed, and generates a numbered plan.md with tasks assigned to suitable native agents. The last task aligns specifications with the implemented delivery. Trigger when the user says "plan-feature", "genera el plan", "planifica esta feature", "crea el plan.md", or invokes /aisy-plan-feature.
 ---
 
 ## Codex question fallback
@@ -292,7 +292,7 @@ Then close with:
 ✅ Done. Suggested next step, pick one:
 
 A) ❓ {invoke aisy-clarify} specs/{folder}/plan.md to close gaps and sharpen the definition.
-B) 🚀 {invoke aisy-implement-feature} to run the plan and open the PR.
+B) 🚀 {invoke aisy-implement-feature} to run the plan, align the specifications, and open the feature PR.
 ```
 
 Replace `specs/{folder}/plan.md` with the real path of the generated plan.

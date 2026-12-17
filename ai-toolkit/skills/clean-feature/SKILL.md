@@ -1,6 +1,6 @@
 ---
 name: aisy-clean-feature
-description: Cleans up feature/fix folders whose plan.md is complete. For each folder, it audits and aligns the root specs (product-spec, tech-spec, css-spec, ui-spec, infra-spec, security-spec) with the changes introduced, updates the ones that are out of date, closes the associated GitHub issue (with a comment and a link to the integration branch), marks the linked roadmap row as Done and deletes the folder. It finishes with a cleanup commit published to the repository's integration branch following its policy (pull request or direct push). Trigger when the user says "clean-feature", "cleanup", "limpia las carpetas", "limpia los specs", "alinea los specs", "clean up the folders", "clean up the specs", "align the specs" or invokes /aisy-clean-feature.
+description: Removes completed plan folders from the integrated revision in one maintenance PR and retires eligible local execution worktrees after merge. Offers one combined decision before removal, with optional follow-up for omitted tasks. Trigger when the user says "clean-feature", "cleanup", "limpia las carpetas", "retira los planes completados", "clean up completed plans", or invokes /aisy-clean-feature.
 ---
 
 ## Codex question fallback
@@ -19,7 +19,7 @@ Detect the language of the user's initial (or most recent) message and conduct t
 
 ## Instructions
 
-Follow these steps in order. This workflow publishes one maintenance PR containing only plan-folder deletions. Specification alignment, roadmap updates and phase closure belong to the delivery workflow.
+Follow these steps in order. This workflow publishes one maintenance PR containing only plan-folder deletions. The feature delivery aligns specifications and records the linked roadmap item. Closing a phase uses the separate {invoke aisy-roadmap} action.
 
 ---
 

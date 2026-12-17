@@ -45,7 +45,8 @@ Usar un único recorrido de entrega y limpieza en un repositorio de ensayo autor
   - Evidence: git diff --check -- ai-toolkit/skills/clean-feature/SKILL.md: código de salida 0.
 - [x] T06 · @code-developer · Publicar solo eliminaciones en una PR de mantenimiento: En la rama de limpieza retirar las carpetas elegibles y verificar el diff contra la integración. Crear o reutilizar una sola PR chore: con carpetas retiradas, omitidas, motivos y referencias de seguimiento. Conservar el trabajo local ajeno y evitar duplicar issues o PR al reintentar tras un fallo parcial. Si no hay eliminaciones, terminar sin PR. Quitar de este flujo cambios de especificaciones, marcado del roadmap y cierre de fase.
   - Evidence: git diff --check -- ai-toolkit/skills/clean-feature/SKILL.md: código de salida 0.
-- [ ] T07 · @code-developer · Actualizar los consumidores del flujo: Corregir las responsabilidades antiguas en las skills roadmap, specify-feature y constitution, las descripciones y sugerencias de las skills afectadas, README.md y ai-toolkit/README.md. Reasignar Spec impact y la fila vinculada a la entrega. Conservar el catálogo compartido y comprobar las rutas distribuidas en catalog.yaml para ambos instaladores.
+- [x] T07 · @code-developer · Actualizar los consumidores del flujo: Corregir las responsabilidades antiguas en las skills roadmap, specify-feature y constitution, las descripciones y sugerencias de las skills afectadas, README.md y ai-toolkit/README.md. Reasignar Spec impact y la fila vinculada a la entrega. Conservar el catálogo compartido y comprobar las rutas distribuidas en catalog.yaml para ambos instaladores.
+  - Evidence: powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-install-matrix.ps1: 59 instalaciones verificadas, código de salida 0.
 
 ## Lote 3 · Comprobación del flujo y alineación de las especificaciones
 

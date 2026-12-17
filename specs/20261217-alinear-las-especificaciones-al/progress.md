@@ -40,6 +40,12 @@ Estado: x
 Resumen: Se documentó una sola PR de limpieza con verificación de eliminaciones y recuperación sin duplicar operaciones.
 Evidencia: [T06](plan.md)
 
+### T07
+
+Estado: x
+Resumen: Se actualizaron los consumidores y se verificó la instalación compartida de los perfiles y el pack utils.
+Evidencia: [T07](plan.md)
+
 ## Lotes
 
 

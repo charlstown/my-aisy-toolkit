@@ -33,9 +33,9 @@ This profile covers the full spec-driven development workflow and localized fixe
 | `aisy-new-issue` | Investigates a bug or feature request and opens a well-documented GitHub issue. |
 | [`aisy-quick-fix`](skills/quick-fix/SKILL.md) | Reproduces and verifies a localized bug fix from a description or existing issue, on a working branch. |
 | `aisy-specify-feature` | Turns an idea, issue, URL, document, or roadmap into a numbered folder with `requirements.md`. |
-| `aisy-plan-feature` | Generates an actionable `plan.md` from requirements and assigns each task to the right agent. |
-| `aisy-implement-feature` | Executes pending plans and manages dependencies, retries, and task status. |
-| `aisy-clean-feature` | Aligns root specs with a completed feature, archives its folder, and closes the related issue. |
+| `aisy-plan-feature` | Generates a numbered `plan.md`, assigns tasks to agents, and schedules specification alignment last. |
+| `aisy-implement-feature` | Executes and reviews plans, aligns specifications before publication, and retains the worktree through feature PR review. |
+| `aisy-clean-feature` | Reads integrated plan states and removes eligible plan folders in one maintenance PR, retiring eligible local execution worktrees. |
 
 Use `/aisy-quick-fix` in Claude Code or `$aisy-quick-fix` in Codex CLI. When the correction affects architecture, public contracts, data, or permissions, the skill preserves the work and hands it off to the full workflow.
 
@@ -152,16 +152,18 @@ Batch review: required
 - **Title:** generated plans use `fNN-<feature name>` in both YAML `title` and the `# Plan · …` heading. The number starts at `f01`, uses at least two digits and increases from the largest number among the project's effective plans. Regeneration retains a number already assigned to that plan. Verify availability before writing. The feature name preserves the requirements heading's spaces, accents and punctuation. If the heading already contains a feature-number prefix, write the allocated or retained prefix once. Quote the YAML string with single quotes and double apostrophes within the value, then verify the decoded title and heading. Existing unnumbered titles remain valid. A v0 migration can keep the exact historical requirements heading. This visible title leaves the ID, branch, folder and dependency links intact.
 - **Batches:** `^## \S+ (\d+) · (.{1,80})$`, numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch, so a `Txx` below it sits outside a batch.
 - **Specification alignment:** generation and regeneration add the exact preamble line `Spec alignment: required` and place the specification alignment task last in the final batch. Edits preserve the marker and the task position. Legacy plans can be read, edited or migrated from v0 without adding the marker or an alignment task.
-- **Batch review:** the exact preamble line `Batch review: required`, added by `aisy-implement-feature` when it first executes the plan, makes a verified batch approval mandatory for every batch with tasks: without it the plan cannot be published, does not count as a completed dependency, and is not cleaned up by `aisy-clean-feature`. Whoever edits the preamble must keep this line.
+- **Batch review:** the exact preamble line `Batch review: required`, added by `aisy-implement-feature` when it first executes the plan, makes a verified batch approval mandatory for every batch with tasks before publishing or counting the plan as a completed dependency. Whoever edits the preamble must keep this line.
 - **Tasks:** `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`. The `@agent` section is omitted when the repository defines no agents. Every task sits inside a batch.
 - **Sub-lines:** `^  - (Check|Evidence|Reason): (.{1,300})$`, at most one contiguous sub-line per label.
 - **States:** `[ ]` pending (admits `Check`), `[x]` done (requires `Evidence`), `[blocked]` blocked (requires `Reason`), `[-]` dropped (requires `Reason`). A reader normalizes `[X]` as `[x]`; written output always uses `[x]`.
 - **Doubts:** any checkbox without `Txx`. They are notes and never count as progress. `aisy-clarify` writes them as `- [ ] Doubt: ...` outside any batch (for example under `## Dudas`).
 - **Uniqueness and additions:** each `Txx` is unique in the plan and file order is the traversal order. When editing, a new task takes the highest existing ID plus one.
 - **Limits:** at most 99 tasks and 8,000 characters of preamble. Work beyond `T99` goes in another plan; excess detail goes in `design.md`. `aisy-plan-feature` validates all of this in its step 5a before reporting success.
-- **Completeness:** `aisy-clean-feature` treats a plan as complete when it has at least one identified task and only `[x]` or `[-]` states. The remaining closing criteria must still be reviewed.
+- **Cleanup eligibility:** `aisy-clean-feature` reads the pinned integration revision. An interpretable v1 plan is eligible when it has at least one identified task and all identified tasks are `[x]` or `[-]`. The cleanup decision uses those integrated states without reconstructing review rounds.
 
 ### Delivery and batch review
+
+The last task of a generated plan checks the implemented changes against the requirements' `Spec impact` inventory, product and technical specifications, the linked roadmap item, and other affected specifications. Required updates go into the feature PR. The worktree remains available for review. Where verified GitHub linkage can close a canonical source issue on merge, the feature PR carries the closing reference. After merge, cleanup groups plan-folder deletions in one maintenance PR and may open follow-up issues for omitted work when chosen.
 
 The plan writer records results in `plan.md` and `progress.md` and commits them. Delegates return evidence and put detailed results in `verification.md`. Once a batch is resolved, Step 4e sends its Review criteria and checks together to the native judge for one initial verdict. A separate opinion needs a cited requirement or policy mandating an independent decision, its scope, its own criteria and the delivery action for each outcome.
 

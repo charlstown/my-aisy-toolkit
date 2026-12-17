@@ -378,8 +378,8 @@ Do not add a row for an issue or feature that already has one (same issue URL in
 Skills that write to the roadmap after this one rely on these rules:
 
 - `specify-feature` adds ordinary work to an ordinary phase or changes an existing row, including a PoC, from `⏳ Planned` to `📝 Specified`. If Phase 0 is active, the target for new work stays planned under the rule in Adding work. When adding a row with no active phase, it promotes the first planned phase or creates an active ordinary phase when none exists. It warns when the active phase exceeds 15 rows.
-- `clean-feature` edits only the `Status` cell of the linked row to `✅ Done YYYY-MM-DD`, and asks once whether to close the phase when that delivery was the last pending one. Closing the phase is done by this skill's `Close the active phase` action.
-- Both skills resolve the row by its ID (`Roadmap Item:`) or its issue URL, never by title similarity.
+- The final specification-alignment task during `implement-feature` updates the linked row's `Status` cell to `✅ Done YYYY-MM-DD` on the feature branch when the delivered work completes that item. Leave an existing `Done` or `Dropped` status and date intact. The status integrates with the feature PR. Use this skill's separate `Close the active phase` action to close a phase.
+- Both consumers resolve the row by its stable ID (`Roadmap Item:`). For a historical feature without that header, use an exact and unique match to its canonical issue URL when available. Skip ambiguous matches and record why. Decisions never use title similarity.
 
 ---
 
