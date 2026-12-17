@@ -16,6 +16,12 @@ Estado: x
 Resumen: El paso 6 conserva los resúmenes de planes validados y recomienda la implementación una sola vez.
 Evidencia: [Plan T02](plan.md)
 
+### T03
+
+Estado: x
+Resumen: Pasaron ambos ensayos en Codex. La comprobación de Claude Code quedó pendiente por el límite mensual reproducido con dos modelos.
+Evidencia: [Verificación de T03](verification.md#t03)
+
 ## Lotes
 
 ### Lote 1
