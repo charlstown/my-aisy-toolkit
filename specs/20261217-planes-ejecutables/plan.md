@@ -27,6 +27,8 @@ Probar las skills compartidas modificadas en repositorios desechables con public
 
 Ejecutar el selector de T05 desde la raíz. Ampliar a `python -m unittest discover -s tools/unattended` si cambia el contrato consumido por el ejecutor o aparece una regresión transversal. Mantener los controles de `.github/workflows/verify.yml` de observabilidad, matriz de instalación y prefijos en CI. Repetir una comprobación superada solo ante un cambio relevante, un riesgo concreto o un control obligatorio.
 
+Batch review: required
+
 ## Lote 1 · Planificación y ejecución compatibles
 
 - [ ] T01 · @code-developer · Validar la viabilidad de las entregas y los encargos: En `ai-toolkit/skills/plan-feature/SKILL.md`, incorporar al encargo del planificador y al paso 5a el contraste de tareas y comprobaciones con dependencias y fases de entrega. Diagnosticar esperas imposibles, proponer un único responsable posterior con IDs verificados y mantener las aprobaciones humanas. Reasignar operaciones reservadas, agrupar por resultado verificable y justificar repeticiones de E2E.
