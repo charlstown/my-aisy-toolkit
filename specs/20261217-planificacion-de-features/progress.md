@@ -23,7 +23,7 @@ Evidencia: [Plan T02](plan.md)
 Tareas: T01, T02
 Base: b216c2a467d50899e66ac1267e5f3d68cab8b35c
 Ciclo: 2
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
@@ -37,4 +37,4 @@ Resultado: CHANGES_REQUESTED
 
 Punta: e7bd8af0783af1b0519868b28a17901516eda411
 Requisitos: dc8bf4575eeafbe67b57325e7ba49c8a2db6c421
-Resultado: in_progress
+Resultado: PASS
