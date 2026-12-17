@@ -40,15 +40,23 @@ Then derive the plan metadata from it (the requirements prevail over any earlier
 - `roadmap`: the literal ID in `Roadmap Item:` (`^[FP]\d+\.\d+$`), or `null`.
 - `branch`: the value of `Feature Branch:`.
 - `id`: an existing v1 plan keeps its `id`. Otherwise, if the `specs/{folder}/` name is a valid v1 ID, use it. If it is not (for example an older numbered folder such as `005-estado-fiable-...`), propose `YYYYMMDD-slug` with the date from `Created:` in the requirements and the slug rules of Steps 2–3 of `aisy-specify-feature` (transliteration, collisions, at most 40 characters), keeping the historical folder path and branch. If `Created:` is missing, ask the person for the creation date before proposing the ID.
-- `title`: the text of the `# ` heading of `requirements.md`. Always write it as a single-quoted YAML string and double each apostrophe within the value. For example, `Owner's fix # later` becomes `title: 'Owner''s fix # later'`.
-- `depends_on`: a list of plan IDs, each verified by ID against existing plans before being recorded; `[]` if none.
+- Feature name: the text of the `# ` heading of `requirements.md`, with any leading feature-number prefix removed once. Keep its spaces, accents and punctuation. Derive `title` after classifying the existing plan.
+- `depends_on`: preserve an existing v1 plan's dependency list unless the user changes it. Verify each ID against existing plans before recording it. Use `[]` for a new plan with no dependencies.
 
 Check whether `specs/{folder}/plan.md` already exists:
 
 - **v1 (frontmatter `aisy_plan: 1`) with any task in a state other than `[ ]`**: keep it, do not overwrite it, and refer the user to {invoke aisy-clarify} to edit it. Stop and show no success block.
 - **v0 (no frontmatter)**: read it on a best-effort, read-only basis. If any checkbox is already marked, do not overwrite it and refer the user to {invoke aisy-clarify}, which offers the authorized v0 to v1 migration; it is not done here. Stop and show no success block.
 - **`aisy_plan` greater than 1**: skip it with a warning and do not modify it. Stop and show no success block.
-- **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements. If resolving alternatives would discard an existing task, preserve the plan and route the change through {invoke aisy-clarify} Step 1p.
+- **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements. If an existing v1 plan and the requirements declare different branches, stop and ask to reconcile the identity before regenerating. If resolving alternatives would discard an existing task, preserve the plan and route the change through {invoke aisy-clarify} Step 1p.
+
+For a new or regenerated plan, derive the visible title independently of its canonical ID, branch, folder and dependency links:
+
+- Read the effective `specs/*/plan.md` copies for the project using the published v1 reading precedence. Count each plan once. From each decoded v1 `title`, collect its leading positive feature number (`f`, at least two digits, then `-`). A historical title without a prefix does not reserve a number. Compare numbers as integers.
+- Keep the number of the selected plan when regenerating it and it already has one. If another plan uses that number, report the collision and preserve both plans for resolution. Otherwise assign the largest recorded number plus one, or 1 when no numbers are present. Regeneration of an unnumbered plan uses this same allocation.
+- Format the number with at least two digits and join it to the feature name as `fNN-<name>`. If the requirements heading already starts with a feature number, replace that prefix with the retained or allocated number. If it already agrees, keep it once. Write the same visible title in YAML and in the plan heading. Single-quote the YAML string and double each apostrophe. For example, `f01-Owner's fix # later` becomes `title: 'f01-Owner''s fix # later'`.
+
+When migrating v0 through {invoke aisy-clarify}, use the exact requirements heading as the historical title. Title validation also accepts existing unnumbered v1 plans without changing them.
 
 ### Step 2 — Evaluate critical gaps
 
@@ -128,7 +136,7 @@ A missing `planner` never stops the run. Give the selected subagent a prompt tha
 3. If there were questions in Step 3: the **user's answers** as additional context, clearly marked as "User clarifications:" before the answers
 4. The **agent catalog** from Step 4 (or the note that there are no agents)
 5. The mandatory **plan v1 format** (see below) and the metadata derived in Step 1
-6. The instruction to write the `plan.md` in **the same folder** as the `requirements.md`
+6. The instruction to write the `plan.md` in **the same folder** as the `requirements.md`. Immediately before writing, repeat the Step 1 title inventory and confirm that the selected number is still free in every other effective plan. For a new allocation, recompute the next number if the maximum changed and update both title fields before saving. For a retained number that now collides, stop and report the conflict. Verify after writing that the number is still unique.
 7. The **coverage findings, decision table and validation rules** from Step 4a. Require a concise coverage decision table and validation scope in `plan.md`, with tasks derived from the uncovered behavior and risks rather than from the number of requirements
 8. The **execution rules** below and the paths of related plans, including plans that depend on this one. Ask the planner to check each task and its `Check` against those plans and report conflicts with proposed corrections.
 
@@ -244,7 +252,7 @@ Write the plan.md to specs/{folder}/plan.md.
 Read the generated `plan.md` before reporting success. First validate the v1 contract:
 
 - Frontmatter has all fields with the Step 1 values (`aisy_plan: 1`, `id`, `title`, `requirements`, `issue`, `roadmap`, `branch`, `depends_on`) and no counters. `id` matches `^\d{8}-[a-z0-9]+(-[a-z0-9]+)*$` and has at most 40 characters; `roadmap` is `null` or matches `^[FP]\d+\.\d+$`; `issue` is `null` or an integer; `depends_on` is a list of plan IDs.
-- For a generated or migrated plan, read back the serialized YAML frontmatter. Check that `title` decodes to a string exactly equal to the heading text derived in Step 1, including punctuation and whitespace within the title.
+- Read back the serialized YAML frontmatter. For a generated or regenerated plan, require single quotes with doubled embedded apostrophes, the retained or newly allocated number from Step 1, and the exact feature name from the requirements, including punctuation and whitespace within the name. Require `# Plan · {title}` to use the decoded title. For a v0 migration, check the exact historical title derived in Step 1. When reading or editing an existing v1 plan, accept its historical unnumbered title and preserve its established identity.
 - Batch headings match `^## \S+ (\d+) · (.{1,80})$` and are numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch.
 - Task lines match `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`, sub-lines match `^  - (Check|Evidence|Reason): (.{1,300})$` with at most one per label, and state rules hold (`[x]` has `Evidence`; `[blocked]` and `[-]` have `Reason`).
 - Every `Txx` is unique, no `Txx` sits outside a batch, there are at most 99 tasks, and the preamble has at most 8,000 characters. Move excess preamble to `design.md` (linked from the plan) and re-check.

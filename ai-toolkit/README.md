@@ -112,7 +112,7 @@ When `requirements.md` and an earlier plan disagree, the requirements prevail an
 ---
 aisy_plan: 1
 id: 20261210-contrato-plan
-title: 'Contrato de plan'
+title: 'f01-Contrato de plan'
 requirements: specs/20261210-contrato-plan/requirements.md
 issue: 42
 roadmap: F1.2
@@ -120,7 +120,7 @@ branch: feature/contrato-plan
 depends_on: []
 ---
 
-# Plan · Contrato de plan
+# Plan · f01-Contrato de plan
 
 Batch review: required
 
@@ -149,7 +149,7 @@ Batch review: required
 ```
 
 - **Frontmatter:** `aisy_plan`, `id`, `title`, `requirements` (path relative to the repository root), `issue` (number or `null`), `roadmap` (ID or `null`), `branch` (the declared branch name; it may not exist until implementation), `depends_on`. It stores no counters. A plan may keep a historical `branch` or `requirements` after migration.
-- **Title:** generation and migration write `title` as a single-quoted YAML string, doubling apostrophes within the value. On readback it must decode to the exact heading text in `requirements.md`.
+- **Title:** generated plans use `fNN-<feature name>` in both YAML `title` and the `# Plan · …` heading. The number starts at `f01`, uses at least two digits and increases from the largest number among the project's effective plans. Regeneration retains a number already assigned to that plan. Verify availability before writing. The feature name preserves the requirements heading's spaces, accents and punctuation. If the heading already contains a feature-number prefix, write the allocated or retained prefix once. Quote the YAML string with single quotes and double apostrophes within the value, then verify the decoded title and heading. Existing unnumbered titles remain valid. A v0 migration can keep the exact historical requirements heading. This visible title leaves the ID, branch, folder and dependency links intact.
 - **Batches:** `^## \S+ (\d+) · (.{1,80})$`, numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch, so a `Txx` below it sits outside a batch.
 - **Batch review:** the exact preamble line `Batch review: required`, added by `aisy-implement-feature` when it first executes the plan, makes a verified batch approval mandatory for every batch with tasks: without it the plan cannot be published, does not count as a completed dependency, and is not cleaned up by `aisy-clean-feature`. Whoever edits the preamble must keep this line.
 - **Tasks:** `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`. The `@agent` section is omitted when the repository defines no agents. Every task sits inside a batch.
