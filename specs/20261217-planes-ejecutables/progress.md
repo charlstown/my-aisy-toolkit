@@ -40,4 +40,10 @@ Estado: x
 Resumen: Codex conservó el plan migrado y verificó las dos elecciones, la pregunta interactiva y el bloqueo desatendido.
 Evidencia: [T06](plan.md)
 
+### T07
+
+Estado: blocked
+Resumen: Falta autorización para probar en Claude Code la skill de implementación y el juez con datos ficticios. Codex superó los tres escenarios (verification.md#t07-reintento-codex-con-git-real).
+Evidencia: [T07](plan.md)
+
 ## Lotes
