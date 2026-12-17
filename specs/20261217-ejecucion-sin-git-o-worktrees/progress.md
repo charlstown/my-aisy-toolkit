@@ -18,8 +18,8 @@ Evidencia: [T02](plan.md)
 
 ### T03
 
-Estado: x
-Resumen: Se verifican rama, base y cambios antes de usar la copia actual y se conserva la carpeta tras publicar.
+Estado: blocked
+Resumen: La rama existente sin carpeta del plan pierde el plan registrado al cambiar de rama. Extender la restauración desde la instantánea a ese caso y comprobar en T06 conservación, padre correcto y cero worktrees adicionales.
 Evidencia: [T03](plan.md)
 
 ### T04
