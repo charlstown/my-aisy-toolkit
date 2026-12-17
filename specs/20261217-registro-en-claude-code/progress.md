@@ -34,6 +34,12 @@ Estado: -
 Resumen: Omitida por indicación expresa del usuario. Claude Code alcanzó el límite mensual y T15 queda aplazada en la issue #90.
 Evidencia: [Seguimiento en la issue #90](https://github.com/charlstown/my-aisy-toolkit/issues/90#issuecomment-7820971451)
 
+### T06
+
+Estado: -
+Resumen: Omitida por indicación expresa del usuario el 2026-12-17. La comprobación humana se aplaza.
+Evidencia: [Seguimiento en la issue #105](https://github.com/charlstown/my-aisy-toolkit/issues/105)
+
 ## Lotes
 
 ### Lote 1
