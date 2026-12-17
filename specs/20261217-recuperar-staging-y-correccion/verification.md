@@ -50,3 +50,55 @@ Se conservó el registro en los cuatro casos siguientes. El guion comparó antes
 - Se inyectaron dos intentos fallidos en el registro. No se lanzó un tercero.
 
 El guion no despachó agentes ni juez. La prioridad de recuperación, la ausencia de nuevos despachos y el mantenimiento del protocolo desatendido se revisaron en la skill. No se ejecutó el orquestador completo ni una revisión posterior.
+
+# T03 · Reintento y seis paradas
+
+El 17 de diciembre de 2026 comprobé manualmente los pasos 2b y 4d con Git 2.52.0.windows.1 y Python 3.14.2. Los siete recorridos válidos cumplieron las expectativas. El guion temporal representó las decisiones del escritor interactivo en procesos independientes. Git, los índices, el hook y el bloqueo de Windows fueron reales. La denegación de lanzamiento fue una política de prueba. No ejecuté el orquestador completo ni reproduje la causa original de #88.
+
+## Reproducción
+
+Usé repositorios independientes en `%TEMP%\qaT03-a6rmuqdv`. En `final` ejecuté lo siguiente.
+
+```text
+python qa.py first ok denylaunch generic persistent conflict edit wrong
+python qa.py resume ok denylaunch
+```
+
+La política de denegación de Python permaneció activa durante el resto del primer proceso. Solo conté los dos primeros casos de ese directorio. Para aislar los otros cinco ejecuté estos comandos en `stops` con los mismos guiones y sin instalar esa política. Los tres procesos salieron con 0.
+
+```text
+python qa.py first generic persistent conflict edit wrong
+python qa.py resume generic persistent conflict edit wrong
+python qa.py reopen generic persistent conflict edit wrong
+```
+
+Para repetir en copias nuevas, ejecutar `first ok denylaunch` dejando la denegación en último lugar. Partir de la rama limpia `sample` con un plan mínimo de T01, `x`, `old` y la regla `z filter=io` en `.gitattributes`. Marcar T01 con evidencia, crear el progreso, cambiar `x` a `ok`, eliminar `old` y crear `z`. Guardar aprobación, rama, base, índice, directorio y argumentos en `.git/pending.json` mediante sustitución atómica, también antes y después de cada intento. Usar W como ruta absoluta de cada copia.
+
+```text
+git --literal-pathspecs -C <W> add -A -- plan.md progress.md old x z
+```
+
+El filtro obligatorio de limpieza de `z` intentó abrir para escritura con CreateFile un temporal mantenido abierto por el proceso padre. Windows devolvió `WinError 32` y Git salió con 128 y `fatal: z: clean filter 'io' failed`. Al cerrar el temporal se liberó el bloqueo. Git dejó el índice intacto. Para el caso parcial inyecté después únicamente el blob aprobado de `x` con `git update-index --cacheinfo 100644 <blob> x`.
+
+## Resultado aprobado
+
+En `final/ok` coincidieron el comando guardado, rama, base, huellas, blobs e índice parcial. El segundo proceso repitió los mismos argumentos y Git salió con 0. Comparé el árbol completo de `git write-tree` con la aprobación, las cinco rutas del diff contra la base, los modos 100644, la baja de `old` y ambos documentos preparados. Usé `GIT_INDEX_FILE` temporal para `git read-tree <árbol>` y `git commit -m "<asunto>"`. El hook pre-commit dejó una marca. Verifiqué un único hijo de la base, su árbol y asunto, la rama, el índice real, las huellas y el estado y diff vacíos antes de retirar el registro. El historial mostró lo siguiente.
+
+```text
+ae7540b7694c4ec2e2dfcee8d63ea26ee4a8311f 33c2c7ed62b50aef9cb27ba4e03a1389a022acc5 a6f3d552dd2aecd987709dd73105eb31a29ecdf1 fix: 20261217-sample T01 sample
+```
+
+## Paradas
+
+En cada caso comparé al detectar el problema, al salir y al reabrir la rama, SHA-256 de cada archivo de trabajo y las salidas de `git status --porcelain=v1 -uall`, `git ls-files --stage -z`, `git diff --raw --no-abbrev` y `git log --format="%H %P %T %s"`. Las seis comparaciones conservaron el estado, incluida la anomalía inyectada, y el registro terminal. Ningún caso añadió commits.
+
+| Caso | Variación y diagnóstico observado | Lanzamientos de add | Acción para revisión humana |
+|---|---|---:|---|
+| denylaunch | Un hook de auditoría de Python impidió crear el proceso con `QA policy denied launch` | 0 | Revisar autorización |
+| generic | El filtro emitió solo `Permission denied` como causa, Git salió con 128 | 1 | Identificar la causa antes de actuar |
+| persistent | Repetí el bloqueo al reanudar, dos salidas 128 con WinError 32. Al reabrir se imprimió `persistent segundo fallo 2 unchanged` | 2 | Investigar el bloqueo sin tercer intento |
+| conflict | Inyecté etapas 2 y 3 de x mediante update-index --index-info. Se informó `conflicto` | 1 | Resolver el conflicto y validar |
+| edit | Cambié x a concurrent tras el fallo. Se informó `cambio concurrente` | 1 | Conciliar la edición |
+| wrong | Preparé en x el blob de HEAD:old conservando x aprobado en disco. Se informó `indice divergente` | 1 | Revisar la versión preparada |
+
+Los ensayos preliminares se descartaron por restricciones de escritura en TEMP, diagnóstico genérico de open, comprobación de ruta del guion, codificación de consola, comparación incorrecta de argumentos de Windows y una aserción que omitía las dos altas tras el staging. Se ajustó solo el entorno de prueba y se usaron copias nuevas. No se detectó un defecto de producto en estos recorridos. La prueba manual no acredita que un agente autónomo tome las mismas decisiones.
