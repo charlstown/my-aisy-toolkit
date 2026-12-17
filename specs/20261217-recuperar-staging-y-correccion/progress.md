@@ -10,4 +10,10 @@ Estado: x
 Resumen: Se verificó la tarea «Acotar el reintento de staging por resultado aprobado».
 Evidencia: [T01](plan.md)
 
+### T02
+
+Estado: x
+Resumen: Se verificó la tarea «Recuperar el hallazgo antes de despachar y conciliar el historial».
+Evidencia: [T02](plan.md)
+
 ## Lotes
