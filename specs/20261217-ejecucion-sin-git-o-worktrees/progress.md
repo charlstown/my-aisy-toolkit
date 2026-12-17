@@ -16,4 +16,10 @@ Estado: x
 Resumen: Se vinculó el cierre local al contenido revisado y a evidencias vigentes para dependencias y reanudaciones.
 Evidencia: [T02](plan.md)
 
+### T03
+
+Estado: x
+Resumen: Se verifican rama, base y cambios antes de usar la copia actual y se conserva la carpeta tras publicar.
+Evidencia: [T03](plan.md)
+
 ## Lotes

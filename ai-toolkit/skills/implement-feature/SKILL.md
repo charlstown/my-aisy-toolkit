@@ -189,9 +189,18 @@ Do this for each plan right before it starts, once its dependencies allow it.
 
 Use the absolute execution directory as `<W>` and `{worktree_path}` for every agent. For **local** execution use the starting directory and skip Steps 2a and 2b. For the **current checkout** use the verified checkout root from Step 0a. Neither route may create, attach or remove a worktree.
 
-**Isolated only — create or reuse the worktree**
-
 The branch is always the `branch` value in the plan's frontmatter, used verbatim; never derive it from the folder name. `<folder>` is the plan's folder name under `specs/`. For a finalization-only selection, run the pre-setup checks from Step 2a before creating or attaching anything. Use its existing declared branch and recorded plan, stopping for review if either has changed or is missing.
+
+**Solo copia actual — preparar un plan cada vez**
+
+Antes de modificar nada, avisa de que se pierde el aislamiento y de que los cambios de rama, archivos, índice y commits afectarán a la copia actual. Conserva su ruta absoluta incluso si es un worktree vinculado. Ante cualquier fallo, ambigüedad o cambio inesperado, muestra la causa y detente conservando los archivos y el índice. Nunca fuerces el cambio, guardes cambios en stash ni restaures la copia automáticamente.
+
+1. En `<W>`, verifica la rama de partida y el commit de `HEAD`. Repite `git worktree list --porcelain` y confirma el registro de la copia. Si otra entrada ocupa `refs/heads/<branch>`, detente. Comprueba la referencia local exacta con `git show-ref --verify --quiet refs/heads/<branch>` y distingue existencia (0), ausencia (1) y error. Si existe, fija su commit y comprueba que sigue correspondiendo a la selección. Si falta, solo para ejecución, identifica la base según las instrucciones del repositorio o la elección expresa del usuario y verifica su commit exacto. En ausencia de base indicada aplica la resolución de Step 5a. Nunca supongas que la rama activa o la del plan anterior es la base.
+2. Sin escribir, inspecciona `git --no-optional-locks status --porcelain=v1 -z --untracked-files=all`, los diffs del índice y de la copia, y los conflictos. Exige ambos limpios y ninguna operación Git en curso. Para ejecución admite únicamente una importación completa verificada según Step 2b o, ya en la rama declarada, una recuperación verificable según Steps 4 y 4e. Atribuye cada ruta y versión, incluidas las preparadas y sin seguimiento, al mismo resultado, revisión o importación. La ubicación bajo `specs/<folder>` por sí sola no acredita la autoría. Ante cambios ajenos o dudosos detente antes de cambiar de rama o registrar nada.
+3. Contrasta el árbol de destino con la selección y la instantánea de Step 2b antes de cambiar de rama. Exige que el plan seleccionado se pueda reutilizar o importar íntegro sin perder archivos. Si hay una importación pendiente en la propia copia, exige que el cambio deje intactos sus archivos y entradas de índice. Revalida el registro, las referencias y el estado justo antes de actuar. Si la rama declarada está activa, reutilízala sin cambiar nada. Si existe y está libre, usa `git switch --no-guess --no-overwrite-ignore <branch>`. Si falta, informa de la base verificada y usa `git switch --no-overwrite-ignore -c <branch> <base-commit>`. Registra si creaste la rama.
+4. Verifica que `git symbolic-ref HEAD` devuelve `refs/heads/<branch>`, que `HEAD` coincide con el commit previsto y que la copia y el índice conservan el estado esperado. Continúa con Step 2a para finalizar o Step 2b para ejecutar. Omite las instrucciones de aislamiento.
+
+**Isolated only — create or reuse the worktree**
 
 Run `git -C <R> worktree list --porcelain` again and apply the first row that matches. If the list or branch lookup fails unexpectedly or is ambiguous, show the diagnostic and stop this plan without changing environments.
 
@@ -222,7 +231,13 @@ Do this for each execution-mode plan after Step 2 and before dispatching its fir
 
 `<R>` is the main working tree, `<W>` is `{worktree_path}`, `<P>` is `specs/<folder>` and `{id}` is the `id` in the frontmatter. `git -C <W> symbolic-ref --short HEAD` must print `{branch}`; otherwise (it exits 1 on a detached HEAD or during a rebase) stop this plan. Record `git -C <W> rev-parse HEAD` as the import baseline.
 
-The source `<R>/<P>` is frozen. Never write, stage or delete anything there. Record its existence, `git -C <R> status --porcelain=v1 -z --untracked-files=all -- <P>`, and the paths and hashes of `O` before any import. Compare them again when the plan ends and report any difference. Before copying, check that the source still matches the snapshot. If it changed, stop and rediscover the plan.
+Si `<R>` y `<W>` son la misma copia, toma antes del posible cambio de rama una instantánea independiente de la fuente de importación según **Source set and equality**, incluidos los modos y las eliminaciones. Usa esa instantánea para las comprobaciones de origen. Nunca compares la carpeta consigo misma, la copies sobre sí misma ni ejecutes `git rm` para importarla. Sustituye la tabla **State of the copy** por estas reglas y omite los diagnósticos entre carpetas de **Reuse**.
+
+- Si el commit de destino contiene la selección completa y coincide con la instantánea o es el commit verificado de la rama seleccionada, reutilízalo. Comprueba cualquier recuperación en Step 4 antes de despachar.
+- Para importar, exige una fuente completa, identidad compatible en destino, ausencia de commit de protocolo y coincidencia exacta de la copia con la instantánea tras la preparación. Antes de cambiar de rama verifica cada artefacto contra el plan seleccionado y contrasta las entradas preparadas con la instantánea según **Commit the import**. Si hay diferencias con el commit de destino, pasa directamente a **Commit the import**.
+- Ante cualquier otro estado detente. Tras el registro trabaja sobre la copia activa y omite la comparación final con la fuente inicial.
+
+For separate checkouts, the source `<R>/<P>` is frozen. Never write, stage or delete anything there. Record its existence, `git -C <R> status --porcelain=v1 -z --untracked-files=all -- <P>`, and the paths and hashes of `O` before any import. Compare them again when the plan ends and report any difference. Before copying, check that the source still matches the snapshot. If it changed, stop and rediscover the plan.
 
 #### Source set and equality
 
@@ -325,6 +340,8 @@ FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW | PENDING_HUMAN
 ### Step 4 — Shared task loop
 
 > Dispatch from the absolute directory selected in Step 2. For Git, run the loop below starting at the optional execution log.
+
+En la copia actual, justo antes de cada despacho, incluidos reintentos, correcciones y juez, verifica de nuevo la ruta, `git -C <W> symbolic-ref HEAD` contra `refs/heads/<branch>` y el commit esperado para ese despacho. Si no coinciden, detente y conserva la copia. Mantén los commits de árbol validado, la revisión por lote y la entrega por PR de Steps 4–5.
 
 #### Local folder only — record and review without Git
 
@@ -575,7 +592,7 @@ Report the local plan ID, directory, outcome, task counts, evidence links or com
 
 **Git execution**
 
-The plan's writer handles this step in both modes. Resolve the real plan from its worktree. For an execution-mode plan, compare the main-tree source with the snapshot taken in Step 2b and report any divergence. For a finalization-only plan, recheck Step 2a before publishing.
+The plan's writer handles this step in both modes. Resolve the real plan from its worktree. For an execution-mode plan with separate checkouts, compare the main-tree source with the snapshot taken in Step 2b and report any divergence. For a finalization-only plan, recheck Step 2a before publishing.
 
 #### 5a. Check readiness and the delivery destination
 
@@ -606,6 +623,8 @@ Take the PR title from the plan's `title` with the prefix required by the reposi
 4. Report the PR URL. If push, PR lookup, creation or verification fails, stop before the next operation. Report the exact failure and leave the worktree available.
 
 #### 5c. Retire only a clean, published worktree
+
+Solo en modo aislado. En la copia actual, incluso si es un worktree vinculado, conserva la carpeta y su registro tras la publicación. Pasa directamente a Step 5d e indica la ruta conservada.
 
 After verified publication and after the task agents have ended, confirm that `<W>` is still the expected registered worktree for the plan's branch. Resolve its absolute path and compare it with the path selected in Step 2 and the current `git -C <R> worktree list --porcelain`. Preserve the worktree if the path differs, it is locked, its branch or commit has changed, or inspection fails.
 
