@@ -48,3 +48,9 @@ Tareas: T01, T02, T03, T04, T05, T06
 Base: b5c107edfe72f25345489408d138f15c8a795505
 Ciclo: 2
 Estado: pending
+
+#### Ronda 1
+
+Punta: 6f4a852214e28b85ee3910e03fed43bdd9b78ad8
+Requisitos: 1cd301904fec18a8e0c1a3fd7272c395b33db488
+Resultado: in_progress
