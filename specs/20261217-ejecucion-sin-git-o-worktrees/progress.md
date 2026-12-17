@@ -10,4 +10,10 @@ Estado: x
 Resumen: Se separó la selección de los tres entornos antes del descubrimiento.
 Evidencia: [T01](plan.md)
 
+### T02
+
+Estado: x
+Resumen: Se vinculó el cierre local al contenido revisado y a evidencias vigentes para dependencias y reanudaciones.
+Evidencia: [T02](plan.md)
+
 ## Lotes

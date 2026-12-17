@@ -147,7 +147,11 @@ echo ".worktrees/" >> <R>/.gitignore
 
 If the user selects none (empty response), inform them: `"You didn't select any plan. You can run {invoke aisy-implement-feature} again whenever you want."` and stop.
 
-**2. Resolve dependencies**, also when only one plan was selected. Dependencies between plans come only from `depends_on` in the frontmatter, a list of plan IDs; do not infer them from file paths, prose or batch names. Look up each ID among the effective copies from Step 0 and apply the first row that matches:
+**2. Resolve dependencies**, also when only one plan was selected. Dependencies between plans come only from `depends_on` in the frontmatter, a list of plan IDs; do not infer them from file paths, prose or batch names.
+
+**Local folder.** Replace the table with a recursive check of every declared ID against Step 0's local plans, including unselected and apparently finished dependencies. Require exactly one valid v1 match per ID. Track the current traversal path to detect cycles. A missing, ambiguous or invalid ID, a cycle or an unverifiable result stops all affected dependents. Wait for selected unfinished prerequisites in dependency order. Immediately before starting a plan, refresh the lookup and require every prerequisite to pass **Local completion** (Step 5) read-only. Report the failing chain and reason, count skipped plans as unfinished and continue with independent selections in sequential mode.
+
+For Git, look up each ID among the effective copies from Step 0 and apply the first row that matches:
 
 | State of the dependency | Effect on the plan that depends on it |
 |-------------------------|----------------------------------------|
@@ -320,7 +324,25 @@ FINAL_STATUS: COMPLETED | BLOCKED | NEEDS_REVIEW | PENDING_HUMAN
 
 ### Step 4 — Shared task loop
 
-> The writer for an execution-mode plan runs this loop in the assigned worktree. Run Git commands and dispatch task agents from its absolute path.
+> Dispatch from the absolute directory selected in Step 2. For Git, run the loop below starting at the optional execution log.
+
+#### Local folder only — record and review without Git
+
+The sequential orchestrator alone writes `<P>/plan.md` and `<P>/progress.md` in the starting directory. This section replaces the log, Git recovery and all branch, index, history and commit operations in Step 4. Use the shared rules referenced here with verified local files in place of committed copies. Proceed directly to Step 5 after this loop.
+
+**Capture a new lot.** Check existing records first using the resume rules below. Before adoption or any work on a new lot, inventory the starting directory by relative path, type, mode and SHA-256 of file bytes or link target, without following links. Exclude only this plan's `progress.md` and the writer's private snapshot storage. Keep immutable copies sufficient to reconstruct both sides of every change, including deletions and binary files, in protected local storage outside the working files. Record the storage reference and digest of the ordered manifest as `Base` under the Step 4e lot record in `progress.md`. Use Step 4d's header and sections from the first write. Verify readability and digests before relying on any snapshot. Never substitute today's files for a missing historical base.
+
+**Resume before dispatch.** On entry and before each new task, correction or review, reread both records and verify the plan ID, ordered lots and tasks, states, reasons, evidence and review history against the saved snapshots and actual files. Replay recorded changes from each base in order, checking before and after digests, including absence. Check earlier versions at their recorded boundaries and the latest expected versions on disk. Check linked artifacts and requirements too. For an interrupted attempt, partial write, missing baseline for prior work, conflicting records, unexplained change or stale verdict, preserve everything, identify the discrepancy and ask for review before repeating work or advancing. Never silently reset a task or renew an approval. Handle an intact interrupted round as described below.
+
+**Run and record one task.** Follow Step 4e's adoption and lot order, adding `Batch review: required` once before the first task and recording the edit against the first base. Use the persisted base on resume. Start each subsequent lot from the previous approved content. Follow **Select the next pending task** and Steps 4a–4c for context, human handoff, evidence and the single retry. Give agents the verified local progress as read-only context. Persist the task ID and starting snapshot before dispatch. After each attempt check that both records remain untouched and inspect all differences against that snapshot. Preserve the same baseline and existing work on retry. Stop for review on uncertain attribution.
+
+Apply Step 4d's v1 block edits and **Record task memory** using direct file comparisons. Under the lot, append the task ID, result, evidence or blocker and exact changes (paths, before and after references, additions, deletions or explicitly no changes). For `[-]` require explicit authorization and a concrete `Reason`, recording both with the ID. Keep prior attempts and cycles. Save the resulting snapshot and verify the intended edits and files by rereading them before advancing. Stop on a blocker. Review every resolved nonempty lot, including an entirely dropped lot, before the next one.
+
+**Review local content.** Use Step 4e's native judge, round limits, verdict validation, correction routing and reopening rules. Replace commit references with verified local snapshots. Persist each `in_progress` start with lot, cycle, round, ordered IDs, unchanged `Base`, candidate manifest reference and digest as `Punta`, and exact requirements path and digest as `Requisitos`. Give the read-only judge those inputs, the requirements contents and the complete base-to-candidate diff, including the plan and all corrections, even if empty. Recheck the start record and inputs against disk before attaching the report, findings and result to that same round. A mismatch prevents approval and requires review. An interrupted start consumes a round. Recover only a completed native report for those exact inputs, otherwise record `invalid` with its reason.
+
+Record each correction against its finding with the same change and evidence checks as a task, or its verified no-change reason. Recheck the entire lot from its original base. Only a verified `PASS` sets `approved`. Persist exhausted blockers and any attributable task blocks before stopping. Keep previous rounds and cycles in `progress.md`.
+
+For local verification, use **Local completion** in Step 5 in place of Step 4e's **Verify approvals at a commit**. The rest of Step 4 describes the Git workflow and the shared rules referenced above.
 
 #### Preparar el registro de ejecución opcional
 
@@ -547,6 +569,12 @@ Walk the approvals in lot order. The first base must be the verified pre-work ba
 
 ### Step 5 — Finalization of each plan
 
+**Local completion.** For local execution and Step 1 dependency checks, apply the following read-only gate instead of Steps 5a–5d. Reconcile the local records and files as in Step 4. Require a valid v1 plan with at least one identified task, every task either `[x]` with verified Step 4c evidence or `[-]` with recorded authorization and reason, and no outstanding blocker. For each required review verify the active cycle's ordered starts and final `approved` / `PASS` against the same lot IDs, base, candidate, requirements and native report. A lost adoption marker or a gap in review coverage fails the check. Verify the chain of lot boundaries and the latest content of all recorded changes, plan, requirements and evidence. Unrelated files created by other plans do not invalidate a finished dependency.
+
+Report the local plan ID, directory, outcome, task counts, evidence links or command results, lot verdicts and any missing proof or blocker. Keep the files in place. For one plan stop here. For several continue to Step 6 after processing the selection.
+
+**Git execution**
+
 The plan's writer handles this step in both modes. Resolve the real plan from its worktree. For an execution-mode plan, compare the main-tree source with the snapshot taken in Step 2b and report any divergence. For a finalization-only plan, recheck Step 2a before publishing.
 
 #### 5a. Check readiness and the delivery destination
@@ -607,6 +635,8 @@ If this was the only plan in the run, close with the next-step block described a
 ---
 
 ### Step 6 — Global summary (if multiple plans were run)
+
+For a local folder, summarize each plan's local outcome, completed, dropped, pending and blocked counts, evidence and review references, and any dependency that prevented execution. Stop here without publication, worktree cleanup or a PR-based next step.
 
 After processing all the selected plans, show a consolidated summary:
 
