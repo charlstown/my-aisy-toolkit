@@ -31,8 +31,9 @@ En la PR se mantienen `.github/workflows/pr-title-check.yml` y los cuatro contro
 
 ## Lote 1 · Actualización de la copia efectiva de Codex
 
-- [ ] T01 · @tester · Reproducir la actualización desde una copia antigua: Preparar el lanzador de Codex en un HOME desechable y otro repositorio con una copia anterior al registro. Identificar la ruta que carga Codex y la ausencia del protocolo. Invocar `$aisy-setup-ai` con el perfil default y, en una sesión nueva, invocar `$aisy-implement-feature` sobre el proyecto de ensayo para observar la ruta efectiva.
+- [x] T01 · @tester · Reproducir la actualización desde una copia antigua: Preparar el lanzador de Codex en un HOME desechable y otro repositorio con una copia anterior al registro. Identificar la ruta que carga Codex y la ausencia del protocolo. Invocar `$aisy-setup-ai` con el perfil default y, en una sesión nueva, invocar `$aisy-implement-feature` sobre el proyecto de ensayo para observar la ruta efectiva.
   - Check: Contrastar con `Get-FileHash -Algorithm SHA256` el origen descargado y `.agents/skills/aisy-implement-feature/SKILL.md` antes y después. Acreditar igualdad final y carga del protocolo o aislar para T02 el fallo de descarga, sustitución o selección de copia.
+  - Evidence: [Verificación de T01](verification.md#t01--actualización-de-la-copia-efectiva-de-codex)
 - [ ] T02 · @code-developer · Documentar la actualización y resolver los desajustes reproducidos: Describir en README.md el recorrido de T01 con rutas, comparación de bytes, invocación y comprobación tras reiniciar. Corregir el fallo que demuestre T01 en la ruta afectada del instalador o su plantilla en `setup-ai.md`. Si la actualización funciona, conservar el motor. Explicar que actualizar el proyecto mantiene el lanzador instalado.
   - Check: El procedimiento permite distinguir la copia antigua de la actualizada y localizar una copia distinta que tenga prioridad. Vincular cualquier cambio del motor con la reproducción concreta de T01.
 
