@@ -77,3 +77,9 @@ Resultado: CHANGES_REQUESTED
 
 - T05 y T07 · ai-toolkit/skills/clean-feature/SKILL.md:70 y ai-toolkit/README.md:292 · La limpieza cuenta como suciedad el registro ignorado que genera implement-feature. Trasladar la excepción de metadatos de ejecución verificables y actualizar la referencia obsoleta al paso 5c. Conservar contenido ajeno o ambiguo.
 - T05 · ai-toolkit/skills/clean-feature/SKILL.md:85 · Un fallo parcial puede dejar una carpeta pendiente mientras una asociada autoriza retirar el mismo worktree. Revalidar los resultados efectivos de todas las carpetas asociadas y conservar el worktree si alguna se mantiene o sigue pendiente.
+
+#### Ronda 2
+
+Punta: d371a55d7300aa52db36012d0eeebca1c4162feb
+Requisitos: c745fe94565dae015dbbd674d9c048138684fae5
+Resultado: in_progress
