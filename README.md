@@ -150,6 +150,18 @@ Fetch and follow the observability setup instructions at https://raw.githubuserc
 
 See the [observability guide](ai-toolkit/observability/README.md) for what is recorded, how to query it, and its limitations.
 
+### Verify the Codex writer in Herdr
+
+The [local verifier](tools/verify-writer-identity.py) uses Python 3, Git and Herdr. Keep the script in a local toolkit checkout. In the actual writer's Codex session, provide this command as the optional writer identity check for each task start. Run it with the plan worktree root as the command's working directory, even when the writer's terminal is in the main checkout.
+
+```powershell
+python 'C:\path\to\my-aisy-toolkit\tools\verify-writer-identity.py'
+```
+
+In sequential mode, configure the check in the orchestrator's session. In parallel mode, configure it separately in the assigned writer's own Herdr session. Leave the check unconfigured when the worker shares the coordinator's terminal or inherits its `HERDR_PANE_ID`. Run with the environment inherited from the writer's terminal.
+
+The check uses that terminal's `HERDR_PANE_ID` to select exactly one pane in a single `herdr api snapshot`. It requires an agent marked `working`, a terminal ID, and the same Git common directory in the pane and the plan worktree. On success, give the writer the returned JSON object, containing only `pane_id` and `terminal_id`, for that start. Treat a failed check or missing output as an absent pair. The check is read-only and the writer handles the execution record.
+
 ## 🗂️ Project structure
 
 Just the pieces that matter to a reader deciding whether to install:

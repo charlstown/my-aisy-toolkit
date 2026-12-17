@@ -16,6 +16,12 @@ Estado: x
 Resumen: README.md describe el procedimiento verificado en T01 y la identificación de la ruta efectiva. La prueba conservó el motor del instalador.
 Evidencia: [T02](plan.md)
 
+### T03
+
+Estado: x
+Resumen: Consulta local de solo lectura y procedimiento para el escritor. El ensayo con repositorios desechables y snapshots simulados verificó atribución y fallos.
+Evidencia: [Verificación de T03](verification.md#t03--consulta-local-de-identidad-del-escritor)
+
 ## Lotes
 
 ### Lote 1

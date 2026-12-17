@@ -19,3 +19,13 @@ El ensayo del 17 de diciembre de 2026 usó Windows PowerShell 5.1.26100.10248, G
 | Después | `30F48087FEEFC3FC1DE883D345374BAD7EDA4F5EAE18D8ADC58C2B25DE95BA02` | `30F48087FEEFC3FC1DE883D345374BAD7EDA4F5EAE18D8ADC58C2B25DE95BA02` |
 
 El ensayo se limitó al perfil `default` y a la carga de la skill con el lanzador instalado. La emisión de eventos y su atribución corresponden a las verificaciones posteriores del plan.
+
+## T03 · Consulta local de identidad del escritor
+
+**Resultado.** En Windows con Python 3.14.2 y Git 2.52.0.windows.1, la consulta devolvió solo `{"pane_id":"writer","terminal_id":"terminal-writer"}` para el escritor activo en el checkout principal. El mismo snapshot contenía un coordinador activo en ese checkout y otro agente activo en el worktree del plan.
+
+El ensayo ejecutó `main()` de [verify-writer-identity.py](../../tools/verify-writer-identity.py) desde un worktree vinculado desechable bajo `%TEMP%\aisy-t03-*`. Git resolvió directorios comunes reales mediante `git rev-parse --path-format=absolute --git-common-dir`, con un HOME temporal. Un fixture de `subprocess.check_output` sustituyó solo a Herdr y comprobó una llamada exacta a `fixture-herdr api snapshot` por consulta con panel indicado, y cero llamadas si faltaba `HERDR_PANE_ID`. El caso positivo también pasó con `foreground_cwd` como ruta del panel.
+
+El escritor ausente, el panel duplicado, el terminal vacío o ausente, el agente ausente o inactivo, el clon ajeno, el snapshot malformado y los fallos de Herdr devolvieron código 1 con stdout y stderr vacíos. Ningún repositorio de ensayo adquirió un directorio `.aisy`. La compilación de Python y `git diff --check` pasaron.
+
+La atribución presupone que Codex invoca la consulta desde la sesión del escritor. El README deja la integración desactivada para un trabajador paralelo que comparte el terminal del coordinador o hereda su ID de panel, ya que el snapshot por sí solo atribuiría esa actividad al terminal del coordinador. Esta prueba usó snapshots de fixture. La observación de actividad real y del tablero corresponde a T07 y T08.
