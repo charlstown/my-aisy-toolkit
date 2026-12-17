@@ -34,4 +34,10 @@ Estado: x
 Resumen: Se comprobaron el rechazo desatendido, la reanudación local y el control de dependencias con dos dictámenes PASS.
 Evidencia: [T05](plan.md)
 
+### T06
+
+Estado: x
+Resumen: Se verificaron cinco escenarios de copia actual, aislamiento y parada segura.
+Evidencia: [T06](plan.md)
+
 ## Lotes

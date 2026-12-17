@@ -44,3 +44,42 @@ Inventarios ordenados de rutas, modos con tipo y SHA-256 de archivos, excluido e
 - **Ancestro con repositorio**. Preparé `git init -q "$env:TEMP\qa81-7dc5\padre"` y entré en `padre\hija` con PATH vacío. La búsqueda de Git devolvió `None`. El listado dio `hija False` y `padre True` para la presencia de `.git`. Detuve ese escenario antes de descubrir planes o despachar tareas. Para continuar allí habría que restablecer Git y verificar el repositorio.
 
 Sin defectos de producto observados en T05. Los escenarios de copia actual y aislamiento con Git quedan fuera de esta tarea.
+
+# T06
+
+**Cinco escenarios satisfactorios** para FR-004, SC-002 y SC-003 el 17 de diciembre de 2026. Git 2.52.0.windows.1 en Windows. Confirmé con Get-FileHash el mismo SHA-256 de la skill que en T05. Leí requirements.md. La carpeta no contenía design.md.
+
+Ejecuté la skill interactiva como orquestador en Codex, con las decisiones del ensayo preautorizadas. Usé PowerShell y Python para invocar Git real, comparar archivos y registrar los resultados. La herramienta nativa de subagentes no ofrece selector de perfil. Despaché agentes generales separados para T01 y T02 en cada entorno y dos jueces independientes que leyeron y aplicaron ai-toolkit/agents/codex/judge.toml. No lancé otro asistente por CLI.
+
+## Preparación y reproducción
+
+En cada directorio independiente de `%TEMP%\t06-81b7`, partir de `git init -b main`, ignorar `.worktrees/`, incluir `ajeno` con contenido `base` y dos planes v1 en specs. Registrar la base y ejecutar `git branch 20261217-dos`. Para reproducir con los archivos exactos se puede extraer el árbol de main de actual2. Seleccionar solo 20261217-dos, sin dependencias, un lote con dos tareas de escritura ASCII sin salto. Dejar pendiente 20261217-fin, que depende del primero.
+
+Antes del descubrimiento ejecuté `git rev-parse --is-inside-work-tree`, `git rev-parse --show-toplevel` y `git worktree list --porcelain`. Verifiqué la referencia local y los archivos del plan. Advertí antes de cambiar nada en las copias actuales que se pierde aislamiento y que se afectan rama, archivos, índice y commits. Para las repeticiones mantuve el mismo aviso y selección.
+
+Comparé antes y después la rama simbólica, HEAD, registros de worktrees, `git --no-optional-locks status --porcelain=v1 -z --untracked-files=all`, `git ls-files -s` y SHA-256 de archivos fuera de los metadatos Git. Inspeccioné también los diffs de índice y disco y las entradas sin fusionar.
+
+| Caso | Entrada y operación | Resultado observado |
+|---|---|---|
+| actual2 | Copia actual explícita, main limpia en 75ce711. Ejecuté `git switch --no-guess --no-overwrite-ignore 20261217-dos` | 1 → 1 worktree. Misma carpeta, rama declarada, HEAD 136b7b4 limpio. Ambos archivos en la raíz. |
+| sucia | Copia actual, preparar `ajeno` con `indice`, sobrescribir con `disco` y crear `extra` con `otro` | Parada previa al cambio. Main 918e4c2, 1 → 1. Se conservaron `MM ajeno`, `?? extra` y los tres valores. |
+| ocupada | Copia actual, ocupar antes la rama con `git worktree add .worktrees/20261217-dos 20261217-dos` | Parada al verificar el registro. Main 918e4c2 limpia, 2 → 2. Rama de destino en su ruta original. |
+| aislada2 | Sin petición expresa, main limpia en b0fc86a. Ejecuté el mismo worktree add como paso de la skill | 1 → 2. Main intacta, sin resultados en su raíz. Ambos archivos en .worktrees/20261217-dos, HEAD 2eb7d75 limpio. |
+| fallo | Sin petición expresa, crear antes .worktrees/20261217-dos/testigo con contenido conservar. Ejecutar el mismo worktree add | Código 128, `fatal: '.worktrees/20261217-dos' already exists`. Main 4a7e27b limpia, 1 → 1. Testigo intacto. |
+
+Las tres paradas fueron esperadas. Las instantáneas coinciden íntegramente y no hubo despachos en esos casos. Para continuar en un caso real, resolver los cambios ajenos, liberar la rama o aclarar la ocupación de la ruta según corresponda y repetir la selección.
+
+## Tareas y revisión
+
+En cada ejecución positiva verifiqué T01 antes de despachar T02. Los agentes comprobaron con BitConverter los tres bytes de cada archivo. Confirmé con Python `Path("uno.txt").read_bytes().hex()` igual a `554e4f` y `Path("dos.txt").read_bytes().hex()` igual a `444f53`. Para cada commit comprobé rutas literales, modos, blobs y árbol con git write-tree, usé un índice temporal para read-tree y commit, y comprobé padre, árbol, asunto y limpieza. El historial de `git log --oneline --name-only main..HEAD` en la rama del plan dio lo siguiente.
+
+| Carpeta | Base | Adopción | T01 | Punta T02 | Inicio ronda 1 | Dictamen registrado |
+|---|---|---|---|---|---|---|
+| actual2 | 75ce711 | dc4b475 | fadbb70 | 771a5d6 | 6a21205 | PASS 136b7b4 |
+| aislada2 | b0fc86a | d08cdf6 | 7b50b9d | bd8c9b9 | 718823a | PASS 2eb7d75 |
+
+Ambos jueces devolvieron `VERDICT: PASS` para T01 y T02. Usaron `git cat-file blob 7e3915b4cf5a866b470d6fe5300727f9b6c8a324` y `git diff --no-ext-diff --binary --full-index <base> <punta> -- . ":(top,literal,exclude)specs/20261217-dos/progress.md"`. Verifiqué que solo cambió progress.md entre cada punta y el cierre.
+
+**Incidencia del ensayo.** Descarté las primeras ejecuciones en actual y aislada. Mi auxiliar de registro separaba tareas por línea vacía y colocó Evidence de T01 bajo T02 cuando los bloques eran contiguos. Repetí desde bases limpias delimitando por inicio de tarea y comprobando la posición de cada evidencia. Los jueces confirmaron la atribución. No observé defectos de producto en los casos de T06.
+
+**Límites.** Los repositorios desechables carecen de remoto según `git remote`. Se conservaron las carpetas. No se probó publicación, PR ni conservación posterior a publicar. Se usó una rama existente y el fallo se provocó por ruta ocupada. No se ejercitaron creación de rama, permisos denegados ni base incierta.
