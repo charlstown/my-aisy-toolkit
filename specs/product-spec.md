@@ -142,7 +142,21 @@ Logs survive removing a linked worktree, but deleting the main checkout deletes 
 
 La suscripción al registro de ejecución (`<git-common-dir>/aisy/execution/`) comparte el directorio `aisy/` del Git común con la observabilidad local. El registro funciona con independencia de la captura de observabilidad, de Windows y de PowerShell. Crear el directorio de suscripción activa la emisión y borrarlo la desactiva sin editar skills, hooks ni ajustes. El [contrato del registro](../ai-toolkit/README.md#registro-de-ejecución-v1) describe cómo localizar y leer los eventos.
 
+### Ejecución interactiva de planes
+
+`/aisy-implement-feature` elige el entorno antes de buscar planes. Si falla la comprobación del entorno o la preparación de un worktree, explica la causa y se detiene sin cambiar de modalidad.
+
+| Entorno | Ejecución y entrega |
+|---|---|
+| Con Git, por defecto | Cada plan se ejecuta en un worktree aislado sobre su rama declarada. Los planes independientes pueden ejecutarse en paralelo. La entrega se hace por PR. |
+| Con Git, si pides trabajar en la copia actual | Antes de modificarla, la skill avisa de que se pierde el aislamiento y de que los cambios de rama, archivos, índice y commits afectarán a tu copia. Verifica la copia y la rama, ejecuta un plan y una tarea cada vez, entrega por PR y conserva la carpeta sin crear otro worktree. |
+| Carpeta verificada fuera de Git | Antes de buscar planes o despachar tareas, la skill avisa de que la observabilidad local y la ejecución paralela mediante worktrees están indisponibles. Continúa secuencialmente en la carpeta inicial y comunica el resultado, las evidencias y los dictámenes por lote sin exigir rama, commits ni PR. |
+
+En los tres entornos, `plan.md` indica el estado de las tareas y `progress.md` conserva las evidencias y revisiones. Si al reanudar fuera de Git los registros y los archivos discrepan, la skill conserva el trabajo y pide revisión antes de repetir tareas o avanzar.
+
 ### Unattended execution (optional)
+
+Las dos excepciones son interactivas. El ejecutor desatendido exige un worktree vinculado con la rama declarada activa.
 
 `python tools/unattended/aisy_unattended.py --plan <path to plan.md> --runtime claude --max-sessions <N>` runs `aisy-implement-feature` without interaction on one v1 plan in a linked Git worktree, at most one task per session, until the plan is done, blocked, a session fails, or the session limit is reached (`--session-timeout` is optional). It does not push or open a PR. It requires Python and Claude Code with the `Bash(git add *)` and `Bash(git commit *)` allow rules configured by the user. Codex CLI is not supported in this mode. The runner is not part of the catalog or of `setup-ai`.
 
@@ -161,11 +175,13 @@ La suscripción al registro de ejecución (`<git-common-dir>/aisy/execution/`) c
 | `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
 | `/aisy-quick-fix` | Delivers a reproducible, localized bug fix from a description or existing issue on a working branch, with reproduction and verification evidence and no `requirements.md` or `plan.md`; hands off to the full workflow if the fix touches architecture, public contracts, data, or permissions. |
 | `/aisy-specify-feature` | Detects features from various sources (including the roadmap and open GitHub issues), scaffolds a `requirements.md` per feature in `specs/<YYYYMMDD-slug>/`, and links it to the roadmap when one exists. |
-| `/aisy-plan-feature` | Generates `plan.md` from a `requirements.md`, attributing tasks to subagents. |
-| `/aisy-implement-feature` | Orchestrates the execution of one or more `plan.md` files using git worktrees, recording evidence and a commit per task, having the `judge` agent review each batch, and opening a PR that leaves the issue open. |
+| `/aisy-plan-feature` | Generates `plan.md` from `requirements.md` and assigns tasks to subagents. Before acceptance, checks each task and its completion criteria against the assigned role, explicit dependencies and delivery order. Flags impossible waits and proposes corrections. |
+| `/aisy-implement-feature` | Registra evidencias por tarea y reúne los criterios de cada lote en una única revisión inicial del `judge` nativo. Devuelve los hallazgos a los responsables para su corrección y exige la aprobación del lote antes de avanzar. Con Git registra un commit por tarea y abre o reutiliza una PR que mantiene la issue abierta. Véase [Ejecución interactiva de planes](#ejecución-interactiva-de-planes). |
 | `/aisy-clean-feature` | For completed plans, audits the delivered changes, aligns the root specs, closes the associated issue, marks the linked roadmap item as done, deletes the feature folder, and publishes the cleanup following the repository's policy. |
 
 The feature skills share one identity per feature and a versioned `plan.md` format (v1) that records task state, evidence, and blockers. The format, including a JSONL projection for external readers, is documented in `ai-toolkit/README.md`.
+
+A completed plan can unblock another before its PR opens. Checks that require merged code or a verified live service belong in a later delivery, with human decisions on merging and deployment. For exclusive alternatives, interactive execution asks for the choice and unattended execution blocks before either option. Only the confirmed option may run, including after migration or resumption.
 
 **Agents (Claude Code subagents)**
 

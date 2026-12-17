@@ -46,7 +46,7 @@ Check whether `specs/{folder}/plan.md` already exists:
 - **v1 (frontmatter `aisy_plan: 1`) with any task in a state other than `[ ]`**: keep it, do not overwrite it, and refer the user to {invoke aisy-clarify} to edit it. Stop and show no success block.
 - **v0 (no frontmatter)**: read it on a best-effort, read-only basis. If any checkbox is already marked, do not overwrite it and refer the user to {invoke aisy-clarify}, which offers the authorized v0 to v1 migration; it is not done here. Stop and show no success block.
 - **`aisy_plan` greater than 1**: skip it with a warning and do not modify it. Stop and show no success block.
-- **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements.
+- **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements. If resolving alternatives would discard an existing task, preserve the plan and route the change through {invoke aisy-clarify} Step 1p.
 
 ### Step 2 — Evaluate critical gaps
 
@@ -105,7 +105,7 @@ Apply these rules to the table and the planner's tasks:
 - **Choose one sufficient level per behavior.** Prefer the level that detects the actual failure (unit, integration, or end-to-end). If a unit test covers a rule, do not repeat its assertions or case matrix in integration and E2E tests. Those levels should cover distinct wiring or user-flow risks. For example, do not recheck the same `dry_run` rule across several layers; an integration check is justified only for a separate risk such as an external write escaping the boundary. Avoid tests that mirror internal implementation, assert unchanged framework behavior, or cover unrelated edge cases.
 - **Do not freeze copied content.** Do not copy constants, entire configuration files (such as `cdk.json`) or tech-spec prose into tests or snapshots just to assert equality with the source. Intentional edits would cause failures without a behavioral regression. Test the relevant semantic contract through the consumer or output, using only the minimal expected values needed to express that contract.
 - **Test production behavior, not doubles.** Exercise the real code under test. Reject tests that only assert a stub returns its configured value or a mock contains data supplied by the test. Mock-call assertions are useful only when the real implementation must produce or suppress a meaningful interaction; identify the production defect the assertion would catch.
-- **Assign editorial style to the judge.** Rules such as avoiding em dashes belong in the judge's review criteria, not in automated tests. Use the discovered judge agent when available, otherwise the reviewer, without inventing an agent tag. Record these outcomes as Review in the decision table so they remain accounted for without generating test-development tasks.
+- **Assign editorial style to the native judge.** Record rules such as avoiding em dashes as Review criteria for the affected lot in the decision table. Do not generate automated tests or reviewer tasks for them.
 - **Separate writing from execution.** Test-development tasks identify the missing behavior and the existing files to extend or the reason for a new file. Execution tasks identify the smallest useful existing/new test selection, actual repository commands or manual steps, and expected outcomes. Do not add a test-development task when nothing needs to be written.
 - **Bound regression work.** Start with tests for the changed behavior and affected consumers. Specify when a broader suite is required (shared contracts, cross-cutting changes, runner limitations, or mandatory CI/project policy) and why. Consolidate overlapping execution tasks across batches/features; a final run may cover the integrated changes. Repeat a passing check only after a relevant subsequent change, failure, unresolved concern, or a required gate. Never bypass mandatory checks.
 
@@ -128,6 +128,18 @@ A missing `planner` never stops the run. Give the selected subagent a prompt tha
 5. The mandatory **plan v1 format** (see below) and the metadata derived in Step 1
 6. The instruction to write the `plan.md` in **the same folder** as the `requirements.md`
 7. The **coverage findings, decision table and validation rules** from Step 4a. Require a concise coverage decision table and validation scope in `plan.md`, with tasks derived from the uncovered behavior and risks rather than from the number of requirements
+8. The **execution rules** below and the paths of related plans, including plans that depend on this one. Ask the planner to check each task and its `Check` against those plans and report conflicts with proposed corrections.
+
+#### Execution rules
+
+- Map each Review outcome to its lot or task IDs in the coverage table or validation scope. State what the native judge should verify in the single initial review of each lot in `aisy-implement-feature` Step 4e. Never schedule that review as an ordinary `@judge` task.
+- Require a separate opinion only when a specific requirement or project policy mandates an independent decision that can change delivery. Cite the source, decision, scope, distinct criteria and action for each outcome. Assign evidence collection to a delegate supporting `STATUS` and `EVIDENCE`, or use `@human` for a human decision. Keep native lot approval in Step 4e.
+- For mutually exclusive outcomes, document the options and any confirmed choice in the feature's `design.md`, preserving existing decisions. Link it from the plan. Include only the chosen work and its checks. If undecided, schedule an `@human` decision before dependent work and omit both branches. Require the choice as evidence and a plan update through {invoke aisy-clarify} before the affected lot can pass.
+- Group work with the same owner, scope and evidence into one task per verifiable outcome. Set no task quota. Preserve all requirements, risk coverage and mandatory CI checks. Identify which suites include E2E and give a concrete reason for each repeat on the same revision, such as a different target environment or a required CI gate.
+- Keep reserved operations out of delegated tasks and checks. Delegates return evidence and put extensive results in `verification.md`. The plan writer updates `plan.md` and `progress.md` and commits the result after verifying it. The coordinator pushes the branch and opens the PR during finalization.
+- Compare delivery conditions with task order and verified `depends_on` chains. Distinguish completed work, an open PR, actual merge and verified service. Plan completion can unblock a dependent before the PR opens. Keep merge and deployment decisions with the person and require confirmation at the relevant phase.
+- Move checks that require publication to a later delivery that can perform them. Assign each shared deployment to exactly one such delivery. Propose that its `depends_on` include the verified plan IDs of all prerequisites. Retain each feature's checks and evidence there. Earlier plans must be able to finish independently of joint publication.
+- If no delivery qualifies or several do, present the proposed new delivery or candidates for human choice. Record the unresolved assignment as a gap outside executable tasks. Do not accept the deployment until the choice is resolved and IDs verified. Do not edit other plans or invent dependencies.
 
 #### Plan v1 format
 
@@ -209,6 +221,11 @@ Coverage findings and decision table:
 Validation rules:
 {rules from Step 4a}
 
+Execution rules and related plan paths:
+{execution rules and paths from Step 5}
+Compare each task and its `Check` with delivery phases and dependencies.
+Report each conflict with its task ID, cause, proposed owner and timing.
+
 Include the coverage decision table and validation scope in plan.md. Justify each
 new/extended test by a missing behavior or risk and identify the existing tests
 to reuse. Give concrete execution commands/selectors or manual steps and the
@@ -229,6 +246,14 @@ Read the generated `plan.md` before reporting success. First validate the v1 con
 - Every `Txx` is unique, no `Txx` sits outside a batch, there are at most 99 tasks, and the preamble has at most 8,000 characters. Move excess preamble to `design.md` (linked from the plan) and re-check.
 
 Also check that every `@tag` in the generated plan is in the Step 4 catalog or is `@human`; remove any other tag.
+
+Reapply the Step 5 execution rules to the written plan before acceptance:
+
+- Inspect each task and `Check` by purpose regardless of assignee. Reject duplicate lot judgments, ordinary tasks expecting a native `VERDICT` and extra reviews missing any Step 5 justification. Propose moving the criteria into the affected lot's Review entry, preserving any distinct implementation or verification work.
+- Compare tasks and checks across all lots with the alternatives in `design.md`. Reject competing branches, even inside a single task, and any branch without a confirmed choice. For a pending choice verify that only the decision is scheduled for it. During migration apply `aisy-clarify` Step 1m to existing execution conflicts before considering any correction.
+- Read the related plans and trace each task and `Check` to the earliest phase when its prerequisites can hold. If B depends on A, flag A waiting for B to deploy. Also flag a task requiring its own publication before finalization opens its PR. Prose can reveal impossible waits but only `depends_on` controls execution order.
+- For each conflict, identify the plan and `Txx`, explain the cause and propose who should act and when. Verify that the proposed shared delivery names one owner, lists verified prerequisite IDs in `depends_on`, requires human approval for merge and deployment, and specifies evidence for each feature. If ownership is pending, present the choice to the person. Earlier plans can pass with that gap once no task or check waits for joint publication.
+- Return incompatible assignments for correction with the reserved role and phase from Step 5. Check grouped tasks against the coverage table and compare suite contents with separate E2E runs. Remove unjustified repeats while retaining required gates and coverage for each risk.
 
 If any check fails, identify the violation and correct the plan or return it to the planner. Do not report the plan as valid or communicate success until it passes. Then check that the coverage decisions cite inspected evidence or explicit limitations, that every acceptance outcome is accounted for (groups may share evidence), and that each new/extended test addresses an actual gap or distinct risk. Check for duplicate cases across stories, batches or test levels, unsupported test quotas, and repeated execution with no relevant intervening change or mandatory gate. Confirm that commands/selectors match the repository's runner and mandatory checks are retained.
 
