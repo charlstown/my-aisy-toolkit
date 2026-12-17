@@ -16,4 +16,10 @@ Estado: x
 Resumen: Se protegen decisiones, migraciones y descartes y se comprueba la exclusividad al reanudar.
 Evidencia: [T02](plan.md)
 
+### T03
+
+Estado: x
+Resumen: El juez recibe los criterios del lote una sola vez por ronda y se detectan revisiones duplicadas.
+Evidencia: [T03](plan.md)
+
 ## Lotes
