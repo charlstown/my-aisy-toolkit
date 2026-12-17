@@ -32,3 +32,9 @@ Requisitos: dc8bf4575eeafbe67b57325e7ba49c8a2db6c421
 Resultado: CHANGES_REQUESTED
 1. T01 · ai-toolkit/skills/plan-feature/SKILL.md:44,137–142,200,250,255. El paso 1 resuelve un destino absoluto que puede estar en otro worktree y permite leer requisitos con git show, pero el paso 5 exige una ruta absoluta de requisitos, escribe junto a ellos o usa una ruta relativa. El paso 5a tampoco identifica el destino resuelto. Separar fuente y contenido de requisitos del destino absoluto y usar el mismo destino en plantilla y validación.
 2. T01 · ai-toolkit/skills/plan-feature/SKILL.md:34–44. Si un plan solo existe en otro worktree, la clasificación queda sin definir cuando faltan las tres copias preferentes. La ruta de plan nuevo tampoco revalida el destino. Clasificar como ya planificada y detener la escritura hasta resolver la copia. Comprobar destino antes de cualquier escritura.
+
+#### Ronda 2
+
+Punta: e7bd8af0783af1b0519868b28a17901516eda411
+Requisitos: dc8bf4575eeafbe67b57325e7ba49c8a2db6c421
+Resultado: in_progress
