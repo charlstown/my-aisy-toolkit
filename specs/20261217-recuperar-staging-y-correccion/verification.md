@@ -2,6 +2,22 @@
 
 Ensayo manual del protocolo con Git 2.52.0.windows.1 y Python 3.14.2 en repositorios desechables bajo `%TEMP%`. Se usó un plan mínimo con T01. El guion temporal simuló al escritor en dos procesos (`python check.py first` y `python check.py resume`). No se ejecutó una sesión completa del orquestador.
 
+## T01 · Reversión de progress.md entre sesiones
+
+Ejecuté `python -` con dos procesos que simularon al escritor en un repositorio desechable de %TEMP% con Git real. El ensayo terminó con código 0. No se ejecutó el orquestador completo.
+
+1. En la rama `sample`, el primer proceso guardó en `.git/pending.json` la aprobación de T01, el índice previo y el intento. El comando `git --literal-pathspecs -C <W> add -A -- plan.md progress.md` salió con 128. Un filtro de limpieza obligatorio de prueba recibió WinError 32 al intentar abrir un temporal para escritura exclusiva. Se guardó el diagnóstico y se retiró el filtro de prueba.
+2. Entre procesos, repuse solo los bytes de `git show HEAD:progress.md`. El estado era ` M plan.md`. Al reanudar, coincidieron rama, base, índice previo y blob del plan. Había un solo intento de staging y ninguno de commit. El blob de progreso era `3ead881cfaa59e21a892201da7096e2a587a67e3`, igual al de HEAD y distinto del aprobado `25fe778f31ac63f0711cdd99e7ac802fd35ca2ea`.
+3. El segundo proceso registró `REVIEW progress.md reverted` sin reconstruir la entrada, repetir el staging ni crear un commit. Antes y después de la decisión coincidieron las huellas SHA-256 de los archivos y del índice, además de las salidas de `git status --porcelain=v1 -uall`, `git ls-files --stage -z`, `git diff --raw --no-abbrev` y `git log --format="%H %P %T %s"`.
+
+## T01 · Reanudación tras rechazo de pre-commit
+
+En un repositorio desechable de `%TEMP%`, dos procesos de Python simularon al escritor con Git real y una tarea mínima. El aislamiento inicial impidió crear el repositorio (WinError 5). Con acceso autorizado a TEMP, el ensayo terminó con código 0.
+
+El primer proceso preparó el plan y su entrada de progreso. Guardó atómicamente el intento en curso en `.git/pending.json` con el árbol validado `4cd40fc2012b325cd946422d33ce390bee23d1c1` y el asunto. Con índice temporal, `git commit -m "chore: 20261217-demo T01 demo"` devolvió 1. El hook contó una ejecución e imprimió `QA_reject`. Se persistieron el fallo, el código y el diagnóstico.
+
+El segundo proceso leyó el registro y consultó `git log --format="%H %P %T %s" <base>..HEAD`. No había commits posteriores a `e02bd78a876e0379a968399ff5ae27baecefaa47`. Aunque `git write-tree` coincidía con el árbol aprobado, la decisión fue `REVIEW QA_reject children=0 index=approved`. Sin otro add ni commit, el contador siguió en uno. Coincidieron antes y después el estado porcelain, las entradas del índice, el diff sin preparar, el historial y las huellas SHA-256 de ambos archivos y del registro.
+
 ## Primer fallo y reanudación
 
 En `%TEMP%\57e0a9bf-1d98-48ca-a7e0-9be327cedab4\sample` (W), el comando autorizado fue idéntico en ambos intentos.
@@ -102,3 +118,51 @@ En cada caso comparé al detectar el problema, al salir y al reabrir la rama, SH
 | wrong | Preparé en x el blob de HEAD:old conservando x aprobado en disco. Se informó `indice divergente` | 1 | Revisar la versión preparada |
 
 Los ensayos preliminares se descartaron por restricciones de escritura en TEMP, diagnóstico genérico de open, comprobación de ruta del guion, codificación de consola, comparación incorrecta de argumentos de Windows y una aserción que omitía las dos altas tras el staging. Se ajustó solo el entorno de prueba y se usaron copias nuevas. No se detectó un defecto de producto en estos recorridos. La prueba manual no acredita que un agente autónomo tome las mismas decisiones.
+
+# T04 · Continuidad de la corrección y límite desatendido
+
+El 17 de diciembre de 2026 verifiqué los pasos 2b, 4 y 4e de implement-feature con Python 3.14.2 y Git 2.52.0.windows.1. Los seis escenarios manuales dieron el resultado previsto. Usé procesos independientes para representar sesiones del escritor y Git real en seis repositorios de %TEMP%\qaT04-ugml02c2. El guion temporal tomó las decisiones de la skill. Los cortes fueron puntos de salida controlados. No ejecuté el orquestador ni despaché agentes o juez. El historial acredita una sola ronda por repositorio. La ausencia de nuevos encargos se comprobó en el recorrido manual y en las instrucciones, sin medir un runtime autónomo.
+
+## Reproducción de los cortes
+
+Ejecuté en TEMP estos tres procesos, todos con salida 0. Para repetir desde cero se necesitan directorios nuevos y ajustar la comprobación de la raíz temporal del guion.
+
+```text
+python qa.py cut
+python -u qa.py resume
+python -u qa.py reopen
+```
+
+En la rama `20261217-sample` preparé un plan con T01 resuelta, una ronda iniciada y un veredicto confirmado CHANGES_REQUESTED con dos hallazgos sobre x. Para el primero cambié x de `sample` a `sample a` y eliminé old. Guardé la aprobación y los intentos mediante sustitución atómica de `.git/pending.json`. Al reanudar cotejé la rama, la base, la punta, el blob de requisitos, el inicio, el informe y su blob, lote, ciclo, ronda, ordinal y texto del hallazgo. El comando autorizado fue `git --literal-pathspecs -C <W> add -A -- x old`.
+
+| Corte | add al reanudar | commit al reanudar | Único commit de corrección |
+|---|---:|---:|---|
+| pre, antes de preparar | 1 | 1 | `12104af52b915b47a95a779d27feb895cf38760e` |
+| staged, índice completo | 0 | 1 | `df59ce61d81ee0f9da2abcefa6795d9d6595fd6c` |
+| post, commit creado e intento abierto | 0 | 0 | `71f4b6cbbd1d27fd5774e5f86167ef4f5e500a90` |
+
+Verifiqué con `git write-tree`, `git diff --name-status <base> <árbol>` y `git ls-tree` la baja de old y el blob de x con modo 100644 como únicos cambios. Para confirmar usé GIT_INDEX_FILE temporal con `git read-tree <árbol>` y `git commit -m "<asunto>"`. En cada éxito comprobé una ejecución de pre-commit, padre único igual al veredicto, árbol igual al índice real y asunto `fix: 20261217-sample batch 1 cycle 1 round 1 finding 1`. Plan y progreso quedaron intactos, con estado y diff limpios. Solo entonces retiré el registro. En post el resto de la instantánea quedó idéntico.
+
+## Paradas para revisión
+
+En resume y reopen los tres casos emitieron `REVIEW unchanged`. Comparé el registro, la traza del hook, la rama, SHA-256 de los archivos y las salidas de `git status --porcelain=v1 -uall`, `git ls-files --stage -z`, `git diff --raw --no-abbrev` y `git log --format="%H %P %T %s"` con el corte. No hubo cambios ni nuevos intentos.
+
+| Caso | Causa inducida y resultado | Acción humana recomendada |
+|---|---|---|
+| ambiguous | Retiré ordinal, texto y asunto del registro. Dos hallazgos afectaban a x. No se preparó nada. | Reconstruir la atribución con el informe original. |
+| hook | pre-commit imprimió `QA_reject` y salió con 1. Git devolvió 1 y conservó el índice preparado. | Revisar el rechazo antes de autorizar otra operación. |
+| uncertain | Dejé un intento en curso con árbol y asunto, sin hijo del veredicto. | Aclarar el resultado del intento en el historial antes de continuar. |
+
+## Selector desatendido
+
+Desde la raíz del proyecto ejecuté el selector y lo repetí con `-v`.
+
+```text
+python -m unittest discover -s tools/unattended -p test_aisy_unattended.py -k test_blocked_exits_3_reports_reason_and_stops
+python -m unittest discover -s tools/unattended -p test_aisy_unattended.py -k test_blocked_exits_3_reports_reason_and_stops -v
+test_blocked_exits_3_reports_reason_and_stops (test_aisy_unattended.ValidFinalResultTests.test_blocked_exits_3_reports_reason_and_stops) ... ok
+Ran 1 test in 1.740s
+OK
+```
+
+El primer intento con `-v` bajo aislamiento falló en setUp al escribir empty.gitconfig con `PermissionError: [Errno 13] Permission denied` y en limpieza con `WinError 5`. Fue un problema de acceso a TEMP previo a las aserciones. Con acceso autorizado a TEMP pasaron ambas ejecuciones (1,534 s y 1,740 s). El método recorre claude y codex con respuestas simuladas y comprueba código 3 del ejecutor, un solo lanzamiento y el motivo visible `falta una decision humana`.
