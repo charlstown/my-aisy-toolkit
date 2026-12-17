@@ -42,9 +42,21 @@ Evidencia: [Seguimiento en la issue #105](https://github.com/charlstown/my-aisy-
 
 ### T07
 
-Estado: blocked
-Resumen: Claude Code 2.1.352 devolvió código 1 por límite mensual en dos intentos e impidió iniciar T17.
-Evidencia: [Bloqueo de T07 en el plan](plan.md)
+Estado: -
+Resumen: El usuario aplazó T17 tras dos rechazos de Claude Code por el límite mensual.
+Evidencia: [Seguimiento en la issue #106](https://github.com/charlstown/my-aisy-toolkit/issues/106)
+
+### T08
+
+Estado: -
+Resumen: El usuario aplazó los tres ensayos del juez nativo en Claude Code.
+Evidencia: [Seguimiento en la issue #106](https://github.com/charlstown/my-aisy-toolkit/issues/106)
+
+### T09
+
+Estado: -
+Resumen: Se aplazó la publicación del resumen hasta contar con los resultados de T08.
+Evidencia: [Seguimiento en la issue #106](https://github.com/charlstown/my-aisy-toolkit/issues/106)
 
 ## Lotes
 
