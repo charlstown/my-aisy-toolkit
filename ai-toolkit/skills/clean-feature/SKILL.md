@@ -1,6 +1,6 @@
 ---
 name: aisy-clean-feature
-description: Cleans up feature/fix folders whose plan.md is complete. For each folder, it audits and aligns the root specs (product-spec, tech-spec, css-spec, ui-spec, infra-spec, security-spec) with the changes introduced, updates the ones that are out of date, closes the associated GitHub issue (with a comment and a link to the integration branch), marks the linked roadmap row as Done and deletes the folder. It finishes with a cleanup commit published to the repository's integration branch following its policy (pull request or direct push). Trigger when the user says "clean-feature", "cleanup", "limpia las carpetas", "limpia los specs", "alinea los specs", "clean up the folders", "clean up the specs", "align the specs" or invokes /aisy-clean-feature.
+description: Removes completed plan folders from the integrated revision in one maintenance PR and retires eligible local execution worktrees after merge. Offers one combined decision before removal, with optional follow-up for omitted tasks. Trigger when the user says "clean-feature", "cleanup", "limpia las carpetas", "retira los planes completados", "clean up completed plans", or invokes /aisy-clean-feature.
 ---
 
 ## Codex question fallback
@@ -19,7 +19,7 @@ Detect the language of the user's initial (or most recent) message and conduct t
 
 ## Instructions
 
-Follow these steps in order.
+Follow these steps in order. This workflow publishes one maintenance PR containing only plan-folder deletions. The feature delivery aligns specifications and records the linked roadmap item. Closing a phase uses the separate {invoke aisy-roadmap} action.
 
 ---
 
@@ -33,492 +33,80 @@ Resolve `{integration branch}`, the branch deliveries are merged into, the first
 
 ---
 
-### Step 0 — Locate folders with a completed plan
+### Step 0 — Classify plans in the integrated revision
 
-Use `Glob` to find all `specs/*/plan.md`. For each one:
+Resolve the **Integration branch** and its integration remote before discovery. Use the remote named by repository policy, the branch's verified upstream in the integration repository, or the sole configured remote if it is that repository. If the destination cannot be resolved, stop and explain what is missing.
 
-1. Read it with `Read`, best effort and read-only. Do not validate or rewrite it: the v1 grammar is defined by the Step 5a contract of {invoke aisy-plan-feature}.
-2. Read the frontmatter `aisy_plan`:
-   - **Greater than 1**: skip the plan with a warning that its format is newer than this skill understands. Do not modify it.
-   - **Absent (legacy v0 plan)**: continue in best-effort mode. A v0 plan has no task IDs to tell tasks from doubts, so every checkbox line counts as a task in the next step. Never migrate or rewrite it here; a v0 plan with pending work is migrated with {invoke aisy-clarify}.
-   - **`1`**: continue.
-3. Collect the identified tasks: in a v1 plan, the checkbox lines with a `Txx` ID inside a batch (`## ... N · ...`); in a v0 plan, every checkbox line. Normalize `[X]` to `[x]`. In a v1 plan, checkboxes without `Txx` (for example `- [ ] Doubt: ...` under `## Dudas`) are not tasks: ignore them for progress and completeness.
-4. Count the identified tasks by state: `[x]` (done), `[-]` (dropped), `[ ]` (pending) and `[blocked]` (blocked).
+First, check for a saved cleanup for this target as described in Step 4. Resume an accepted cleanup from its pinned inventory and revalidate the current integration branch when required. For a new cleanup, read and classify the current integration revision as follows.
 
-**"Completed" criterion:** the plan has at least one identified task and every identified task is `[x]` or `[-]`. An empty plan (no identified tasks) is incomplete. A single `[ ]` or `[blocked]` task makes the plan incomplete.
+1. Query the exact remote branch with `git ls-remote --exit-code {remote} "refs/heads/{integration branch}"` and record its full advertised object ID. Fetch the exact branch with `git fetch --no-tags {remote} "refs/heads/{integration branch}"` and immediately resolve `git rev-parse --verify "FETCH_HEAD^{commit}"`. Require that commit to match the advertised object ID. If the branch moved between the two commands, retry this snapshot once. If lookup, fetch or verification still fails, report the reason and stop before deletion. A local checkout or cached remote-tracking ref cannot supply the snapshot.
+2. Pin the verified full commit as `{integration_tip}`. Discover the plans with `git ls-tree -r -z --full-tree {integration_tip} -- specs/`, keeping only entries whose exact relative path is `specs/<folder>/plan.md`. Parse the NUL-delimited entries literally. For each folder, read its plan once using the regular-file blob ID from that tree and `git cat-file blob {blob}`. A symlink, other non-regular entry, failed read or uninterpretable text keeps the folder with the concrete reason. Local or feature-branch copies never contribute tasks to this inventory.
+3. Classify each readable plan from that single read:
+   - **v1:** for `aisy_plan: 1` apply the v1 task and batch grammar from Step 5a of {invoke aisy-plan-feature}, including normalization of `[X]` to `[x]`. A projection counts identified task lines with a `Txx` ID in a valid batch. Checkboxes without an ID, including doubts, are notes. If malformed task syntax, a task outside a batch or a duplicate ID makes the task inventory unreliable, keep the folder as unreadable and record the reason. Save the declared `branch` as written for worktree association and the validated v1 `id` for identifying its local execution register.
+   - **Legacy v0:** when the plan has no frontmatter, count every checkbox line as a task and normalize `[X]` to `[x]`. Keep the folder if any checkbox state is uninterpretable. Read a declared legacy branch from `Feature Branch:` if available. A missing branch does not disqualify an otherwise complete plan. Never migrate or rewrite a legacy plan here.
+   - **Other format:** keep the folder if the version is unsupported or the frontmatter is malformed, missing its version or ambiguous. Report the reason instead of reinterpreting it as v0.
+4. Save the folder path, format, declared branch if available, counts by state, and the identified `[-]` entries for possible follow-up. A plan is eligible only when it has at least one identified task and all identified tasks are `[x]` or `[-]`. Keep empty, pending and blocked plans, with their reasons. Report each kept folder and continue with the rest.
 
-For each incomplete plan, skip it completely: do not run Steps 2-8 for it, and keep its folder, its GitHub issue (do not close it) and its roadmap row state untouched. Report it in one line with the reason (empty, pending, blocked or unsupported version).
-
-If there is no completed plan, inform the user and stop.
+This inventory covers every eligible folder as a group. Use the integrated task states for eligibility without reconstructing rounds, resolving delivery diffs or dispatching agents. If there are no eligible folders, report the result and stop without asking for confirmation or opening a PR.
 
 ---
 
-### Step 1 — Present and confirm with the user
+### Step 4 — Prepare or resume the isolated cleanup
 
-#### If there is exactly 1 completed plan
+Resolve the target repository and the push remote before proposing any action. Require a PR destination that permits a `chore:` title against the resolved integration branch. If the destination, write access or repository policy would prevent publication, stop before creating issues or removing anything.
 
-Report: `"Completed folder found: {path} ({N} tasks completed{, M dropped if applicable})"`. Proceed automatically to Step 2.
+Use a dedicated cleanup branch, distinct from integration and all plan branches. Follow repository naming policy and include a unique operation identifier if permitted. Verify that the exact branch is free locally and remotely for a fresh operation. Before presenting the proposal, attach it at `{integration_tip}` in a new linked worktree at a free path outside the existing checkouts, or at a free path directly under the main checkout's ignored worktree directory. Require the registered canonical path, exact branch and HEAD to match and the index and working tree to be clean. Never switch or stage in the caller's checkout. At this point no plan folder or execution worktree has been removed. On rejection, stop. The newly created clean cleanup checkout can be removed with ordinary `git worktree remove` after rechecking its identity and cleanliness.
 
-#### If there are 2 or more completed plans
+Keep an atomic local recovery record outside the checked-out files in a dedicated directory under the verified common Git directory, scoped to the target repository and integration ref. Use exclusive ownership while modifying the operation and release it when the invocation ends. The saved operation allows a later invocation to resume, and an ambiguous ownership state prevents overlapping writes for the same target. Refuse an unreadable, disputed or redirected record and preserve it. Before the first accepted write, save the pinned integration commit, the proposal and accepted options, the cleanup branch and canonical checkout path, the planned file sets, the full folder-to-worktree associations from the proposal, and a stable operation identifier. In the proposal and recovery record keep only the paths, Git identities, task details and fingerprints needed to verify the decisions. Persist verified outcomes (including skipped folders and reasons), issue and worktree results, the cleanup commit and PR identity as they become available. Before each side effect save the exact intended action and identifiers. Keep the recovered record out of the PR.
 
-Use `AskUserQuestion` (multiSelect: true) to ask which ones they want to process:
-
-```
-Which completed folders do you want to clean up?
-```
-
-Options: one per folder (format `specs/{name}/ — {N} tasks completed`) + "All".
+On retry, use the same branch, checkout, target and recorded proposal. If a candidate cleanup commit or a publication attempt is recorded, resume at Step 7 with the saved removal results. Verify the commit and check the exact PR before repeating any action. Once a commit exists, do not rerun folder or worktree removals or replace their saved outcomes by reclassifying the current base. This resumes its existing approval for the same actions after revalidation. Changed contents never inherit approval to discard. Do not fetch a different plan inventory into this operation or create a new branch to bypass an ambiguous result. Compare the saved checkout and index to the pinned commit, any verified cleanup commit, and the exact deletions already approved. Reconcile each pending folder deletion from its own tracked file set in the index, each pending worktree removal from its saved identity, registration and now-absent path, and external actions by exact lookup in the target repository. Use a recovered folder deletion for a worktree decision only after verifying that folder’s whole file set. A registered replacement, an unexplained missing path or a conflicting Git or remote state needs review. Keep unresolved records and run no further action that relies on them. Once delivery or a final no-change result is verified, record it as finished so a later normal invocation can classify a fresh snapshot.
 
 ---
 
-### Step 2 — Gather the delivery evidence for each selected folder
+### Step 5 — Prepare one cleanup proposal
 
-For each selected folder:
+From the repository that supplied the integration snapshot, read `git worktree list --porcelain -z` and parse the NUL-delimited entries literally. Resolve the main worktree from the first record and record the absolute path and common Git directory of the cleanup checkout. Associate worktrees only by an exact match between the declared plan branch and the registered `branch refs/heads/<branch>`. A missing declaration, a detached checkout or a directory name that happens to match a plan does not establish an association. Keep the main worktree and the checkout used for the cleanup branch. Keep any unrelated, ambiguous, locked, prunable or uninspectable worktree. Record every folder associated with each registered worktree from the pinned inventory, including kept folders. A worktree shared by plans with different eligibility or decisions is ambiguous and stays in place. A shared worktree with compatible initial decisions still depends on the verified removal of every associated folder in Step 6.8. These cases do not prevent cleaning an otherwise eligible folder safely.
 
-1. Read `specs/{folder}/requirements.md` (if it exists). If it has a `## Spec impact` section, save it as `spec_impact_{folder}`: bullets naming root spec sections (``specs/<file>.md#<Section heading>``, optionally marked `(new)`), or `None: <reason>` / `Unknown: <reason>`. It is optional context that guides the audit: older folders do not have it, and it never replaces or narrows the review of the delivery diff.
-2. Read `specs/{folder}/plan.md`, and `design.md` and `verification.md` if they exist. List every architectural decision in `design.md` (stack, module boundaries, patterns, contracts, data formats, dependencies and their rationale) as `design_decisions_{folder}`.
-3. **Resolve the delivery diff**: the complete set of changes that delivered this feature, implementation files included. A log or diff limited to `specs/{folder}/` is not the delivery diff. Try these sources in order:
+For each remaining associated worktree, record its canonical absolute path, full checked-out ref, HEAD object ID, and common Git directory. Verify them in the worktree itself against the registry. Read `git --no-optional-locks -C {worktree} status --porcelain=v1 -z --untracked-files=all --ignored=traditional --ignore-submodules=none` and inspect the index, including staged versions and conflicts. Keep a worktree if an active Git operation, a submodule or nested repository with uninspected work, hidden index flags or another unreadable or unverifiable condition prevents a complete inventory. Record the status and the affected paths, including both paths for renames. For a worktree that can be offered for discard, record each affected path's index entries and working file type and content fingerprint, including symlink targets and paths of ignored and untracked files. Resolve paths literally within that worktree without following a symlink outside it. If the inventory reveals only a directory name for ignored or untracked contents, enumerate and fingerprint the actual files before offering discard. An incomplete inventory permits preserving the worktree only.
 
-   **a. The delivery PR.** It does not need the original branch to exist. Look for candidates by a PR URL recorded in the folder, by head branch (the plan's `branch` or the `Feature Branch:` header of `requirements.md`) and by the commits that touched the folder:
-   ```bash
-   gh pr list --state all --head "{branch}" --json number,url,title,state,headRefName
-   git log --all --format=%H -- "specs/{folder}/"
-   gh pr list --state all --search "{commit_sha}" --json number,url,title,state,headRefName
-   ```
-   A candidate corresponds to this feature only if its diff contains the work described by the plan. Discard PRs closed without merging and PRs that only write or clean up spec documents when the plan required other changes. Never pick a PR because a number in the prose of the folder matches it. If several PRs delivered parts of the feature, audit all of them; if you cannot tell which ones correspond, ask the user. Then read it:
-   ```bash
-   gh pr view {pr} --json number,url,state,baseRefName,baseRefOid,headRefName,headRefOid,mergeCommit,files
-   gh pr diff {pr} --name-only
-   gh pr diff {pr}
-   ```
-   If `gh pr diff` fails (for example, the diff is too large), read the same changes locally with `git diff {baseRefOid}...{headRefOid}`, running `git fetch origin pull/{pr}/head` first if the head commit is missing.
+**Recognize the worktree's execution register.** Keep its contents in the full inventory. For worktree removal, discount ignored entries under the exact literal `.aisy/execution` path only when the entire subtree is verified as the local [execution register v1](../../README.md#registro-de-ejecución-v1) for the associated plan:
 
-   **b. Verifiable base and head commits**, when there is no PR or `gh` / GitHub is unavailable. Take them from SHAs recorded in the folder, from the merge commit that integrated the feature (base = `{merge}^1`, head = `{merge}`), from `git merge-base {integration branch} {feature branch}` plus the tip of that branch if it still exists, or from the user. Verify them before use:
-   ```bash
-   git rev-parse --verify "{base}^{commit}"
-   git rev-parse --verify "{head}^{commit}"
-   git merge-base --is-ancestor {base} {head}
-   git diff --name-status {base} {head}
-   ```
-   All commands must succeed, the diff must be non-empty and it must contain the work described by the plan. Do not guess the range from commit dates, commit messages or the first and last commits that touched `specs/{folder}/`.
+- Require a validated v1 plan ID, no tracked entries under `.aisy/execution`, and files confirmed ignored by Git. Inspect the literal directory and its actual entries, including hidden files. Require real directories within the verified worktree throughout the path. Do not follow symlinks, junctions or other redirections.
+- Require the regular `.aisy/execution/.gitignore` with its exact single `*` line, and allow only an optional real subdirectory named for the associated plan ID. Within that subdirectory accept only regular `NNNN-start.json` or `NNNN-end.json` files that validate against the published schema, match the plan ID and ordinal in the path, and identify a task in the pinned plan. Require each end event to match its start. An otherwise valid start may lack an end.
+- Any additional or unverified entry defeats the exception for the whole subtree. Treat those paths as ordinary local contents, report why, and preserve the worktree unless its complete unchanged inventory is explicitly approved for discard. If type, contents or path safety cannot be established, preserve it. Never exempt Git changes, untracked files, other paths beneath `.aisy`, or the Git-common subscription directory.
 
-   **c. Neither is available.** Ask the user once for the PR or the base and head commits. If they cannot provide evidence that passes the checks above, set `audit_status_{folder}` to `pending`, note what is missing, and skip the rest of this step and Steps 3-7 for this folder: keep the folder, edit no spec on its behalf, leave its roadmap row untouched and do not close its issue. Continue with the other folders.
+Retain the metadata paths and fingerprints in the same recorded inventory for the final comparison. Show the register in the proposal when it will be removed with an otherwise clean worktree.
 
-   Save as `delivery_ref_{folder}` a reproducible reference (PR repository, number, URL, state, `baseRefOid`, `headRefName`, `headRefOid` and merge commit; or the base and head SHAs), and as `delivery_diff_cmd_{folder}` the command that prints the diff.
+Immediately before cleanup, present one proposal showing the pinned revision, all eligible folders with task counts and their associated worktree paths, and all kept folders with reasons. Indicate the intended action for each worktree and list the affected files and their staged, unstaged, untracked or ignored states for each dirty worktree. Show the omitted tasks for each eligible folder that has them. The default accepted action is to remove the eligible folders, retire the eligible clean worktrees, keep dirty worktrees and remove plans with omissions directly. Offer a single response with these choices:
 
-   **d. Verify batch approvals.** Apply the gate below to the verified delivery before using its context in the root spec audit. If `batch_review_{folder}` is `pending`, set `audit_status_{folder}` to `pending`, report the lot and missing or stale evidence, and continue with the other folders. Keep this folder, its issue and its roadmap row as they are.
+- **Reject the whole proposal** and preserve all folders and worktrees.
+- **Accept the whole proposal** with the defaults.
+- **Accept with explicit exceptions** and identify the folders for which to open a follow-up issue and the exact dirty worktree paths whose displayed changes may be discarded. Accept either exception independently, including opening follow-up issues while preserving all dirty worktrees.
 
-4. Read the delivery diff, starting with every changed file outside `specs/`, and extract a **summary of changes**: which files were touched, what new behavior was introduced, what was fixed. Where the diff and the folder documents disagree, the diff is what was delivered. Synthesize it into 3-5 bullets. Save it as `context_{folder}` for the following steps. If the diff cannot be read in full, set `audit_status_{folder}` to `pending` and treat the folder as in 3c.
-5. **Resolve the linked roadmap row** and save it as `roadmap_row_{folder}`. This only reads `specs/roadmap.md`; Step 6.7 is the only step that marks the row. The roadmap contract lives in the `roadmap` skill (`## Roadmap model`, `## Item identity` and `### Consumer model`).
-   - If `requirements.md` has a `Roadmap Item:` header, look for the row with exactly that ID.
-   - If it does not (older folders), look for the row whose `Issue` cell has exactly the canonical URL of `Source Issue:`.
-   - Exactly one matching row is the linked row. Otherwise set `null` and record why: no `specs/roadmap.md`, row not found (including an ID listed only in `Closed phases`), or ambiguous (several rows match, or the ID and the `Source Issue:` URL point to different rows; report their IDs).
-   - In a roadmap in the older format (columns `# | Feature | Depends on | Status | Notes`), link only by the ID in `Roadmap Item:`.
-   - Never match a row by title, slug or numbers mentioned in the text.
-6. **Resolve the associated issue** from these two sources only, in this order, and save its full URL as `issue_url_{folder}` and its number as `issue_num_{folder}`:
-   - The URL in the `Source Issue:` header of `requirements.md`.
-   - If that header is missing, the GitHub issue URL in the `Issue` cell of `roadmap_row_{folder}`.
-
-   If neither provides it, both are `null`. Any other issue number or link in `requirements.md`, `plan.md`, commits or PRs is context and never identifies the issue. The `issue` field of the plan frontmatter is a copy of `Source Issue:`: if they disagree, or the `Issue` cell of the linked row differs from `Source Issue:`, the requirements prevail; report the discrepancy.
-
-#### Batch review gate at the delivery revision
-
-1. **Detect adoption in the verified delivery.** For `P = specs/{folder}`, inspect `plan.md` and `progress.md` in each verified delivery head and check that history for adoption of the selected plan. Use the exact PR `headRefOid`. If its object is missing, fetch `pull/{pr}/head` from the verified PR repository and compare the fetched commit with `headRefOid`. Use `git ls-tree {head} -- {P}/plan.md {P}/progress.md` to distinguish an absent path in a verified tree from a failed Git inspection. A failed inspection leaves the gate `pending`. If the selected local plan is unmarked and the verified delivery and its history show neither the exact preamble line `Batch review: required` nor a batch record for this plan, set `batch_review_{folder}` to `legacy` and use the existing cleanup rules. A marked local plan or evidence of adoption requires the checks below.
-2. **Read the marked plan and progress at one verified feature tip.** Use the verified PR head whose `headRefName` matches the declared branch. Without a PR, use the feature tip established by the commit evidence in Step 2, source b. If that delivery diff comes from a merge commit, use the feature parent only when the evidence identifies it uniquely. Require the versions and modes of paths changed by the delivery merge, including deletions, to match the feature parent, excluding only the review record. When multiple PRs delivered the feature, use a verified feature tip that contains all audited delivery heads in its history. At that tip, read `git show {review_tip}:{P}/plan.md` and `git show {review_tip}:{P}/progress.md`. Require the plan's v1 `id` and declared `branch` to match the selected feature wherever known and its verified feature ref, require the committed plan itself to be complete under Step 0, and require the exact line `Batch review: required` in its preamble. Missing objects, an ambiguous tip, a missing marker after adoption or an unreadable review record leave the gate `pending`. Worktree files can provide audit context but cannot supply an approval.
-3. **Check the active record for every nonempty lot.** Use the read-only approval contract in Step 4e of `aisy-implement-feature`. Require `Plan: {id}` in the progress header and exactly one `### Lote N` under `## Lotes` for each lot with identified tasks, even if they are all `[-]`. Match `Tareas` to the ordered `Txx` list. Require a positive `Ciclo`, `Estado: approved` and a final `Resultado: PASS` in one or two consecutive rounds of that cycle. A pending round, blocker or missing or duplicate record cannot pass. Read the feature's Git history to verify that this winning round was committed first as `in_progress` and then as `PASS` for the same lot, IDs, `Base`, `Punta` and `Requisitos`. Validate those full object IDs, require `Base` to be an ancestor of `Punta` and `Punta` an ancestor of `review_tip`, and verify that the ordered task IDs and resolved states at `Punta` match the reviewed lot. Resolve the candidate plan's declared requirements path at `Punta` and compare its blob ID with `Requisitos`.
-4. **Verify diff coverage.** Reproduce each `Base` to `Punta` diff with `git diff --no-ext-diff --binary --full-index {base} {tip} -- . ":(top,literal,exclude){P}/progress.md"`. Verify the first base against the adoption or task-result history described in Step 4e of `aisy-implement-feature`. Walk the lots in plan order. Verify ancestry and that every intervening commit from an approved tip to the next base and from the last approved tip to `review_tip` changes only the literal progress path. Compare those intervals to the delivery ranges from Step 2. For each PR, use the merge base of the recorded base and head that defines its three-dot diff. For a merge-based fallback, check the feature-parent range from the verified common base in addition to the merge content check above. If the delivery range starts before the first reviewed base, inspect that prefix, allowing only the initial plan-folder preparation established by the import or adoption history. Implementation changes must be inside an approved interval. Later approved lots can change the same files again. Confirm every audited delivery is covered, then store `batch_review_{folder} = verified` with `review_tip` and the verified lot and round references. If any object, history, diff or identity check fails, set `pending` with its cause.
+An explicit earlier instruction can supply approval if it covers this verified proposal and the chosen actions. Even then, discard requires the user to specifically authorize the exact worktree and its displayed files after seeing them. Otherwise use this one confirmation and the native question mechanism above. Identify each choice and show how to reply with its identifier or free-form text. Never interpret an unspecified follow-up or discard as authorization. If the options cannot be resolved from the response, preserve what was not clearly approved and report why, without a second question. If the proposal is rejected or the group is not approved, stop before creating issues or removing anything.
 
 ---
 
-### Step 3 — Audit the alignment of the root specs
+### Step 6.8 — Apply the accepted decisions
 
-Audit each folder that has a delivery diff and a `verified` or `legacy` batch review outcome. Decide which rows below apply from that diff, using `plan.md`, `requirements.md` and `spec_impact_{folder}` as context. Always audit a root spec named in `spec_impact_{folder}` (even if it is not in the table), and `specs/tech-spec.md` when `design_decisions_{folder}` is not empty. A spec missing from `Spec impact` is still audited if the diff affects it.
-
-`specs/roadmap.md` is not part of this audit or of the Step 4 updates, even if `spec_impact_{folder}` names it: its only change is the `Status` cell edit of Step 6.7.
-
-Read the following root specs with `Read`:
-
-| File | Audit when… |
-|---------|-----------------|
-| `specs/product-spec.md` | The plan added user-visible functionality (feat) |
-| `specs/tech-spec.md` | The plan changed the stack, technical patterns, dependencies or architecture |
-| `specs/css-spec.md` | The plan modified styles, UI components or visual tokens |
-| `specs/ui-spec.md` | The plan added or changed screens, interactions or flows |
-| `specs/infra-spec.md` | The plan touched vercel.json, env vars, build scripts or integrations |
-| `specs/security-spec.md` | The plan modified auth, validations, proxies or permissions |
-
-For `spec` ∈ `product-spec`, `tech-spec` only, track `spec_status_{spec}_{folder}` with these assignment rules: if the row above does not apply to this plan, or the spec file does not exist on disk (see the "Optional specs" note), set it to `not_applicable`; if the subagent responds "ALIGNED — no changes needed", set it to `aligned`; if the subagent finds one or more misalignments, set it to `pending` (resolved in Step 4). This tracking is scoped to `product-spec.md`/`tech-spec.md` only (FR-002); the other 4 specs (`css-spec`, `ui-spec`, `infra-spec`, `security-spec`) keep today's behavior with no status variable.
-
-For each relevant spec, launch a `general-purpose` subagent with the following prompt:
-
-```
-You are a technical documentation reviewer. Your goal is to identify which sections of the spec are misaligned with the actual changes introduced by an already-completed plan.
-
-## Spec to review
-Path: {spec_path}
-Full content:
----
-{spec content}
----
-
-## Changes introduced by the completed plan
-Folder: specs/{folder}/
-Summary of changes:
-{context_{folder}}
-
-Delivery diff ({delivery_ref_{folder}}), the primary evidence of what changed. Read it with:
-{delivery_diff_cmd_{folder}}
-Files changed outside specs/:
-{list of files}
-
-{if spec_impact_{folder} exists:}
-Spec impact declared in the requirements (a starting point, check it against the diff):
-{spec_impact_{folder}}
-
-{if reviewing tech-spec.md and design_decisions_{folder} is not empty:}
-Architectural decisions from design.md, which will be deleted after this review:
-{design_decisions_{folder}}
-Report as a misalignment every decision that applies to the delivered code and is not recorded in this spec, with the text to add (include its rationale; do not link to design.md). For each decision you consider not applicable (superseded or not implemented), say why.
-
-Content of plan.md:
----
-{content of plan.md}
----
-
-{if requirements.md exists:}
-Content of requirements.md:
----
-{content of requirements.md}
----
-
-## Your task
-Identify ONLY the sections or lines of the spec that are misaligned with the actual changes. For each misalignment found, indicate:
-
-1. **Affected section**: name of the section or exact line
-2. **What it currently says**: literal excerpt
-3. **What it should say**: proposed updated text
-4. **Why**: in one line
-
-If the spec is fully aligned with the changes, respond: "ALIGNED — no changes needed."
-
-Do not propose cosmetic changes or improvements unrelated to the analyzed plan.
-Be conservative: only flag as misaligned what contradicts or ignores what the plan implemented.
-```
-
-Collect the results. If the subagent responds "ALIGNED", mark it and move on to the next one. A review that errors, could not read the diff or returns no verdict is incomplete (see Step 4.5).
+1. **Prepare the removals.** Revalidate the cleanup checkout and repeat the remote integration lookup from Step 0 before any issue creation or removal. Require the pinned commit to be an ancestor of the current integration tip and each candidate folder to have the same integrated tree as at the pinned commit. Preserve candidates whose tree changed and stop the operation if ancestry or the lookup cannot be verified. Revalidate each remaining folder's literal path, and the absence of local work the deletion would affect. Compare the folder's resolved location with the expected feature directory under `specs/`. Preserve a folder when its identity or contents cannot be verified or would discard local changes, and record the reason. A decision to discard changes in an associated execution worktree never applies to the cleanup checkout.
+2. **Create or verify the chosen follow-ups before any removals.** Use the verified target repository. Open an issue only for a remaining eligible folder explicitly selected for follow-up. Persist the intended marker before requesting creation. Include the omitted tasks, their available reasons, and the plan path at the pinned revision. For retry, use a stable marker keyed by the plan folder and its omitted task set in the issue body. Look in the exact repository for the marker across open and closed issues before any creation, including on recovery. Use an exhaustive lookup, following pagination, if search indexing or result limits could hide a just-created issue. Verify the repository, marker and task list before reusing one. If a creation result is uncertain, repeat verification before any attempt to create another issue. Preserve the pending request and stop for that folder when absence cannot be verified. A failed or ambiguous lookup or creation leaves that folder and its worktree in place, with the reason. Save verified URLs for the publication summary. The accepted direct-removal option needs no issue.
+3. **Remove approved folders.** Remove eligible folders only in the cleanup checkout and only after their preflight and any chosen follow-up have passed. List the tracked files from the pinned tree and delete them using literal file paths with `git --literal-pathspecs rm -- <files>`. Require the full staged and working state to match recorded removals. For a verified partial run, leave already staged deletions in place and proceed only with unremoved files from that same approved set. Never force Git to remove a changed file. Record and verify the outcome separately for each folder against its complete pinned file set. A partial set remains pending until verified in full. Finish this pass over the folders before considering removal of any worktree.
+4. **Retire associated worktrees.** For each distinct registered worktree, check the full set of associated folders recorded in Step 5, including folders that were kept or could not proceed. Require a verified complete deletion for every associated folder from this operation, including deletions recovered on a verified retry. If even one folder was kept, is pending or could not be verified, keep the worktree and record the affected folder and reason. Once the folder outcomes permit retirement, save the intended removal for the worktree’s exact identity and re-read the worktree registry and the worktree's branch, HEAD, common Git directory and inventory immediately before removal. Compare these with the proposal, including staged entries and file fingerprints for approved discard. Preserve the worktree if registration, canonical path, branch, HEAD, lock, prunable state, contents or other safety conditions changed, or if verification fails. Run the removal from the main checkout without changing its branch, working files or index. Repeat the execution-register validation and require the complete inventory, including register fingerprints, to match the proposal. When the register is the only ignored content, require an empty staged, unstaged and untracked status for all paths and an empty ignored check outside the exact literal exclusion `:(top,literal,exclude).aisy/execution`. Then use ordinary `git worktree remove "{absolute worktree path}"`, which also removes the verified ignored metadata. Use the same ordinary command for a worktree with an empty full inventory. Use a single `--force` only for a verified dirty worktree with specific approval to discard its unchanged, fully enumerated inventory. A failed ordinary removal does not grant authorization to force it. Never delete the worktree directory manually or delete its branch. Verify removal through the registry and filesystem and record the result once for that worktree, then report any failure or unexpected state without escalating. On retry, reconcile an already completed removal from that specific saved intent instead of repeating it. Continue with unrelated worktrees whose verification is still valid.
+5. **Carry results to publication.** Keep the pinned revision, each removed folder, and each kept folder with its reason. Include the associated worktree path, its verified outcome and reason when kept, and any verified follow-up URL. A kept worktree alone does not disqualify an independently safe folder deletion.
 
 ---
 
-### Step 4 — Update misaligned specs
-
-For each spec where the subagent detected misalignments, launch an available general-purpose subagent that can read and edit files with the prompt below. If the session cannot launch one, apply the same instructions yourself; the confirmation criteria after the prompt apply to your own result.
-
-```
-Update the spec {spec_path} to align it with the changes introduced by the completed plan.
-
-## Changes to apply
-{numbered list of misalignments detected in Step 3, with current text and proposal}
-
-## Rules
-- Use `Read` to read the file before editing it.
-- Use `Edit` to make each change surgically — never rewrite entire sections unless strictly necessary.
-- Update the `Updated` field in the spec's metadata block (format `YYYY-MM-DD`, today's date: {today}).
-- Do not add or remove sections that are not in the list of changes.
-- If the change is adding an item to a list, do it with a minimal Edit.
-- At the end, confirm which lines you edited.
-```
-
-For the two specs (`product-spec`, `tech-spec`) whose `spec_status_{spec}_{folder}` was `pending`, resolve it now: if the subagent confirms all listed changes were applied, with the edited lines enumerated and no reported errors, set it to `updated`; if the subagent reports it could not apply a change, hits an error, or its final response does not confirm the edits, set it to `failed`. This resolution feeds Step 6.5's gate (FR-004, FR-005) and does not apply to the other optional specs.
-
----
-
-### Step 4.5 — Record the audit result
-
-For each folder that entered Step 3, first check the design decisions: re-read `specs/tech-spec.md` and confirm that every applicable entry of `design_decisions_{folder}` is recorded there. `design.md` must not be deleted before this check passes. Preserve the `pending` status and reason set in Step 2 for deferred folders.
-
-Then set `audit_status_{folder}`:
-
-- `approved`: every relevant review in Step 3 completed against the delivery diff, and every applicable design decision is confirmed in `specs/tech-spec.md` (or there is none).
-- `failed`: a review in Step 3 is incomplete, or an applicable design decision could not be confirmed in `specs/tech-spec.md` (including when that file does not exist; suggest {invoke aisy-tech-spec}).
-- `pending`: no verifiable delivery diff or required batch approval (set in Step 2).
-
-Only `approved` folders continue to Steps 5-7. Keep every other folder and do not close its issue.
-
----
-
-### Step 5 — Confirm before deleting
-
-If any folder is eligible, first resolve the **Integration branch** and the publication route that Step 7 will follow, from the repository's instructions:
-
-- **Pull request**: the policy requires pull requests or forbids direct pushes to `{integration branch}`, or the branch is protected.
-- **Direct push**: otherwise. A repository with no remote only gets a local commit.
-
-Before deleting the folders, show the user the summary of what was done:
-
-```
-## Summary before deleting
-
-### Delivery audit
-- specs/{folder-A}/ — approved — {PR #N (URL), base {sha}, head {sha} | base {sha}, head {sha}}
-- specs/{folder-C}/ — {pending | failed}, folder kept — {missing evidence or unconfirmed decision}
-
-### Updated specs
-- specs/product-spec.md — {N changes}
-- specs/tech-spec.md — ALIGNED
-- ...
-
-### Folders eligible for cleanup
-- specs/{folder-A}/  ({N tasks completed)
-- specs/{folder-B}/  ({N tasks completed})
-
-### Publication
-{pull request into {integration branch} titled "{title}" | direct push to {integration branch} | local commit on {integration branch}}
-```
-
-List under "Folders eligible for cleanup" only folders whose audit is `approved`. If there is none, show the summary and stop without asking.
-
-Use `AskUserQuestion` to ask for confirmation:
-
-```
-Shall I record the deliveries, close the associated issues where applicable, remove the eligible folders, make the commit and publish it as shown above?
-```
-
-Options:
-- **Yes, proceed** — Close the applicable issues and record the deliveries before deleting the folders, committing and publishing
-- **Don't delete yet** — Close without deleting (the specs are already updated)
-
-If the user chooses not to delete, report that the specs are updated and stop.
-
----
-
-### Step 6 — Check which deliveries need a roadmap update
-
-Only work on confirmed folders with an `approved` audit and a `verified` or `legacy` batch review outcome. After confirmation, verify that the delivery references still identify the same commits. If the review tip or audited delivery changed or cannot be reverified, mark the folder `deferred` and report the changed or missing evidence before closing any issue, marking the row or deleting the folder. Re-read `specs/roadmap.md` before closing issues. Record a roadmap outcome for each folder:
-
-- `update_required`: the uniquely linked row has a writable `Status` cell and is eligible for recording a delivery.
-- `not_required`: there is no linked row, or the linked row is already `Done` or `Dropped`. Record the reason and preserve the row as written.
-- `deferred`: the association is ambiguous, a previously linked row can no longer be verified, or a linked row cannot be updated. Record the reason, preserve the folder and row, and skip its issue closure and deletion. Continue with the other folders.
-
----
-
-### Step 6.5 — Close issues on GitHub
-
-For each confirmed folder that was not deferred, record `issue_outcome_{folder}` for Step 6.7: `none` (no associated issue), `closed_now`, `already_closed` or `not_closed` (with the reason: alignment pending, state unreadable or close failed).
-
-For each of those folders where `issue_url_{folder}` is not `null`:
-
-0. **Alignment gate**: check `spec_status_product-spec_{folder}` and `spec_status_tech-spec_{folder}` for this folder. The issue may close only if **both** are in `{not_applicable, aligned, updated}`. If **either** is `failed`, skip steps 1-3 entirely for this folder, and instead append an entry to the `pending_alignment_folders` list (initialized empty once, before the per-folder loop) with the folder path, `issue_num_{folder}`, and the name(s) of the failed spec(s) (`product-spec.md` and/or `tech-spec.md`). Evaluate this gate independently for each folder. Its `not_closed` outcome defers a required roadmap update in Step 6.7, so that folder stays available for retry. If no status was assigned for a spec, treat it as `not_applicable`.
-
-If the gate above passed for this folder, continue:
-
-1. Check whether the issue is open:
-   ```bash
-   gh issue view {issue_url} --json state --jq '.state'
-   ```
-   If it returns `CLOSED`, set `already_closed` and skip steps 2 and 3. This avoids repeating a link or close comment during a retry. If the command fails, set `not_closed`, report the error and skip it.
-
-2. If it is open, build the link to the integration branch on the integration repository: `{repo_url}/tree/{integration branch}`, taking `{repo_url}` from `gh repo view {owner}/{repo} --json url --jq ".url"`. If it cannot be obtained, name the branch without a link.
-
-3. Close the issue with a comment that includes the summary of what was implemented:
-   ```bash
-   gh issue close {issue_url} --comment "$(cat <<'EOF'
-   ✅ Implemented and closed.
-
-   {context_{folder} — the 3-5 bullets of the summary of changes}
-
-   Specs reviewed: `specs/{folder}/`
-   Integration branch: [{integration branch}]({repo_url}/tree/{integration branch})
-   Delivery:
-   {delivery_ref_{folder}}
-   EOF
-   )"
-   ```
-   Set `closed_now` only if the command succeeds and the check of step 1 now returns `CLOSED`; otherwise set `not_closed`.
-
-If the alignment gate blocked a folder, set `not_closed`. If any issue fails to close, report the error but continue with the rest.
-
----
-
-### Step 6.7 — Record the delivery in the roadmap
-
-Run this after Step 6.5, only for folders with an `update_required` roadmap outcome from Step 6. Each failure in this step sets the outcome to `deferred` with its cause. Keep the folder and its delivery evidence for a retry, and continue with other folders.
-
-**1. Check that the row can be marked**, according to `issue_outcome_{folder}`:
-
-- `closed_now`: yes.
-- `not_closed`: defer the roadmap update and folder removal. Leave the row untouched.
-- `already_closed` or `none`: verify that the delivery is in `{integration branch}` (see **Integration branch**). First resolve a verified `{integration_tip}`:
-  - For a remote integration branch, use the remote named by repository policy, the branch's verified upstream, or the sole configured remote if it is the integration repository. Fetch the exact branch with `git fetch {remote} refs/heads/{integration branch}` and resolve `git rev-parse --verify "FETCH_HEAD^{commit}"` immediately. A failed fetch or an unresolved remote leaves integration unverified. Do not substitute a local branch or a stale remote-tracking ref.
-  - If the repo has no remotes and local integration is supported, or repository policy explicitly identifies a local integration branch, resolve its exact local ref with `git rev-parse --verify "refs/heads/{integration branch}^{commit}"`. Use that commit only if the ref exists and the repository's rules permit local integration.
-
-  Then check `delivery_ref_{folder}` using that tip:
-
-  - With a PR, `gh pr view {pr} --json state,mergedAt,baseRefName,mergeCommit` must show `MERGED`. Verify that it merged directly into the intended integration branch on the integration repository, or that `git merge-base --is-ancestor {merge_commit} {integration_tip}` succeeds. Every delivery PR must pass.
-  - With base and head commits, require `git merge-base --is-ancestor {head} {integration_tip}` to succeed.
-
-  If the check fails or cannot be run, leave the row untouched and report that integration is not verified.
-
-**2. Edit and verify only the `Status` cell.** Re-read `specs/roadmap.md` and check that the same row still resolves uniquely and remains writable. If it is already `Done` or `Dropped`, record `not_required` and preserve its status and date. Otherwise replace the eligible cell with `✅ Done YYYY-MM-DD` (today's date), using one minimal `Edit` per row and leaving every other cell, row, phase header and the `Updated` field unchanged. The same applies to a roadmap in the older format. Re-read the file and verify the saved `Done` cell before setting the outcome to `recorded`. If the link cannot be reverified or the change cannot be saved and confirmed, defer deletion with the reason.
-
----
-
-### Step 6.8 — Remove folders whose delivery is recorded
-
-Only remove confirmed folders with an `approved` audit and an outcome of `recorded` or `not_required`. For a linked row, re-read it before removing its folder and verify that it still resolves uniquely as `Done` or `Dropped`. Keep the folder and report what to retry if this check fails or its required roadmap update is deferred.
-
-Before removing an eligible folder, verify that its resolved path is the selected feature directory under the repository's `specs/`. Keep a temporary copy of its audit inputs (`plan.md`, `requirements.md`, `design.md`, `verification.md` and `progress.md` when present) until removal is confirmed. If the copy cannot be made, keep the folder and report the failure. Run in **PowerShell**:
-
-```powershell
-Remove-Item -Recurse -Force -LiteralPath "specs/{folder}" -ErrorAction Stop
-```
-
-Confirm that the directory itself no longer exists, then discard the temporary copy. If removal fails or is partial, record the failure, preserve the `Done` row, and restore only the missing audit inputs without overwriting existing files so the folder can be retried. If restoration fails, keep the temporary copy and report its path. On a retry, do not repeat a successful issue close or rewrite a `Done` row.
-
----
-
-### Step 6.9 — Offer to close the phase
-
-Ask once, after recording deliveries and attempting to remove eligible folders. Ask only if a row marked in this run belongs to the phase whose `**Status**` is `🟢 Active` and that phase has no row left in `Planned` or `Specified`. This includes Phase 0 even though its heading uses `🧪`. A removal failure does not undo a verified `Done` write or suppress the question. If the phase closes, a retry treats an ID found only in `Closed phases` as having no linked row under Step 2. Carry on with removal after the usual audit and confirmation, preserving the history and skipping closure of an issue that is already closed. A retry without a newly marked row does not ask about closing the phase again. Do not ask for a roadmap in the older format. Use `AskUserQuestion`:
-
-```
-{Phase name} has no pending deliveries. Do you want to close it?
-```
-
-Options:
-- **Close the phase** — Condense it into Closed phases
-- **Keep it open** — Leave the phase active
-
-If the user chooses to close it, run {invoke aisy-roadmap} in update mode with the user-selected `Close the active phase` action and the selected phase number. The roadmap skill skips action selection and presents its proposed file change for confirmation before writing. Then return here and continue with Step 7 without showing its next-step suggestion.
-
----
-
-### Step 7 — Commit and publish
-
-Build the commit message listing the deleted folders and the modified specs (including `specs/roadmap.md` if Step 6.7 edited it, even if a subsequent removal failed). If there are no cleanup changes, skip the commit and publication.
-
-Before committing, make sure that only the cleanup will be published. With a remote, run `git fetch {remote} refs/heads/{integration branch}` and require `git rev-list FETCH_HEAD..HEAD` to print nothing. If the fetch fails or there are other commits, leave the changes uncommitted, report it and stop. Then, according to the route confirmed in Step 5:
-
-- **Pull request**: create a working branch before committing, named as the repository's rules require (for example `chore/clean-specs-{YYYYMMDD}`): `git switch -c {cleanup_branch}`.
-- **Direct push** or **local commit**: the current branch must be `{integration branch}`. If it is not, ask the user how to proceed before committing.
-
-Add a `Co-Authored-By` trailer, as the last line after a blank line, only if the current session provides verifiable attribution for this execution (the exact name and email) and the repository's policy permits it. Otherwise omit it. Never guess a model name or email, or copy them from earlier commits.
-
-Stage only what this run changed: the deleted folders that had tracked files, the specs edited in Step 4, and `specs/roadmap.md` if Step 6.7 or 6.9 edited it. Never run `git add -A` without paths or `git add .`: other untracked or modified files in the repository stay out of the commit. Before committing, `git diff --cached --name-only` must list only files under those paths; if it lists anything else, leave the index as it is, report it and stop.
-
-```powershell
-git add -A -- "specs/{folder-A}" "specs/{folder-B}" "specs/tech-spec.md"
-git diff --cached --name-only
-```
-
-```powershell
-git commit -m "$(cat <<'EOF'
-chore: clean up completed folders and update specs
-
-Deleted folders:
-{list of folders, one per line with a dash}
-
-Updated specs:
-{list of modified specs, one per line with a dash; omit if none}
-EOF
-)"
-```
-
-In PowerShell, use a here-string `@'...'@`:
-
-```powershell
-git commit -m @'
-chore: clean up completed folders and update specs
-
-Deleted folders:
-- specs/{folder-A}
-- specs/{folder-B}
-
-Updated specs:
-- specs/tech-spec.md
-- specs/infra-spec.md
-'@
-```
-
-Then publish. A local commit needs nothing else.
-
-**Direct push:**
-
-```powershell
-git push {remote} "HEAD:refs/heads/{integration branch}"
-```
-
-**Pull request:** push the working branch and open the PR against the integration branch:
-
-```powershell
-git push --set-upstream {remote} {cleanup_branch}
-gh pr create --repo {owner}/{repo} --base "{integration branch}" --head {cleanup_branch} --title "{title}" --body-file {pr_body_file}
-```
-
-Take the title format from the repository's policy, using the prefix it assigns to maintenance changes (for example `chore: clean up completed folders and update specs` where `chore:` is defined, as in My AIsy Toolkit). The body lists the deleted folders and updated specs and cites each associated issue as `Refs #N` (full URL if it belongs to another repository), without closing keywords. Do not merge the PR. If it cannot be created, report the error with the pushed branch, base, title and body so the user can open it.
-
-If a push fails (for example, due to divergence or branch protection), inform the user with the exact error and stop — do not do `--force`.
+### Step 7 — Verify and publish a single maintenance PR
+
+1. **Validate the full staged diff.** Recheck the checkout's exact branch and baseline. If faithfully resuming an existing commit from the saved intent, verify it in point 2 without staging or committing again. Parse `git diff --cached --name-status --no-renames -z {integration_tip} --` without a limiting pathspec. Require each entry to be `D` and the exact path set to equal all pinned tracked files under the folders actually removed. Check for conflicts, remaining unstaged changes, untracked or ignored files and unexplained state. When there are no deletions and no existing verified cleanup commit, finish without a commit or PR. If there is a mismatch, preserve the checkout and report it.
+2. **Record and recheck the commit.** Record the expected tree from `git write-tree`, parent and subject before committing. Recheck that the approved index is unchanged. Commit the verified index with hooks enabled and a `chore:` subject. Verify the checked-out branch, the sole parent (`{integration_tip}`), the exact tree and subject, and the complete unfiltered diff from the pinned commit, with the same status and exact-path checks. Require a clean checkout. On retry, reuse a commit only if its branch, parent, exact staged-tree result and operation match the saved intent. Record the verified commit before publishing.
+3. **Look up the exact PR before push or creation.** Use the target repository, exact head repository and branch and integration base. Include all states in the lookup and follow pagination. Compare the PR's head and base, head commit, title and body. Reuse an open PR only if it matches the verified cleanup and its body records the same removed and kept folders, reasons and follow-up links. A verified merged PR for that commit and base is a completed delivery, including when its head branch has been deleted. A closed-unmerged PR, conflicting head, base, commit, body or multiple candidates requires review. Never open a second PR for this operation.
+4. **Revalidate the target base.** Check the current integration ref using the verified remote snapshot procedure from Step 0. Require the pinned commit to be the merge base with the cleanup commit, and verify that the trees under all folders being removed have the same paths, modes and blob IDs on the current integration tip as on the pinned commit. Compare the full three-dot PR diff with no path filter, using `git diff --name-status --no-renames -z {current_integration_tip}...{cleanup_commit} --`. Require exactly the verified deletions. If the base changed within those folders, the ancestry is different, or verification fails, repeat the read-only PR check in case integration raced with a merge. Otherwise preserve the branch and stop for review. A verified already-merged PR under point 3 establishes previous delivery even when the current integration tree reflects its deletions.
+5. **Publish only the cleanup branch.** Confirm the remote branch is absent or points to the exact cleanup commit. When absent, push the explicit cleanup ref without force and verify the resulting remote ref equals the cleanup commit. If push fails or the remote is different, report the exact error and preserve the checkout. If no PR exists, prepare the title (for example `chore: clean up completed plan folders`) and a body naming the pinned integration commit, removed folders, kept folders with their reasons, worktree outcomes and verified follow-up links. Use the explicit base and head and a body file. Recheck the lookup and base immediately before creating the PR. If creation returns an uncertain result, look up the exact PR again before any retry. Verify the resulting PR's URL, head, base, commit, title and body, and record its URL. Keep the worktree available on failures. Do not merge the PR.
 
 ---
 
 ### Step 8 — Final summary
 
-```
-## Cleanup completed
-
-Folders deleted: {N}
-{list}
-
-Folders kept for retry: {N}
-{one line per folder with the deferred roadmap or removal reason, and recovery copy path if needed}
-
-Delivery audit:
-{one line per selected folder: "specs/{folder}/ — {approved | pending | failed} — {delivery_ref_{folder}, or what is missing}"}
-
-Specs updated: {N} / {total audited}
-{list with number of changes per spec}
-
-Issues closed: {N}
-{list: "#NNN — title"}
-
-Specs pending alignment: {N}
-{one line per entry: "specs/{folder}/ — issue #{issue_num} kept open — pending: {comma-separated failed spec names}"}
-
-Roadmap:
-{one line per selected folder: "specs/{folder}/ — {row ID} → ✅ Done YYYY-MM-DD" or "specs/{folder}/ — not marked — {audit not approved | no roadmap | no linked row | ambiguous row (IDs) | issue not closed | integration not verified | roadmap write not confirmed | row already Done or Dropped}"}
-Phase: {closed: name | kept open by choice | no closing question}
-
-Commit: {short hash} — {message}
-Publication: {✅ {integration branch} updated | PR {url} into {integration branch}, awaiting merge | local commit only | pending — reason}
-```
-
-The "Specs pending alignment" section is populated from the `pending_alignment_folders` list built in Step 6.5; omit the section entirely when that list is empty. The "Issues closed" count must exclude any folder listed in "Specs pending alignment".
-
-If the user chose not to delete in Step 5: omit the folders section and the commit.
-
-After the summary, close with:
-
-```
-✅ Done. Suggested next step, pick one:
-
-A) ❓ {invoke aisy-clarify} {updated spec paths} to close gaps and sharpen the definition.
-B) 🎯 {invoke aisy-specify-feature} to start the next feature.
-```
-
-Replace `{updated spec paths}` with the specs actually updated in this run. If none was updated, show only the B line, without its letter and without "pick one".
-
-Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
-
-This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
-
----
-
-### Notes
-
-- **Only delete what is fully resolved**: a plan with any `[ ]` or `[blocked]` task, or with no identified tasks, is never cleaned up (Step 0). A folder whose delivery audit is not `approved` is never deleted (Step 4.5).
-- **Do not modify specs for changes that do not come from the plan**: the audit is surgical, not a general refactor.
-- **Today's date**: get the current date with `Get-Date -Format "yyyy-MM-dd"` before starting.
-- **Optional specs**: if any of the specs listed in Step 3 does not exist on disk, skip it silently.
-- **One subagent per spec**: do not try to audit multiple specs in the same subagent.
-- **Issue not found**: if there is no `issue_url` for a folder, silently skip the closing step for that folder. Its roadmap row can still be marked through the integration check of Step 6.7.
-- **Roadmap edits**: this skill only changes the `Status` cell of the linked row (Step 6.7). Closing a phase belongs to the `roadmap` skill.
-- **Alignment gate scope**: the Step 6.5 gate only blocks issue closing on an explicit `failed` status for `product-spec.md`/`tech-spec.md`. When issue closure is needed to record a linked row as delivered, this also defers that folder's deletion in Step 6.8.
+Report the integration revision used for discovery, the folders removed and kept with reasons, associated worktree outcomes, verified follow-up links and the publication result with its PR URL when available. If an operation is pending, report the exact verified branch, cleanup worktree and unresolved step.

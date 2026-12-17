@@ -1,6 +1,6 @@
 ---
 name: aisy-implement-feature
-description: Orchestrator that runs plan.md files in isolated Git worktrees by default (up to 2 workers), or sequentially outside Git or in the current checkout on request. Resolves dependencies and marks tasks [x] or [blocked] with retry logic. Trigger when the user says "implement-feature", "develop plan", "ejecuta el plan", "implementa el plan", "desarrolla el plan", or invokes /aisy-implement-feature.
+description: Runs plans in isolated Git worktrees by default (up to 2 workers), or sequentially outside Git or in the current checkout on request. Resolves dependencies, retries tasks, and reviews lots. Git delivery includes specification alignment before publication, retains the worktree for review, and links the verified source issue for closure on merge when applicable. Trigger when the user says "implement-feature", "develop plan", "ejecuta el plan", "implementa el plan", "desarrolla el plan", or invokes /aisy-implement-feature.
 ---
 
 ## Codex question fallback
@@ -19,7 +19,7 @@ Detect the language of the user's initial (or most recent) message and conduct t
 
 ## Instructions
 
-As the **orchestrator**, select the environment before discovering plans, resolve their declared dependencies, confirm the selection, dispatch subagents per task, persist each result and manage retries and blocks.
+As the **orchestrator**, select the environment before discovering plans, select the plans, resolve their declared dependencies, dispatch subagents per task, persist each result and manage retries and blocks.
 
 Use an **isolated worktree** per plan by default, even for one plan. Only interactive runs may use the **current checkout** on explicit request or a verified **local folder** outside Git. Both exceptions run sequentially.
 
@@ -136,9 +136,7 @@ echo ".worktrees/" >> <R>/.gitignore
 
 ### Step 1 — Plan selection
 
-**Always** present the plans with `AskUserQuestion` (multiSelect: true), even if there is only one. The user must explicitly confirm which plans they want to run.
-
-**1. Present the selectable plans** with `AskUserQuestion`:
+**1. Select from the plans offered by Step 0.** With no selectable plans, report what was found and why none can run, then stop as described in Step 0. With exactly one selectable plan, select it automatically in its classified mode (including recovery or finalization only) and proceed to dependency resolution without asking for selection or confirmation. With multiple selectable plans, ask which to run with `AskUserQuestion`:
 
 - `question`: `"Which plan(s) do you want to develop?"`
 - `header`: `"Plans"`
@@ -432,6 +430,21 @@ When stopping for review, report the worktree path, `git -C <W> status --short` 
 
 After resolving any interrupted result, read `{worktree_path}/specs/<folder>/plan.md` again from the same worktree and adopt it for batch review using Step 4e. Count only lines with a valid `Txx` ID. Tell the user how many tasks there are in total and how many are completed. Use Step 4e to select the first lot in file order that still needs work or approval. Within it, choose the first `[ ]` or ordinary `[blocked]` task. A recorded `[blocked]` remains pending on a new run and its `Reason` is part of the task context. For a judge blocker, follow the reopening rules in Step 4e first. If recovery just committed a `[blocked]` result, stop this run without dispatching it. If there are no pending tasks, complete any pending reviews before finalization.
 
+#### Specification alignment in Git execution
+
+Recheck the committed plan under **Identify the specification-alignment task** below before task selection and review. For a plan with an alignment task, schedule it in file order as the last task of the last lot. Run it on the declared feature branch through Steps 4a-4d, after the earlier tasks have resolved. Use the committed requirements' `Spec impact` inventory as a starting point. Compare the changes actually implemented with the product and technical specifications, the linked roadmap item and any other affected specifications. Resolve the roadmap row by its stable `Roadmap Item:` ID or, for a historical feature without that header, by an exact and unique match to its canonical issue URL. If the delivered work completes that item, update only its `Status` cell to `✅ Done YYYY-MM-DD` on the feature branch. Preserve any existing `Done` or `Dropped` status and date. Record the updates and evidence of documents already aligned or the reason a linked item is absent or ambiguous. Require a verified `[x]` result for the task and include its changes in the final lot review. If the task is missing when required, misplaced or marked `[-]`, apply **Resolve an alignment inconsistency** below. A plan with verified historical provenance may start or resume its existing tasks and reviews under the usual Step 4 rules. Check that all identified tasks are resolved at finalization.
+
+**Identify the specification-alignment task (read-only).** Read the plan and requirements at the checked commit. Identify the task by its required work, independent of title or task ID. Apply the same position, scope and evidence checks to a plan containing that task even if it has no marker. If the current preamble contains the exact line `Spec alignment: required`, require it exactly once and require the task. Also inspect reachable Git versions of this plan on the declared branch by its path and ID, following a verified prior path or committed import source when applicable. If a prior version of the same plan adopted the marker, a missing current marker is an inconsistency. Stop for plan correction. A prior alignment task in the same plan also prevents treating a version that lacks that task as historical.
+
+A plan with neither the marker nor the task qualifies for the historical exception when its origin is verifiable through either route:
+
+- **Historical v1.** Identify a reachable revision of the same plan from before the alignment contract. Verify the bundled planner at that revision where the project and toolkit share repository history, or use committed provenance that ties that plan revision to an identifiable release or commit of the old planner. Inspect the planner revision to confirm that the alignment requirement was absent.
+- **Migrated v0.** Identify the source v0 and the resulting v1 migration in Git history, or use committed migration evidence that identifies the source contents and the authorized conversion. Verify continuity using the feature branch, plan folder and requirements. Compare the source and converted tasks as in `aisy-clarify` Step 1m, including retained order, states and mapping to `Txx`. A faithful migration following Step 1m qualifies even when performed after the alignment contract took effect.
+
+For either route, trace the verified origin to the plan at the checked commit. Confirm that existing tasks remain identifiable in order and that later changes to their text, states or evidence and any added tasks are supported by task results or documented authorized edits. A date, a missing marker by itself, or an unsupported migration or version label is insufficient. Report the verified origin and planner or migration revision when applying the exception.
+
+**Resolve an alignment inconsistency.** If the marker, task or provenance cannot be verified, preserve the current plan and report the concrete discrepancy. In interactive mode obtain explicit authorization for the correction. Use {invoke aisy-plan-feature} to regenerate an entirely pending plan when its regeneration rules allow it. For a started plan, use {invoke aisy-clarify} Step 1p to restore the missing marker or task from verified history or to add the required marker and a final pending alignment task, as applicable. Preserve existing IDs, task order, completed task blocks and evidence. If restoring the task cannot meet those rules, stop for reconciliation. Revalidate the authorized correction in the committed plan and recheck affected lot approvals before resuming. In parallel return `FINAL_STATUS: NEEDS_REVIEW` for the coordinator to obtain authorization. In unattended mode return `blocked` with the reason.
+
 #### Check execution conflicts
 
 On every run and resumption, before acting on the next task, retry, correction or Step 4e review, compare it with the current plan across lots, requirements, any `design.md`, recorded decisions and completed work. Check for execution conflicts defined in Step 5a of `aisy-plan-feature` even without a migration warning. Allow earlier independent work in file order. Stop this plan at the first affected action, without skipping ahead or changing task states. Other plans still use only Step 1's explicit `depends_on` rules.
@@ -650,15 +663,19 @@ The plan's writer handles this step in both modes. Resolve the real plan from it
 
 Only publish when the declared branch is checked out, the valid v1 plan in `HEAD` has at least one identified task, all identified tasks are `[x]` or `[-]`, and Step 4e verifies any required approvals at `HEAD`. The index and working tree must be clean according to `git -C <W> status --porcelain=v1 --untracked-files=all`. If a task or review is pending or blocked, a commit failed, or there are local changes, keep the worktree and report the condition without publishing.
 
+Apply Step 4's **Identify the specification-alignment task** at the delivery commit. For a plan with that task, verify its committed `[x]` result and Step 4c evidence. Its evidence must account for the product and technical specifications, the linked roadmap item and any other affected specifications, including documents already aligned and any absent roadmap link. Verify that every required update is included in the reviewed delivery commit and the PR diff. For a plan with verified historical provenance and no alignment task, require at least one identified task, every identified task resolved and any required reviews verified at the delivery commit. Report the provenance evidence for the exception in the delivery summary. This check is read-only, including during discovery and finalization-only selection.
+
 Resolve the push remote, target repository, PR base and allowed title prefixes from the repository's instructions and any base explicitly selected for this delivery under those rules. If the repository does not specify a base, verify the target remote's default branch on the remote itself; a cached `origin/HEAD` alone does not verify it. For example, on GitHub use `gh repo view <target-repo> --json defaultBranchRef --jq ".defaultBranchRef.name"`. Check that the selected base exists on the target remote and differs from the plan's `branch`. If the default branch cannot be verified or any destination is ambiguous, ask before pushing or opening a PR in sequential mode or return `FINAL_STATUS: NEEDS_REVIEW` in parallel mode. Keep the worktree.
 
-For the discovery check in Step 0, use only read operations and skip any prompt. A verified delivery is an open PR with compliant title and body, the correct repository and base and the completed commit as its head, with the same commit at the published branch. A merged PR for the completed commit into that base also verifies delivery when the head branch has been removed. Otherwise leave delivery unverified.
+For the discovery check in Step 0, use only read operations and skip any prompt. A verified delivery is an open PR with compliant title and body, the correct repository and base and the completed commit as its head, with the same commit at the published branch. A merged PR for the completed commit into that base also verifies delivery when the head branch has been removed. Apply the Step 5b issue-link check to an open PR. For a historical merged PR, recognize the previous non-closing convention when the recorded PR otherwise verifies delivery. Otherwise leave delivery unverified.
 
 #### 5b. Publish the branch and open or reuse its PR
 
-Take the PR title from the plan's `title` with the prefix required by the repository for this change. In My AIsy Toolkit the prefixes are `release:`, `feature:`, `fix:` and `chore:`, and changes go to the integration branch through a PR. Prepare the body with the completed lots and a link or path to `<P>/plan.md`. When the plan's frontmatter has a non-null `issue`, cite it as `Refs #N` if it belongs to the target repository. Use its verified canonical `Source Issue:` URL for a cross-repository reference. If the issue's repository cannot be verified, report the missing linkage. Keep the issue open for `aisy-clean-feature`. Avoid closing keywords in the title or body and avoid any PR association that would close the issue on merge. If the outgoing commits or an existing PR contain a closing reference to that issue, flag it for review and preserve the branch as it is.
+Take the PR title from the plan's `title` with the prefix required by the repository for this change. In My AIsy Toolkit the prefixes are `release:`, `feature:`, `fix:` and `chore:`, and changes go to the integration branch through a PR. Prepare the body with the completed lots, a commit-pinned link to `<P>/plan.md`, the delivered specification updates or their evidence, and links to any recorded follow-ups for deferred checks or work. Keep these delivery and follow-up references readable after the plan folder is removed. Use ordinary references for issues that this PR leaves open.
 
-1. Check for an existing PR for this exact head repository and branch against the resolved base. For GitHub use `gh pr list --repo <target-repo> --head <branch> --state all --json number,state,headRefName,headRepository,headRepositoryOwner,headRefOid,baseRefName,closingIssuesReferences,title,body,url` and compare the returned repositories and refs. Reuse an open PR with the correct base and a compliant title and body, after checking that its closing issue references exclude this issue. If a PR for the completed commit is already merged into that base, report its URL, keep the worktree and stop without recreating a deleted branch. If the existing PR has a conflicting base or the PR for this commit was closed without merging, report it and keep the worktree for review.
+When `issue` is non-null, read the canonical `Source Issue:` URL from the committed requirements and verify the issue's repository and number against that URL and the plan's frontmatter. Report missing or mismatched linkage and stop for review. In the PR body, add `Closes #N` for an issue in the target repository or `Closes OWNER/REPO#N` for a verified issue in another GitHub repository. On GitHub, verify that the PR base matches the repository's default branch, including when the base was specified explicitly, because GitHub interprets these keywords only on PRs targeting that branch. For a base or host where closure on merge cannot be verified, report that limitation and stop for review. When there is no canonical issue, omit the closing reference. Inspect the outgoing commits for closing references and stop if any would close an issue outside the verified delivery scope.
+
+1. Check for an existing PR for this exact head repository and branch against the resolved base. For GitHub use `gh pr list --repo <target-repo> --head <branch> --state all --json number,state,headRefName,headRepository,headRepositoryOwner,headRefOid,baseRefName,closingIssuesReferences,title,body,url` and compare the returned repositories and refs. Reuse an open PR with the correct base and a compliant title. If its body needs the delivery details or the canonical closing reference, preserve existing content and update only those details. Stop for review if the existing PR has conflicting closing references. If a PR for the completed commit is already merged into that base, report its URL, keep the worktree and stop without recreating a deleted branch. If the existing PR has a conflicting base or the PR for this commit was closed without merging, report it and keep the worktree for review.
 2. Push only the declared feature branch and record its upstream. Verify that `git -C <W> rev-list --count "@{u}..HEAD"` returns `0` and that the remote branch points to the completed commit. Use a push without force.
 
    ```bash
@@ -666,27 +683,17 @@ Take the PR title from the plan's `title` with the prefix required by the reposi
    git -C <W> ls-remote --exit-code <push-remote> "refs/heads/<branch>"
    ```
 
-3. If there is no matching PR, open one with the explicit head and base. Use the already pushed branch as the head. Verify the resulting PR's URL, head, base, head commit and closing issue references before recording delivery.
+3. If there is no matching PR, open one with the explicit head and base. Use the already pushed branch as the head.
 
    ```bash
    gh pr create --repo <target-repo> --head <head> --base <base> --title "<type>: <title>" --body-file <pr-body-file>
    ```
 
-4. Report the PR URL. If push, PR lookup, creation or verification fails, stop before the next operation. Report the exact failure and leave the worktree available.
+4. For both newly created and reused PRs, verify the URL, repository, head, base, head commit and body. Confirm that GitHub reports the canonical issue in `closingIssuesReferences` when one is expected and that this delivery creates no unexpected closing links. Use the same repository and issue number for all comparisons. Report the PR URL and the issue that will close on merge, when applicable. If push, PR lookup, update, creation or verification fails, stop before the next operation. Report the exact failure and leave the worktree available.
 
-#### 5c. Retire only a clean, published worktree
+#### 5c. Keep the execution worktree for PR review
 
-Solo en modo aislado. En la copia actual, incluso si es un worktree vinculado, conserva la carpeta y su registro tras la publicación. Pasa directamente a Step 5d e indica la ruta conservada.
-
-After verified publication and after the task agents have ended, confirm that `<W>` is still the expected registered worktree for the plan's branch. Resolve its absolute path and compare it with the path selected in Step 2 and the current `git -C <R> worktree list --porcelain`. Preserve the worktree if the path differs, it is locked, its branch or commit has changed, or inspection fails.
-
-Justo antes de retirar el worktree, comprueba los cambios y ficheros sin seguimiento con `git -C <W> status --porcelain=v1 --untracked-files=all` para todas las rutas. Comprueba los ignorados con `git -C <W> status --porcelain=v1 --untracked-files=all --ignored -- ":(top,literal,exclude).aisy/execution"`. Conserva el worktree e informa si falla alguna comprobación o si se lista algún cambio o fichero. Así se excluye únicamente `.aisy/execution` de la comprobación de ignorados. Si las dos salidas están vacías, ejecuta la retirada desde el repositorio principal.
-
-```bash
-git -C <R> worktree remove "<W>"
-```
-
-If Git rejects removal, report its output and the observed directory and registration state. Verify successful removal through the worktree list and retain the published branch. Development processes are outside this Git cleanup step.
+After verifying publication, preserve the execution directory and its Git worktree registration in both isolated and current-checkout modes. Report the absolute path for review. Once the feature PR is merged, `aisy-clean-feature` handles removal of eligible plan folders and associated worktrees.
 
 #### 5d. Final summary (per plan)
 
@@ -698,7 +705,8 @@ If Git rejects removal, report its output and the observed directory and registr
 - Blocked tasks: N (with the reason)
 - Remaining pending tasks: N
 - PR: {url or the reason it is pending}
-- Worktree: {removed or retained path and reason}
+- Issue: {canonical issue that closes on merge, or linkage status}
+- Worktree: {retained path and reason}
 ```
 
 If this was the only plan in the run, close with the next-step block described at the end of Step 6. Print it once, after the plan is complete and its PR is verified.
@@ -719,7 +727,7 @@ After processing all the selected plans, show a consolidated summary:
 | {folder-A} | N/M | N | {url or —} |
 | {folder-B} | N/M | N | {url or —} |
 
-Worktrees removed: {list}
+Issues closing on merge: {canonical issues by plan, where applicable}
 Worktrees retained: {paths and reasons}
 ```
 
@@ -732,7 +740,7 @@ Then close with:
 ```
 ✅ Done. Suggested next step:
 
-🧹 {invoke aisy-clean-feature} to sync the specs, close the issue and delete the feature folder.
+🧹 After the feature PR is merged, run {invoke aisy-clean-feature} to remove completed plan folders and their eligible execution worktrees.
 ```
 
 Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.

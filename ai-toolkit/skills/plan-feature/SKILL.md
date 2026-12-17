@@ -1,6 +1,6 @@
 ---
 name: aisy-plan-feature
-description: Given a requirements.md path, evaluates gaps, asks up to 3 critical questions if needed, discovers the repo's native agents, then generates a plan.md through the planner subagent or an available fallback, attributing tasks to the best-fitting invocable agent (`@agent`). Trigger when the user says "plan-feature", "genera el plan", "planifica esta feature", "crea el plan.md", or invokes /aisy-plan-feature.
+description: Uses the requirements.md path or discovers the requirements, asks up to 3 critical gap questions if needed, and generates a numbered plan.md with tasks assigned to suitable native agents. The last task aligns specifications with the implemented delivery. Trigger when the user says "plan-feature", "genera el plan", "planifica esta feature", "crea el plan.md", or invokes /aisy-plan-feature.
 ---
 
 ## Codex question fallback
@@ -25,9 +25,11 @@ Follow these steps in order. **The planner** means whoever generates the plan, a
 
 The user may pass the path to the `requirements.md` as an argument to the skill, or mention it in their message.
 
-- If a path was provided, use it directly.
-- If none was provided, use `Glob` to search for all `specs/*/requirements.md` and ask the user which one they want to plan with `AskUserQuestion` (a single question, options = the paths found).
-- If no `requirements.md` exists under `specs/`, inform the user and stop.
+- If a path was provided, use it directly and skip discovery.
+- Otherwise use `Glob` to find all `specs/*/requirements.md`, including features without a `plan.md`.
+  - With no matches, inform the user and stop.
+  - With exactly one match, use it and continue without a selection or confirmation question.
+  - With multiple matches, ask which file to use with `AskUserQuestion` (one question with the paths found as options).
 
 Read the selected `requirements.md` with `Read`.
 
@@ -38,15 +40,23 @@ Then derive the plan metadata from it (the requirements prevail over any earlier
 - `roadmap`: the literal ID in `Roadmap Item:` (`^[FP]\d+\.\d+$`), or `null`.
 - `branch`: the value of `Feature Branch:`.
 - `id`: an existing v1 plan keeps its `id`. Otherwise, if the `specs/{folder}/` name is a valid v1 ID, use it. If it is not (for example an older numbered folder such as `005-estado-fiable-...`), propose `YYYYMMDD-slug` with the date from `Created:` in the requirements and the slug rules of Steps 2–3 of `aisy-specify-feature` (transliteration, collisions, at most 40 characters), keeping the historical folder path and branch. If `Created:` is missing, ask the person for the creation date before proposing the ID.
-- `title`: the text of the `# ` heading of `requirements.md`. Always write it as a single-quoted YAML string and double each apostrophe within the value. For example, `Owner's fix # later` becomes `title: 'Owner''s fix # later'`.
-- `depends_on`: a list of plan IDs, each verified by ID against existing plans before being recorded; `[]` if none.
+- Feature name: the text of the `# ` heading of `requirements.md`, with any leading feature-number prefix removed once. Keep its spaces, accents and punctuation. Derive `title` after classifying the existing plan.
+- `depends_on`: preserve an existing v1 plan's dependency list unless the user changes it. Verify each ID against existing plans before recording it. Use `[]` for a new plan with no dependencies.
 
 Check whether `specs/{folder}/plan.md` already exists:
 
 - **v1 (frontmatter `aisy_plan: 1`) with any task in a state other than `[ ]`**: keep it, do not overwrite it, and refer the user to {invoke aisy-clarify} to edit it. Stop and show no success block.
 - **v0 (no frontmatter)**: read it on a best-effort, read-only basis. If any checkbox is already marked, do not overwrite it and refer the user to {invoke aisy-clarify}, which offers the authorized v0 to v1 migration; it is not done here. Stop and show no success block.
 - **`aisy_plan` greater than 1**: skip it with a warning and do not modify it. Stop and show no success block.
-- **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements. If resolving alternatives would discard an existing task, preserve the plan and route the change through {invoke aisy-clarify} Step 1p.
+- **Only `[ ]` tasks**: it may be regenerated. If its frontmatter disagrees with the requirements, report the discrepancy and use the requirements. If an existing v1 plan and the requirements declare different branches, stop and ask to reconcile the identity before regenerating. If resolving alternatives would discard an existing task, preserve the plan and route the change through {invoke aisy-clarify} Step 1p.
+
+For a new or regenerated plan, derive the visible title independently of its canonical ID, branch, folder and dependency links:
+
+- Read the effective `specs/*/plan.md` copies for the project using the published v1 reading precedence. Count each plan once. From each decoded v1 `title`, collect its leading positive feature number (`f`, at least two digits, then `-`). A historical title without a prefix does not reserve a number. Compare numbers as integers.
+- Keep the number of the selected plan when regenerating it and it already has one. If another plan uses that number, report the collision and preserve both plans for resolution. Otherwise assign the largest recorded number plus one, or 1 when no numbers are present. Regeneration of an unnumbered plan uses this same allocation.
+- Format the number with at least two digits and join it to the feature name as `fNN-<name>`. If the requirements heading already starts with a feature number, replace that prefix with the retained or allocated number. If it already agrees, keep it once. Write the same visible title in YAML and in the plan heading. Single-quote the YAML string and double each apostrophe. For example, `f01-Owner's fix # later` becomes `title: 'f01-Owner''s fix # later'`.
+
+When migrating v0 through {invoke aisy-clarify}, use the exact requirements heading as the historical title. Title validation also accepts existing unnumbered v1 plans without changing them.
 
 ### Step 2 — Evaluate critical gaps
 
@@ -126,7 +136,7 @@ A missing `planner` never stops the run. Give the selected subagent a prompt tha
 3. If there were questions in Step 3: the **user's answers** as additional context, clearly marked as "User clarifications:" before the answers
 4. The **agent catalog** from Step 4 (or the note that there are no agents)
 5. The mandatory **plan v1 format** (see below) and the metadata derived in Step 1
-6. The instruction to write the `plan.md` in **the same folder** as the `requirements.md`
+6. The instruction to write the `plan.md` in **the same folder** as the `requirements.md`. Immediately before writing, repeat the Step 1 title inventory and confirm that the selected number is still free in every other effective plan. For a new allocation, recompute the next number if the maximum changed and update both title fields before saving. For a retained number that now collides, stop and report the conflict. Verify after writing that the number is still unique.
 7. The **coverage findings, decision table and validation rules** from Step 4a. Require a concise coverage decision table and validation scope in `plan.md`, with tasks derived from the uncovered behavior and risks rather than from the number of requirements
 8. The **execution rules** below and the paths of related plans, including plans that depend on this one. Ask the planner to check each task and its `Check` against those plans and report conflicts with proposed corrections.
 
@@ -136,6 +146,7 @@ A missing `planner` never stops the run. Give the selected subagent a prompt tha
 - Require a separate opinion only when a specific requirement or project policy mandates an independent decision that can change delivery. Cite the source, decision, scope, distinct criteria and action for each outcome. Assign evidence collection to a delegate supporting `STATUS` and `EVIDENCE`, or use `@human` for a human decision. Keep native lot approval in Step 4e.
 - For mutually exclusive outcomes, document the options and any confirmed choice in the feature's `design.md`, preserving existing decisions. Link it from the plan. Include only the chosen work and its checks. If undecided, schedule an `@human` decision before dependent work and omit both branches. Require the choice as evidence and a plan update through {invoke aisy-clarify} before the affected lot can pass.
 - Group work with the same owner, scope and evidence into one task per verifiable outcome. Set no task quota. Preserve all requirements, risk coverage and mandatory CI checks. Identify which suites include E2E and give a concrete reason for each repeat on the same revision, such as a different target environment or a required CI gate.
+- Write the exact line `Spec alignment: required` once in the generated or regenerated plan preamble. Make specification alignment the last task of the last batch. On the feature branch before publication, compare the changes actually implemented with `specs/product-spec.md`, `specs/tech-spec.md`, the linked item in `specs/roadmap.md` and any other affected specifications. Update those that need to reflect the delivery. Require evidence identifying the documents already aligned and, when there is no linked roadmap item, recording its absence.
 - Keep reserved operations out of delegated tasks and checks. Delegates return evidence and put extensive results in `verification.md`. The plan writer updates `plan.md` and `progress.md` and commits the result after verifying it. The coordinator pushes the branch and opens the PR during finalization.
 - Compare delivery conditions with task order and verified `depends_on` chains. Distinguish completed work, an open PR, actual merge and verified service. Plan completion can unblock a dependent before the PR opens. Keep merge and deployment decisions with the person and require confirmation at the relevant phase.
 - Move checks that require publication to a later delivery that can perform them. Assign each shared deployment to exactly one such delivery. Propose that its `depends_on` include the verified plan IDs of all prerequisites. Retain each feature's checks and evidence there. Earlier plans must be able to finish independently of joint publication.
@@ -143,7 +154,7 @@ A missing `planner` never stops the run. Give the selected subagent a prompt tha
 
 #### Plan v1 format
 
-The plan starts with this frontmatter (no counters), followed by a `# Plan · {title}` heading and the preamble (coverage decision table, validation scope, notes):
+The plan starts with this frontmatter (no counters), followed by a `# Plan · {title}` heading and the preamble (specification alignment marker, coverage decision table, validation scope, notes):
 
 ```
 ---
@@ -223,6 +234,7 @@ Validation rules:
 
 Execution rules and related plan paths:
 {execution rules and paths from Step 5}
+Write `Spec alignment: required` on its own line in the preamble. Make the final task of the final batch the specification alignment task from the execution rules.
 Compare each task and its `Check` with delivery phases and dependencies.
 Report each conflict with its task ID, cause, proposed owner and timing.
 
@@ -240,7 +252,7 @@ Write the plan.md to specs/{folder}/plan.md.
 Read the generated `plan.md` before reporting success. First validate the v1 contract:
 
 - Frontmatter has all fields with the Step 1 values (`aisy_plan: 1`, `id`, `title`, `requirements`, `issue`, `roadmap`, `branch`, `depends_on`) and no counters. `id` matches `^\d{8}-[a-z0-9]+(-[a-z0-9]+)*$` and has at most 40 characters; `roadmap` is `null` or matches `^[FP]\d+\.\d+$`; `issue` is `null` or an integer; `depends_on` is a list of plan IDs.
-- For a generated or migrated plan, read back the serialized YAML frontmatter. Check that `title` decodes to a string exactly equal to the heading text derived in Step 1, including punctuation and whitespace within the title.
+- Read back the serialized YAML frontmatter. For a generated or regenerated plan, require single quotes with doubled embedded apostrophes, the retained or newly allocated number from Step 1, and the exact feature name from the requirements, including punctuation and whitespace within the name. Require `# Plan · {title}` to use the decoded title. For a v0 migration, check the exact historical title derived in Step 1. When reading or editing an existing v1 plan, accept its historical unnumbered title and preserve its established identity.
 - Batch headings match `^## \S+ (\d+) · (.{1,80})$` and are numbered from 1. The preamble runs from the end of the frontmatter to the first batch heading. Any other `## ` heading (such as `## Dudas`) ends the current batch.
 - Task lines match `^- \[( |x|blocked|-)\] (T\d{2}) · (?:@([a-z0-9][a-z0-9-]*) · )?([^:\n]{1,80}): (.{1,500})$`, sub-lines match `^  - (Check|Evidence|Reason): (.{1,300})$` with at most one per label, and state rules hold (`[x]` has `Evidence`; `[blocked]` and `[-]` have `Reason`).
 - Every `Txx` is unique, no `Txx` sits outside a batch, there are at most 99 tasks, and the preamble has at most 8,000 characters. Move excess preamble to `design.md` (linked from the plan) and re-check.
@@ -249,6 +261,8 @@ Also check that every `@tag` in the generated plan is in the Step 4 catalog or i
 
 Reapply the Step 5 execution rules to the written plan before acceptance:
 
+- For generation and regeneration, require the exact preamble line `Spec alignment: required` once. For an edit, preserve the marker if present. For a v0 migration or an edit of an existing plan without the marker, apply the other v1 checks and preserve the historical task list under the applicable `aisy-clarify` rules. Do not require an alignment task or add the marker for those operations.
+- In a plan with the marker, verify that the last task of the last batch requires alignment on the feature branch before publication, covers product, technical, linked roadmap and other affected specifications, and calls for evidence of already aligned documents and an absent roadmap link when applicable. Return a generated or regenerated plan for correction if the marker or task is missing, misplaced or incomplete. For an edit to a marked plan, keep the marker and the alignment task in their required positions.
 - Inspect each task and `Check` by purpose regardless of assignee. Reject duplicate lot judgments, ordinary tasks expecting a native `VERDICT` and extra reviews missing any Step 5 justification. Propose moving the criteria into the affected lot's Review entry, preserving any distinct implementation or verification work.
 - Compare tasks and checks across all lots with the alternatives in `design.md`. Reject competing branches, even inside a single task, and any branch without a confirmed choice. For a pending choice verify that only the decision is scheduled for it. During migration apply `aisy-clarify` Step 1m to existing execution conflicts before considering any correction.
 - Read the related plans and trace each task and `Check` to the earliest phase when its prerequisites can hold. If B depends on A, flag A waiting for B to deploy. Also flag a task requiring its own publication before finalization opens its PR. Prose can reveal impossible waits but only `depends_on` controls execution order.
@@ -278,7 +292,7 @@ Then close with:
 ✅ Done. Suggested next step, pick one:
 
 A) ❓ {invoke aisy-clarify} specs/{folder}/plan.md to close gaps and sharpen the definition.
-B) 🚀 {invoke aisy-implement-feature} to run the plan and open the PR.
+B) 🚀 {invoke aisy-implement-feature} to run the plan, align the specifications, and open the feature PR.
 ```
 
 Replace `specs/{folder}/plan.md` with the real path of the generated plan.

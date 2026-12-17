@@ -48,7 +48,7 @@ If **any file already exists**, use `AskUserQuestion`:
 
 If the user cancels, stop here.
 
-If **only what's missing** was chosen and all three files already exist, tell the user there is nothing to bootstrap and stop — point them to {invoke aisy-product-spec}, {invoke aisy-tech-spec}, or {invoke aisy-roadmap} directly if they want to update an existing one, or to {invoke aisy-clean-feature} if the specs are just out of sync with completed work.
+If **only what's missing** was chosen and all three files already exist, tell the user there is nothing to bootstrap and stop — point them to {invoke aisy-product-spec}, {invoke aisy-tech-spec}, or {invoke aisy-roadmap} directly if they want to update an existing one. For a feature in progress, its delivery plan includes a final task to align the affected specifications.
 
 When **only what's missing** is chosen and at least one file is missing, run only the Steps whose corresponding file is absent, in strict order (Step 1 → product-spec, Step 2 → tech-spec, Step 3 → roadmap), skipping any Step whose file already exists. For example, if only `specs/roadmap.md` is missing, skip straight to Step 3 without re-running Steps 1 or 2.
 

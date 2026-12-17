@@ -20,6 +20,7 @@
 | F3.2 | Validar planes ejecutables y evitar revisiones duplicadas | — | ✅ Done 2026-12-17 | [#92](https://github.com/charlstown/my-aisy-toolkit/issues/92) |
 | F3.3 | Ejecutar planes sin Git o sin worktrees a petición | — | ✅ Done 2026-12-17 | [#81](https://github.com/charlstown/my-aisy-toolkit/issues/81) |
 | F3.4 | Recuperar fallos de staging y correcciones pendientes | — | ✅ Done 2026-12-17 | [#88](https://github.com/charlstown/my-aisy-toolkit/issues/88) |
+| F3.5 | Alinear especificaciones al entregar y limpiar planes y worktrees completados | — | ✅ Done 2026-12-17 | [#98](https://github.com/charlstown/my-aisy-toolkit/issues/98) |
 
 **Gate**
 

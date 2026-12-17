@@ -78,12 +78,12 @@ And the catalog keeps growing as new skills and agents are added.
 
 ## 🔁 How it works
 
-Point your agent at the setup URL once. `/aisy-constitution` bootstraps the specs (product-spec, tech-spec, roadmap). In the full workflow, `/aisy-specify-feature` scopes the feature, `/aisy-clarify` closes any decision gaps, `/aisy-plan-feature` breaks it down, `/aisy-implement-feature` builds it, and `/aisy-clean-feature` aligns the specs again.
+Point your agent at the setup URL once. `/aisy-constitution` bootstraps the specs (product-spec, tech-spec, roadmap). In the full workflow, `/aisy-specify-feature` scopes the feature, `/aisy-clarify` closes decision gaps, and `/aisy-plan-feature` breaks the work down. `/aisy-implement-feature` delivers the feature and aligned specifications in the same PR, keeps its worktree for review, and links the source issue for closure on merge when applicable. After merge, `/aisy-clean-feature` removes eligible plan folders in one maintenance PR and retires their eligible local execution worktrees.
 
 For a reproducible bug with a localized, verifiable fix, pass a description or existing issue to `/aisy-quick-fix` in Claude Code or `$aisy-quick-fix` in Codex CLI. The skill works on a branch and captures reproduction and verification evidence. If the fix reaches architecture, public contracts, data, or permissions, it preserves the work and hands it off to the full workflow.
 
 <p align="center">
-  <img src="assets/skill-cycle.svg" alt="Setup feeds into a repeating cycle: constitution, specify-feature, plan-feature, implement-feature, clean-feature, back to constitution" width="720">
+  <img src="assets/skill-cycle.svg" alt="Constitution feeds a repeating cycle of specify-feature, clarify, plan-feature, implement-feature, and clean-feature" width="720">
 </p>
 
 ## 📚 Catalog: default profile
@@ -99,9 +99,9 @@ For a reproducible bug with a localized, verifiable fix, pass a description or e
 | `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
 | `/aisy-quick-fix` | Delivers a localized bug fix from a description or issue with reproduction and verification evidence. |
 | `/aisy-specify-feature` | Detects features from various sources (including open GitHub issues) and scaffolds a `requirements.md` per feature. |
-| `/aisy-plan-feature` | Generates `plan.md` from a `requirements.md`, attributing tasks to subagents. |
-| `/aisy-implement-feature` | Orchestrates the execution of one or more `plan.md` files using git worktrees. |
-| `/aisy-clean-feature` | Aligns the root specs with completed work and closes the associated issue. |
+| `/aisy-plan-feature` | Generates a numbered `plan.md`, assigns tasks to subagents, and schedules specification alignment last. |
+| `/aisy-implement-feature` | Executes plans and delivers changes and aligned specifications together, retaining the worktree through PR review. |
+| `/aisy-clean-feature` | Removes completed plan folders in one maintenance PR after merge and retires eligible local execution worktrees. |
 
 **Agents** (Claude Code subagents)
 
