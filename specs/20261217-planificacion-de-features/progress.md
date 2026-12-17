@@ -31,3 +31,9 @@ Punta: 549697c9176caef3759f1cf9510cff504c9dd3d7
 Requisitos: dc8bf4575eeafbe67b57325e7ba49c8a2db6c421
 Resultado: invalid
 Motivo: El juez nativo del CLI terminó sin veredicto; el servicio rechazó la renovación del token de su sesión.
+
+#### Ronda 2
+
+Punta: 6d805e4308e868788aba2054926baea5ba2012fe
+Requisitos: dc8bf4575eeafbe67b57325e7ba49c8a2db6c421
+Resultado: in_progress
