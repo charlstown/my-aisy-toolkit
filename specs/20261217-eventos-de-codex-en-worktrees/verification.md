@@ -45,3 +45,21 @@ El ensayo ejecutó `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .git
 | Candidato y verificador de la línea base, consola con codificación predeterminada | 1 en ambos | `D2 missing close not reconcilable from a task commit` |
 
 La comprobación completa incluye los inicios históricos sin `writer` y la compatibilidad con campos desconocidos. Las variantes del ejemplo usan identidades de prueba. La atribución mediante Herdr y Tasker se verifica en T07 y T08.
+
+## T06 · Contrato v1 y matriz de instalación
+
+Ambos verificadores terminaron con código 0 el 17 de diciembre de 2026 en Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1. Se ejecutaron en un clon local independiente bajo `%TEMP%\aisy-t06-f14e72f1\repo`, con HEAD separado en `38df620459cfad617b9e524e322ea494673c421f` y HOME y temporales bajo la misma carpeta desechable. El clon quedó limpio.
+
+En una consola con terminal, se activó la página de códigos 65001 mediante `chcp.com 65001` y se fijaron `[Console]::InputEncoding` y `[Console]::OutputEncoding` a `[Text.UTF8Encoding]::new($false)`. Ese ajuste de entorno evita el fallo D2 observado en T05 tanto en el candidato como en la línea base con la codificación predeterminada. Se ejecutaron estos comandos desde la raíz del clon:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-install-matrix.ps1
+```
+
+| Verificador | Salida | Resultado observado |
+|---|---:|---|
+| Registro | 0 | `PASS: execution record v1 examples, schema, derivation D1-D8, worktree lifecycle and consumer neutrality`. Incluye inicios v1 históricos y campos desconocidos. |
+| Matriz | 0 | `OK: 59 prefixed skill installs verified across Claude/Codex, default/ui-ux, and utils; instructions source and installer steps verified.` El total incluye 56 copias simuladas con SHA-256 de origen y destino coincidentes y tres comprobaciones del lanzador. |
+
+El SHA-256 de los verificadores en el clon fue `4BD13CB60A534F33FB4C834A87F27186969717F6AA2829099296B5B7ABE0FFC8` para el registro y `632B1410169FD5619E390B54DAD7AD8F67D030F1189E25CB0F5ECBA64101E8B3` para la matriz. `git rev-parse` devolvió el mismo blob `801db1e0944e628b2e0de10646fa6c42df1ff3e7` para `setup-ai.md` en la base de T01 (`f8edc008b0f82da6801bb20148bf5f7b0544e3d1`) y en el candidato. Los ensayos condicionados a un cambio del instalador quedan fuera de esta ejecución. La actualización interactiva del perfil `default` quedó registrada en T01.

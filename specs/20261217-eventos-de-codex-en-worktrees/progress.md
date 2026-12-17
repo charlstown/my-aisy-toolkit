@@ -34,6 +34,12 @@ Estado: x
 Resumen: El verificador aceptó registros v1 y rechazó inicios publicados con un solo identificador. Suite con UTF-8: salida 0.
 Evidencia: [Evidencia de T05](verification.md#t05--validación-de-la-identidad-en-los-ejemplos-publicados)
 
+### T06
+
+Estado: x
+Resumen: Los dos verificadores pasaron con UTF-8. La matriz cubrió 59 comprobaciones y 56 copias simuladas con SHA-256 coincidente.
+Evidencia: [Verificación de T06](verification.md#t06--contrato-v1-y-matriz-de-instalación)
+
 ## Lotes
 
 ### Lote 1
