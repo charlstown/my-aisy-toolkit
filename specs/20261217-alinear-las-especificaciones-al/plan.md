@@ -34,8 +34,8 @@ Usar un único recorrido de entrega y limpieza en un repositorio de ensayo autor
   - Evidence: git diff --check -- ai-toolkit/skills/plan-feature/SKILL.md ai-toolkit/skills/implement-feature/SKILL.md: código de salida 0.
 - [x] T02 · @code-developer · Numerar el título visible de cada feature: En plan-feature asignar f01, f02 y sucesivos según FR-009. Escribir el título numerado en el YAML y el encabezado del plan, conservando el número al regenerarlo. Verificar el número libre antes de escribir y validar el nombre y sus comillas al releer el YAML. Ajustar el contrato publicado y la validación compartida con clarify para aceptar títulos históricos. Conservar id, rama, carpeta y dependencias.
   - Evidence: git diff --check -- ai-toolkit/skills/plan-feature/SKILL.md ai-toolkit/skills/clarify/SKILL.md ai-toolkit/README.md: código de salida 0.
-- [x] T03 · @code-developer · Entregar las especificaciones y conservar el worktree: Actualizar implement-feature para ejecutar la alineación en la rama de feature antes de abrir la PR, mantener las revisiones de lote y conservar el worktree durante la revisión. Adaptar creación, reutilización y verificación de la PR y sus resúmenes para vincular el cierre al fusionar con la issue canónica cuando exista. Mantener en la PR referencias consultables a la entrega y los seguimientos aplazados.
-  - Evidence: git diff --check -- ai-toolkit/skills/implement-feature/SKILL.md: código de salida 0.
+- [blocked] T03 · @code-developer · Entregar las especificaciones y conservar el worktree: Actualizar implement-feature para ejecutar la alineación en la rama de feature antes de abrir la PR, mantener las revisiones de lote y conservar el worktree durante la revisión. Adaptar creación, reutilización y verificación de la PR y sus resúmenes para vincular el cierre al fusionar con la issue canónica cuando exista. Mantener en la PR referencias consultables a la entrega y los seguimientos aplazados.
+  - Reason: El control de alineación impide reanudar planes históricos pendientes, incluidos los migrados desde v0.
 
 ## Lote 2 · Limpieza conjunta después de integrar
 

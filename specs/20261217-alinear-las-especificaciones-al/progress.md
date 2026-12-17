@@ -18,8 +18,8 @@ Evidencia: [T02](plan.md)
 
 ### T03
 
-Estado: x
-Resumen: Se documentó la entrega con alineación de especificaciones, cierre de la issue y conservación del worktree.
+Estado: blocked
+Resumen: El control de alineación impide reanudar planes históricos pendientes, incluidos los migrados desde v0.
 Evidencia: [T03](plan.md)
 
 ## Lotes
