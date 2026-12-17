@@ -29,3 +29,16 @@ Resumen: Las dos pruebas enfocadas verificaron la retirada de la señal y el có
 Evidencia: [Verificación enfocada de T04](verification.md#t04--señal-de-suscripción-y-parada-del-runner)
 
 ## Lotes
+
+### Lote 1
+
+Tareas: T01, T02, T03, T04
+Base: d131f512d2db9c9a5049391caf4b23920116d368
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: ef0d13f7cdf651531c14fb3ef113d04937edfef3
+Requisitos: 40aa5cf9661f2a19e2ed6d198c7ba674dc9559f8
+Resultado: in_progress
