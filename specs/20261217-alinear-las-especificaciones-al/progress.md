@@ -30,7 +30,8 @@ Evidencia: [T03](plan.md)
 Tareas: T01, T02, T03
 Base: b4d44602f4b33efa2d09e1763da3f937fe859fe2
 Ciclo: 1
-Estado: pending
+Estado: blocked
+Motivo: El control de alineación impide reanudar planes históricos pendientes, incluidos los migrados desde v0.
 
 #### Ronda 1
 
@@ -45,5 +46,7 @@ Resultado: CHANGES_REQUESTED
 
 Punta: 80780e92e720ec9d1c6e9aebb728e718ea61352b
 Requisitos: c745fe94565dae015dbbd674d9c048138684fae5
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+- T03 · ai-toolkit/skills/implement-feature/SKILL.md:439 · El paso 4 exige tener todas las tareas resueltas antes de reanudar un plan histórico pendiente. Verificar el origen histórico o la migración al iniciar, y exigir estados resueltos al finalizar. Documentar la actualización autorizada si no se puede acreditar la procedencia.
 
