@@ -107,10 +107,18 @@ T03, T04 y T05 cumplen los criterios del lote. La consulta seleccionó al escrit
 Tareas: T06, T07, T08, T09
 Base: 248d5688c3fbe119b086c51cb89b8ee0500a5390
 Ciclo: 1
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
 Punta: c9669fd701aea5da11368f42bcaa7c3fb4d3d5c2
 Requisitos: 3ae1254a6c6a8c18ed489496c46558fffb508504
-Resultado: in_progress
+Resultado: PASS
+
+Juez nativo: /root/f04_juez_r1
+
+VERDICT: PASS
+
+T06–T09 cumplen los criterios del lote. Confirmé los hashes de los verificadores y que el instalador conserva el mismo blob. En los artefactos de T07 cotejé los eventos con la base y el commit de Git, la exclusión de `.aisy` y la transición del mismo tablero de `IN PROGRESS` a `COMPLETED`. Las capturas de T08 muestran que un panel ajeno o un terminal sustituido dejan la tarea en `BACKLOG`.
+
+Las especificaciones distinguen los ensayos reales de las entradas de prueba. Verifiqué que F3.8 falta en el roadmap del candidato y que la evidencia documenta esa ausencia. El cierre `completed` tras una consulta fallida queda pendiente. El ensayo sí acreditó el inicio sin `writer`, seguido de `stopped` tras una denegación posterior de Git. `git diff --check` terminó con código 0.
