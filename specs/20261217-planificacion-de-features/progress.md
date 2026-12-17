@@ -22,6 +22,12 @@ Estado: x
 Resumen: Pasaron ambos ensayos en Codex. La comprobación de Claude Code quedó pendiente por el límite mensual reproducido con dos modelos.
 Evidencia: [Verificación de T03](verification.md#t03)
 
+### T04
+
+Estado: x
+Resumen: Verificadas las ocho paradas, la regeneración exclusiva, el tablero antes y después y el diagnóstico de 5a sin cierre de éxito.
+Evidencia: [Verificación de T04](verification.md#t04)
+
 ## Lotes
 
 ### Lote 1
