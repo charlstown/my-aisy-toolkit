@@ -131,3 +131,18 @@ Se volvió a verificar cada fixture mediante `herdr --session t08-4f201a pane li
 | `review` | `w1:p9` | `77d84ed` | Sí | Veredicto nativo y corrección en `progress.md`, con recuento de inicios invariable durante ambas operaciones. |
 
 Para completar estos controles hace falta una credencial que Codex CLI 0.178.0 acepte mediante el login del HOME desechable. Se conservan los seis clones y las capturas de atribución para continuar desde esta base.
+
+### Reanudación de T08
+
+Se repitieron los seis casos en repositorios desechables independientes con Codex CLI 0.178.0, Git 2.52 y la skill instalada con SHA-256 `41284A19C6DE26F0867715E84DB264092611EE84D25AA118EAF8FCE2AF6427D2`. Cada proceso usó un HOME temporal y se autenticó con la sesión habitual de Codex. Los ensayos se ejecutaron con la skill y agentes nativos. Se cotejaron los eventos con Git y se retiraron todas las copias de esta tanda al acabar.
+
+| Caso | Resultado verificado |
+|---|---|
+| Integración ausente | Inicio sin `writer`, cierre `completed` y resultado de ensayo en `d172bbf`. |
+| Par incompleto | La consulta devolvió solo `pane_id`. El inicio omitió `writer` y el cierre `completed` apuntó a `09519e3`. |
+| Consulta fallida | La consulta devolvió código 1. Se emitió el inicio sin `writer` y se produjo el archivo de resultado. Una denegación posterior de Git impidió registrar el commit. El cierre correlacionado quedó en `stopped`, con causa `permission_denied` y sin campo `commit`. |
+| Sin suscripción | Resultado en `f4e02b1`. No hubo marcador ni eventos. |
+| Escritura opcional denegada | Windows denegó crear el marcador. La sesión hizo un solo intento de escritura del registro, continuó en silencio y registró el resultado en `a37cddf`, sin eventos. |
+| Revisión y corrección | El juez nativo pidió una corrección, registrada en `9033ff5`, y aprobó el lote en `3c67a29`. El registro de ensayo conservó sus dos eventos y la traza no contiene escrituras de registro durante la revisión o la corrección. |
+
+Las capturas de Tasker ya descritas en T08 conservaron `BACKLOG` con un panel ajeno o un terminal anterior y mostraron `IN PROGRESS` con la identidad vigente. En los casos con cierre `completed`, se comprobó la correlación de `plan`, `task` y `exec`, la base y el commit. En los casos sin suscripción o con escritura denegada se verificó el mismo resultado de la tarea en Git. La denegación de Git en el caso de consulta fallida deja pendiente únicamente comprobar un cierre `completed` en esa variante. El criterio de T08 para dicha variante se comprobó al emitir el inicio v1 sin `writer`.

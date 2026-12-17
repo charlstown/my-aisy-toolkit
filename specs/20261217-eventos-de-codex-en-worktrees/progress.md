@@ -48,9 +48,9 @@ Evidencia: [Verificación de T07](verification.md#t07--tarea-real-entre-el-check
 
 ### T08
 
-Estado: blocked
-Resumen: Codex CLI 0.178.0 rechaza la credencial del HOME desechable (invalid credential JSON, salida 1). Quedan pendientes los seis ensayos de emisión, permisos y revisión en sesiones escritoras.
-Evidencia: [T08](plan.md)
+Estado: x
+Resumen: Se verificaron los controles de atribución, emisión opcional y revisión. La consulta fallida omitió writer y cerró como stopped tras una denegación de Git.
+Evidencia: [Reanudación de T08](verification.md#reanudación-de-t08)
 
 ## Lotes
 
