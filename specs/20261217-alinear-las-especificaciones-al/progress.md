@@ -32,3 +32,8 @@ Base: b4d44602f4b33efa2d09e1763da3f937fe859fe2
 Ciclo: 2
 Estado: pending
 
+#### Ronda 1
+
+Punta: 8d161973e216b58153019dbb2ec1b9b5d33107c4
+Requisitos: c745fe94565dae015dbbd674d9c048138684fae5
+Resultado: in_progress
