@@ -28,6 +28,12 @@ Estado: x
 Resumen: Se documentó la clasificación conservadora desde el commit integrado, con una lectura por plan.
 Evidencia: [T04](plan.md)
 
+### T05
+
+Estado: x
+Resumen: Se documentó la confirmación conjunta y se ensayó la retirada que conserva el trabajo ajeno.
+Evidencia: [T05](plan.md)
+
 ## Lotes
 
 
