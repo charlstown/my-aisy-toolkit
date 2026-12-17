@@ -93,3 +93,13 @@ Ambos jueces devolvieron `VERDICT: PASS` para T01 y T02. Usaron `git cat-file bl
 3. Tras `git add -A -- specs/20261217-dos` y `git write-tree`, el diff respecto de la base contenía solo esas tres rutas. El listado del árbol coincidió con el de origen en rutas, blobs y modos (100644). Cargué el árbol validado con `git read-tree` en un índice temporal y registré `chore: 20261217-dos import 20261217-dos`.
 
 El commit `839485ef` tuvo como único padre `a79fa227` y su árbol `fb03e95ad6016c650758966934c8027f44727fee` coincidió con el aprobado y el índice real. Volví a verificar los tres archivos, el asunto, la rama y el estado limpio. El recuento de `git worktree list --porcelain` dio `PASS 1 1` en la misma carpeta, sin worktrees adicionales.
+
+## Séptimo escenario · Rama existente y libre sin el plan
+
+**PASS** en preparación e importación con Python y Git real en `%TEMP%\t06-existing-z65wyipq\repo`. El sandbox denegó crear la subcarpeta del repositorio en el primer intento. Repetí fuera del sandbox en un temporal independiente. No se despacharon tareas.
+
+1. Desde la base común `27784fc0`, registré el archivo `destino` en la rama `20261217-dos` (`53bcc054`) y, en `origen` (`b97876a5`), `solo-origen` y los tres archivos del sexto escenario. Con la copia limpia y un único worktree, comprobé la punta de destino y la ausencia de `specs/20261217-dos` en su árbol. Guardé los bytes fuera del repositorio y contrasté sus hashes con el commit de origen.
+2. Ejecuté `git switch --no-guess --no-overwrite-ignore 20261217-dos`. Verifiqué la rama, HEAD, la referencia de origen intacta, el índice sin conflictos y la desaparición de `specs` y `solo-origen`. Comprobé la ausencia de colisiones, incluidos los ignorados, y las rutas resueltas antes de recrear los archivos con apertura exclusiva desde la instantánea.
+3. Tras `git add -A -- specs/20261217-dos` y `git write-tree`, el diff respecto de `53bcc054` contenía solo `plan.md`, `requirements.md` y `datos/a b.bin` bajo la carpeta del plan. El listado de `git ls-tree -r -z` coincidió con el de origen en rutas, blobs y modos (100644). Registré el árbol validado mediante un índice temporal cargado con `git read-tree`.
+
+El commit `ffe2ffda` tuvo como único padre `53bcc054` según `git log -1 --format=%P`. Su árbol `e4b3828e1724f8bae0803260e2cb29647b4b6cda` coincidió con el aprobado y el índice real. Verifiqué el asunto, la rama activa, el estado limpio, los bytes de los tres archivos y la conservación de `destino`. La lista de rutas de `git worktree list --porcelain` se mantuvo idéntica (1 → 1, cero worktrees adicionales).
