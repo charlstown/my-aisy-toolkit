@@ -339,28 +339,33 @@ class SessionLimitTests(RunnerTestCase):
     def test_each_session_receives_the_plan_through_its_runtime_adapter(self):
         subscription = self.main_repo / ".git" / "aisy" / "execution"
         launch_runtime = self.run_process.side_effect
-
-        def launch_then_subscribe(*args):
-            output = launch_runtime(*args)
-            if len(self.launches()) == 1:
-                subscription.mkdir(parents=True)
-            return output
-
-        self.run_process.side_effect = launch_then_subscribe
         activation = "Registro de ejecución: activado"
 
         for runtime in RUNTIMES:
             with self.subTest(runtime=runtime):
+                def launch_then_update_subscription(*args):
+                    output = launch_runtime(*args)
+                    session = len(self.launches())
+                    if session == 1:
+                        subscription.mkdir(parents=True)
+                    elif session == 2 and runtime == "claude":
+                        subscription.rmdir()
+                    return output
+
+                self.run_process.side_effect = launch_then_update_subscription
                 self.set_replies(reply_for(runtime, result_object("continue")))
+                maximum = 3 if runtime == "claude" else 2
                 try:
-                    self.run_main(self.arguments(runtime, 2))
+                    self.run_main(self.arguments(runtime, maximum))
                 finally:
                     if subscription.is_dir():
                         subscription.rmdir()
                 launches = self.launches()
-                self.assertEqual(len(launches), 2)
+                self.assertEqual(len(launches), maximum)
                 self.assertNotIn(activation, launches[0]["prompt"].splitlines())
                 self.assertEqual(launches[1]["prompt"].splitlines().count(activation), 1)
+                if runtime == "claude":
+                    self.assertNotIn(activation, launches[2]["prompt"].splitlines())
                 for launch in launches:
                     self.assertIn(repr(str(self.plan)), launch["prompt"])
                     if runtime == "codex":
