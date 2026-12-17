@@ -22,4 +22,10 @@ Estado: x
 Resumen: Se verifican rama, base y cambios antes de usar la copia actual y se conserva la carpeta tras publicar.
 Evidencia: [T03](plan.md)
 
+### T04
+
+Estado: x
+Resumen: Se documentaron los entornos, las evidencias y la entrega en las especificaciones de producto y técnica.
+Evidencia: [T04](plan.md)
+
 ## Lotes
