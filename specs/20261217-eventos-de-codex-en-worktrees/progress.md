@@ -56,3 +56,16 @@ VERDICT: PASS
 T01 acredita que `$aisy-setup-ai` sustituyó la copia antigua. Verifiqué el SHA-256 del archivo histórico, la igualdad entre la descarga de `main` y la copia actualizada, y los bloques nativos de ambas sesiones. Codex resolvió la misma ruta del proyecto en las dos sesiones, y la nueva cargó el protocolo de registro.
 
 T02 documenta cómo comparar los bytes, actualizar el proyecto y comprobar la ruta efectiva en una sesión nueva. El instalador conserva su motor. El fragmento de PowerShell se analiza sin errores y `git diff --check` pasa.
+
+### Lote 2
+
+Tareas: T03, T04, T05
+Base: 89e01530e162427c7750885fe5e3e142d28897b2
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: 248d5688c3fbe119b086c51cb89b8ee0500a5390
+Requisitos: 3ae1254a6c6a8c18ed489496c46558fffb508504
+Resultado: in_progress
