@@ -28,6 +28,12 @@ Estado: x
 Resumen: Verificadas las ocho paradas, la regeneración exclusiva, el tablero antes y después y el diagnóstico de 5a sin cierre de éxito.
 Evidencia: [Verificación de T04](verification.md#t04)
 
+### T05
+
+Estado: x
+Resumen: Alineadas las especificaciones de producto y técnica con la entrega. F3.6 completada y #89 conservada como issue de origen.
+Evidencia: [Verificación de T05](verification.md#t05)
+
 ## Lotes
 
 ### Lote 1
