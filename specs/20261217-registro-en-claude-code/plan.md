@@ -11,6 +11,7 @@ depends_on: []
 # Plan · f03-Registro en Claude Code
 
 Spec alignment: required
+Batch review: required
 
 ## Cobertura y alcance de validación
 
