@@ -11,6 +11,7 @@ depends_on: []
 # Plan · f02-Planificación de features
 
 Spec alignment: required
+Batch review: required
 
 ## Cobertura y alcance de validación
 
