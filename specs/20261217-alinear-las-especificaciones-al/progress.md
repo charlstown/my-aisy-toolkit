@@ -18,8 +18,8 @@ Evidencia: [T02](plan.md)
 
 ### T03
 
-Estado: blocked
-Resumen: El control de alineación impide reanudar planes históricos pendientes, incluidos los migrados desde v0.
+Estado: x
+Resumen: Se corrigió y comprobó la reanudación de planes históricos y la entrega con alineación aprobada.
 Evidencia: [T03](plan.md)
 
 ## Lotes
