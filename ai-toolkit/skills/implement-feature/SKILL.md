@@ -1,6 +1,6 @@
 ---
 name: aisy-implement-feature
-description: Orchestrator that reads one or multiple plan.md files, uses git worktrees for isolation, supports sequential or parallel (max 2 workers) execution, detects cross-plan dependencies, and marks tasks [x] or [blocked] with retry logic. Trigger when the user says "implement-feature", "develop plan", "ejecuta el plan", "implementa el plan", "desarrolla el plan", or invokes /aisy-implement-feature.
+description: Orchestrator that runs plan.md files in isolated Git worktrees by default (up to 2 workers), or sequentially outside Git or in the current checkout on request. Resolves dependencies and marks tasks [x] or [blocked] with retry logic. Trigger when the user says "implement-feature", "develop plan", "ejecuta el plan", "implementa el plan", "desarrolla el plan", or invokes /aisy-implement-feature.
 ---
 
 ## Codex question fallback
@@ -19,9 +19,9 @@ Detect the language of the user's initial (or most recent) message and conduct t
 
 ## Instructions
 
-You act as an **orchestrator**: you locate the plans, resolve the dependencies they declare, ask the user how to run them, create git worktrees to isolate each plan, dispatch subagents per task, update the files on disk after each result, and manage retries and blocks.
+As the **orchestrator**, select the environment before discovering plans, resolve their declared dependencies, confirm the selection, dispatch subagents per task, persist each result and manage retries and blocks.
 
-Each plan — even if there is only one — is always executed in an **isolated worktree**. Never touch the main working tree while there are tasks in flight.
+Use an **isolated worktree** per plan by default, even for one plan. Only interactive runs may use the **current checkout** on explicit request or a verified **local folder** outside Git. Both exceptions run sequentially.
 
 ---
 
@@ -75,19 +75,27 @@ On any mismatch, failed command or permission denial, preserve the index, files 
 
 ---
 
-### Step 0 — Verify worktree support and discover plans
+### Step 0 — Select the environment and discover plans
 
-#### 0a. Verify worktree support
+#### 0a. Select the environment before discovery
 
-```bash
-git worktree list --porcelain
-```
+Record the absolute starting directory. In unattended mode require the linked worktree and declared branch from **Setup** and go directly to the worktree list below. Any failure means `blocked`.
 
-If it fails, tell the user that this skill requires git worktree support, show Git's output, and stop. There is no fallback: never run a plan in the main working tree.
+For interactive runs, check for the Git executable in the starting directory's execution environment.
 
-`<R>`, the root of the main working tree, is the path in the first `worktree` entry of that output.
+1. If available, run `git rev-parse --is-inside-work-tree` there. On success with `true`, resolve the checkout root with `git rev-parse --show-toplevel`. Use the **current checkout** only if the user explicitly requested working here without another worktree. Otherwise select **isolated**. Both Git routes use the read-only worktree list below.
+2. Only a confirmed missing executable or an unambiguous Git diagnostic that no repository was found permits a filesystem check for **local** execution. Inspect the starting directory and every ancestor through the filesystem root, including hidden entries. Check for a `.git` directory, file (including a linked worktree pointer), symlink or other repository indicators such as a bare repository layout or an explicit `GIT_DIR`. Require a complete inspection with no such indicators. An inaccessible path or broken link cannot establish absence.
+3. On any other result, including `false`, a launch or permission error, an unverifiable repository indicator or an ambiguous check, stop before discovery. Report the failing command or path, the cause and any Git diagnostic. Never treat a nonzero exit alone as evidence of a local folder.
+
+**Local folder.** Before discovery and any dispatch, warn the user that local observability and parallel execution via worktrees are unavailable and that tasks will run sequentially in the starting directory. Disable the execution log for this route. Continue directly to Step 0b without Git commands.
+
+**Git worktree list.** Run `git worktree list --porcelain`. Take `<R>` from the first `worktree` entry and match the current checkout root to its registration. If the command fails or the registration cannot be verified, show the diagnostic and stop. Never switch environments after a failure.
 
 #### 0b. Discover the plans
+
+For a local folder, read only `specs/*/plan.md` and the corresponding requirements under the starting directory. Label the source `local` and report duplicate IDs as ambiguous. Skip the Git lookup below.
+
+For both Git routes, use the following reading precedence. A discovery source does not change the selected execution directory.
 
 Look for `specs/*/plan.md` in every listed worktree and pick one effective copy per plan `id` by following **Reading precedence** in the plan v1 contract (toolkit README, "Feature identity and plan format v1"): the worktree of the declared `branch`, then `git show <branch>:<path>`, then the main working tree. Read each plan and its `requirements.md` from that same copy, never combine states from different copies, and note its source: `worktree`, `branch` or `main`.
 
@@ -95,7 +103,9 @@ Look for `specs/*/plan.md` in every listed worktree and pick one effective copy 
 
 A task is only a line with a `Txx` ID that follows the v1 task grammar (the Step 5a contract of `aisy-plan-feature`). Any other checkbox, such as `- [ ] Doubt: ...`, is a note and never counts. Pending tasks are those in `[ ]` or `[blocked]`.
 
-For a valid v1 plan in its worktree, also check whether the plan file differs from its committed copy in `HEAD`. Check the index and the working file. A changed tracked plan needs recovery even if its final task already shows `[x]`. A complete-looking worktree plan with no committed copy does not establish a completed dependency.
+For local discovery, offer unambiguous valid v1 plans with pending tasks or outstanding recovery or review. Retain completed plans for dependency checks. Apply the invalid and unsupported format rules below, skipping all commit, branch and publication checks.
+
+For a valid v1 plan in a Git worktree, also check whether the plan file differs from its committed copy in `HEAD`. Check the index and the working file. A changed tracked plan needs recovery even if its final task already shows `[x]`. A complete-looking worktree plan with no committed copy does not establish a completed dependency.
 
 For a complete plan recorded on its declared branch, check the batch review gate in Step 4e against that commit. If a marked plan still needs a review or a recorded batch is blocked, offer it in execution mode for review or recovery, even when all tasks are resolved. Report inconsistent review records for intervention. Once the gate passes, use the read-only checks in Step 5 against the target base, PR and remote branch. If delivery is unverified, keep the plan selectable for finalization when its worktree is clean or its existing branch can be checked out in a worktree. Record the exact completed commit for a finalization-only selection.
 
@@ -114,7 +124,7 @@ For a complete plan recorded on its declared branch, check the batch review gate
 
 If no plan is selectable, report the ones you found and why none can run, then stop.
 
-#### 0d. Make sure .worktrees/ is in .gitignore
+#### 0d. Make sure .worktrees/ is in .gitignore (isolated only)
 
 Check whether `.worktrees/` appears in `<R>/.gitignore`. If it isn't, add it:
 
@@ -133,7 +143,7 @@ echo ".worktrees/" >> <R>/.gitignore
 - `question`: `"Which plan(s) do you want to develop?"`
 - `header`: `"Plans"`
 - `multiSelect: true`
-- Options: one option per selectable plan, with `label` = the plan folder name (e.g. `20261210-contrato-plan`) and `description` = `"{N} pending tasks ({B} blocked) — {relative path} — source: {worktree|branch|main}"`. Indicate when recovery or finalization only is needed. Always add an extra option `"All"` with `description` = `"Run all listed plans"`.
+- Options: one option per selectable plan, with `label` = the plan folder name (e.g. `20261210-contrato-plan`) and `description` = `"{N} pending tasks ({B} blocked) — {relative path} — source: {worktree|branch|main|local}"`. Indicate when recovery or finalization only is needed. Always add an extra option `"All"` with `description` = `"Run all listed plans"`.
 
 If the user selects none (empty response), inform them: `"You didn't select any plan. You can run {invoke aisy-implement-feature} again whenever you want."` and stop.
 
@@ -152,7 +162,7 @@ If the user selects none (empty response), inform them: `"You didn't select any 
 
 Re-evaluate right before starting each plan, reading the dependency's current effective copy. For every plan that does not start, tell the user which dependency prevents it and why, and count it as unfinished in the final summary. The other plans continue. If none can start, stop.
 
-**3. Ask for the execution mode** with `AskUserQuestion` only if two or more plans can run and parallel dispatch is available in this session (Step 3). If the runtime cannot support it, explain the limitation and use sequential mode.
+**3. Choose the execution mode.** For local and current-checkout runs, use sequential mode even when the user selects all plans. Skip the mode question. Only in isolation, ask with `AskUserQuestion` if two or more plans can run and parallel dispatch is available in this session (Step 3). If the runtime cannot support it, explain the limitation and use sequential mode.
 
 ```
 How do you want to run the {N} selected plans?
@@ -169,13 +179,17 @@ Sharing files is not a dependency. If two plans without a dependency between the
 
 ---
 
-### Step 2 — Create or reuse the worktree
+### Step 2 — Select the working directory
 
 Do this for each plan right before it starts, once its dependencies allow it.
 
+Use the absolute execution directory as `<W>` and `{worktree_path}` for every agent. For **local** execution use the starting directory and skip Steps 2a and 2b. For the **current checkout** use the verified checkout root from Step 0a. Neither route may create, attach or remove a worktree.
+
+**Isolated only — create or reuse the worktree**
+
 The branch is always the `branch` value in the plan's frontmatter, used verbatim; never derive it from the folder name. `<folder>` is the plan's folder name under `specs/`. For a finalization-only selection, run the pre-setup checks from Step 2a before creating or attaching anything. Use its existing declared branch and recorded plan, stopping for review if either has changed or is missing.
 
-Run `git -C <R> worktree list --porcelain` again and apply the first row that matches:
+Run `git -C <R> worktree list --porcelain` again and apply the first row that matches. If the list or branch lookup fails unexpectedly or is ambiguous, show the diagnostic and stop this plan without changing environments.
 
 | Observed for `<branch>` | Action |
 |-------------------------|--------|
@@ -261,13 +275,13 @@ Write nothing. Show the difference or identify the missing or invalid file. Pres
 
 ### Step 3 — Execution mode
 
-Each plan has one writer. That writer imports its folder, updates `plan.md` and `progress.md`, and records those updates in Git. Task agents edit the files assigned to their task and return a report to the writer. The plan and its progress record are read-only for task agents.
+Each plan has one writer who updates `plan.md` and `progress.md` and, on Git routes, records those updates in Git. Task agents edit the files assigned to their task and return a report to the writer. The plan and its progress record are read-only for task agents.
 
 #### SEQUENTIAL mode (one plan at a time)
 
-The orchestrator is the writer. Re-evaluate the plan's dependencies (Step 1) and set up its worktree (Step 2). For an execution-mode plan, run the import (Step 2b), task loop (Step 4) and finalization (Step 5). For a finalization-only plan, verify Step 2a and go directly to Step 5. Only when a plan finishes or stops do you start the next one.
+The orchestrator is the writer. Re-evaluate dependencies (Step 1) and select the working directory (Step 2). For local execution, go directly to the task loop and local finalization (Steps 4–5). For Git execution, run the applicable import or reuse checks (Step 2b), task loop (Step 4) and finalization (Step 5). For a finalization-only plan, verify Step 2a and go directly to Step 5. Wait for each task and its result to be recorded before dispatching the next eligible task. Only when a plan finishes or stops do you start the next one.
 
-#### PARALLEL mode (up to 2 simultaneous workers)
+#### PARALLEL mode (isolated only, up to 2 simultaneous workers)
 
 Only use parallel mode when the active runtime exposes background plan workers and lets those workers dispatch task agents and the native judge. Check the actual capabilities of the session. If worker dispatch is unavailable or cannot be verified, explain the limitation and use sequential mode on the same isolated worktrees.
 
@@ -628,12 +642,12 @@ This block only suggests. Do not run the suggested skill yourself and do not cha
 
 ### Notes for the orchestrator
 
-- **Worktree always**: even if it's a single plan. Never touch the main working tree while there are tasks in flight.
-- **Worktree path**: always use the absolute path to the worktree as the working directory in the prompts to subagents.
+- **Environment**: keep the Step 0a selection throughout the run. In isolation, leave the main working tree untouched while tasks are in flight. In the current checkout or local folder, run one plan and one task at a time.
+- **Working directory**: always give subagents the absolute path selected in Step 2.
 - **Do not edit code directly**: you are the orchestrator. Delegate to subagents.
 - **One task = one subagent**: do not group tasks.
 - **One writer per plan**: the sequential orchestrator or the assigned parallel worker persists the state in `plan.md` after each task. The coordinator only summarizes recorded outcomes.
-- **If git worktree is unavailable or fails**: inform the user and stop as described in Steps 0a and 2. Never run a plan without its worktree.
+- **Worktree failures**: report the original diagnostic and stop as described in Steps 0a and 2. Never fall back to another environment.
 - **If the subagent_type does not exist**: use `general-purpose` and mention it in the summary.
 - **`@human` tasks**: only the user performs these actions. Follow Step 4a-bis for the active mode.
 - **Parallel with shared paths**: if the user chooses parallel despite a conflict risk warning, proceed; if there are merge conflicts, report them clearly at the end.
