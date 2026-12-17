@@ -17,3 +17,16 @@ Resumen: El paso 6 conserva los resúmenes de planes validados y recomienda la i
 Evidencia: [Plan T02](plan.md)
 
 ## Lotes
+
+### Lote 1
+
+Tareas: T01, T02
+Base: b216c2a467d50899e66ac1267e5f3d68cab8b35c
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: 549697c9176caef3759f1cf9510cff504c9dd3d7
+Requisitos: dc8bf4575eeafbe67b57325e7ba49c8a2db6c421
+Resultado: in_progress
