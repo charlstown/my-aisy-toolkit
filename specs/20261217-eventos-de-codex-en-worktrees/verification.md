@@ -146,3 +146,16 @@ Se repitieron los seis casos en repositorios desechables independientes con Code
 | Revisión y corrección | El juez nativo pidió una corrección, registrada en `9033ff5`, y aprobó el lote en `3c67a29`. El registro de ensayo conservó sus dos eventos y la traza no contiene escrituras de registro durante la revisión o la corrección. |
 
 Las capturas de Tasker ya descritas en T08 conservaron `BACKLOG` con un panel ajeno o un terminal anterior y mostraron `IN PROGRESS` con la identidad vigente. En los casos con cierre `completed`, se comprobó la correlación de `plan`, `task` y `exec`, la base y el commit. En los casos sin suscripción o con escritura denegada se verificó el mismo resultado de la tarea en Git. La denegación de Git en el caso de consulta fallida deja pendiente únicamente comprobar un cierre `completed` en esa variante. El criterio de T08 para dicha variante se comprobó al emitir el inicio v1 sin `writer`.
+
+## T09 · Alineación de las especificaciones
+
+Se comparó la entrega registrada en `f343634` con la base de integración `ae483a8`. El bloque `Spec impact` de [requisitos](requirements.md#spec-impact) enlaza las áreas de producto y técnica que se alinearon.
+
+| Documento | Resultado del contraste |
+|---|---|
+| [Producto](../product-spec.md#re-installation--update) | Se documentaron la comprobación de la copia efectiva de Codex por ruta, contenido y SHA-256, y en [observabilidad](../product-spec.md#local-observability-optional) la verificación de eventos y la confirmación de actividad entre worktrees. |
+| [Técnica](../tech-spec.md#adr-019-presence-activated-execution-record-in-the-plan-worktree) | ADR-019 recoge la consulta local, el par opcional de `writer` en inicios, la compatibilidad con inicios históricos y la señal vigente del consumidor. La [estrategia de pruebas](../tech-spec.md#-testing-strategy) distingue las sesiones reales, las entradas de prueba del tablero y el cierre `completed` pendiente cuando falla la consulta. La verificación de Claude Code sigue en [#90](https://github.com/charlstown/my-aisy-toolkit/issues/90). |
+| [Roadmap](../roadmap.md) | Los requisitos declaran F3.8 y la issue canónica [#99](https://github.com/charlstown/my-aisy-toolkit/issues/99). Se comprobó que en la rama de entrega y en `ae483a8` faltan tanto la fila F3.8 como un vínculo a #99. La fila `📝 Specified` figura en una edición local del checkout principal ajena a la rama. El estado queda pendiente de que esa fila se incorpore al roadmap versionado. |
+| [README del proyecto](../../README.md#verify-a-codex-skill-update) y [contrato del toolkit](../../ai-toolkit/README.md#registro-de-ejecución-v1) | Ya recogen el procedimiento de actualización, la consulta del escritor y los campos y reglas que se publican. El manifiesto de catálogo, el motor de instalación y la observabilidad por hooks coinciden con la base de integración. |
+
+`git diff --check` terminó con código 0. La comprobación de los nueve enlaces locales confirmó que existen sus archivos y encabezados de destino.

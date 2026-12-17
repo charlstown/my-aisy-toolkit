@@ -52,6 +52,12 @@ Estado: x
 Resumen: Se verificaron los controles de atribución, emisión opcional y revisión. La consulta fallida omitió writer y cerró como stopped tras una denegación de Git.
 Evidencia: [Reanudación de T08](verification.md#reanudación-de-t08)
 
+### T09
+
+Estado: x
+Resumen: Se alinearon producto y técnica con las pruebas de Codex y se documentó la ausencia de F3.8 en el roadmap versionado de la rama.
+Evidencia: [Alineación de T09](verification.md#t09--alineación-de-las-especificaciones)
+
 ## Lotes
 
 ### Lote 1
