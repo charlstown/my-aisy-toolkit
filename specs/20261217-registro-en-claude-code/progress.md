@@ -30,9 +30,9 @@ Evidencia: [Verificación enfocada de T04](verification.md#t04--señal-de-suscri
 
 ### T05
 
-Estado: blocked
-Resumen: Claude Code alcanzó el límite mensual antes de ejecutar la primera tarea de T15. El runner salió con código 5 y una sonda independiente confirmó la cuota. Los eventos y controles requieren una sesión con cuota disponible.
-Evidencia: [T05 en el plan](plan.md#lote-2--sesiones-reales-y-trazabilidad-de-la-entrega)
+Estado: -
+Resumen: Omitida por indicación expresa del usuario. Claude Code alcanzó el límite mensual y T15 queda aplazada en la issue #90.
+Evidencia: [Seguimiento en la issue #90](https://github.com/charlstown/my-aisy-toolkit/issues/90#issuecomment-7820971451)
 
 ## Lotes
 
