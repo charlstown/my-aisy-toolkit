@@ -107,10 +107,10 @@ Resultado: PASS
 Tareas: T08, T09, T10
 Base: d371a55d7300aa52db36012d0eeebca1c4162feb
 Ciclo: 1
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
 Punta: 2912069a36b30fcd4b38eb3b4d3ca7e12a94b01c
 Requisitos: c745fe94565dae015dbbd674d9c048138684fae5
-Resultado: in_progress
+Resultado: PASS
