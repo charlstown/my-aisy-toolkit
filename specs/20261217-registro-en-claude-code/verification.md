@@ -88,3 +88,17 @@ Antes de retirar ambos worktrees, `git status --porcelain --ignored --untracked-
 En la revisión del 17 de diciembre a las 21:19 (Europe/Madrid), `git worktree list --porcelain` y `Test-Path` confirmaron la retirada del worktree del caso suscrito en ambos clones. `git rev-parse` confirmó la conservación de la punta y el blob, y `Get-FileHash` confirmó los hashes del runner y de la skill instalada en los dos clones. El restablecimiento semanal anunciado seguía pendiente y el mensaje no indicaba cuándo se restablecía el límite mensual. El aumento de cuota requiere modificar la cuenta, fuera de la autorización del ensayo. La revisión se limitó a las evidencias existentes y no abrió sesiones de Claude Code.
 
 El límite mensual bloqueó el ensayo antes de obtener un resultado de tarea. Quedan pendientes los pares reales `completed` y `blocked`, el cotejo de `plan`, `task`, `exec`, base y commit, y la retirada de un worktree con eventos. Tampoco se ejecutaron los controles sin suscripción, con `.aisy` versionado o con denegación del registro opcional. Quedan por comparar sus marcadores y eventos, el resultado y los reintentos de la tarea, el código 3 y el motivo real mostrado. Queda pendiente retirar la suscripción al observar un inicio real en un clon adicional para comprobar el cierre de esa sesión y la ausencia de eventos en la siguiente.
+
+## T07 · Ensayo paralelo en Claude Code
+
+El 17 de diciembre de 2026 se comprobó la disponibilidad del runtime con Claude Code 2.1.352 y Git 2.52.0.windows.1, desde un directorio temporal independiente del repositorio. La revisión de referencia de f03 fue `7835244b2ae17eb77b43e22a6b44810c40463f59`. El SHA-256 de la skill fuente en esa revisión era `45aeee10cd7f6bf18683f153f9b528465cfa11545b52f66ad2978de73fd2f3ab`.
+
+```powershell
+claude --print --output-format json --no-session-persistence "Responde solo con AISY_T07_PROBE_OK sin usar herramientas."
+```
+
+La sonda salió con código 1. La respuesta JSON indicaba `type: result`, `subtype: success`, `is_error: true` y `num_turns: 1`. Claude Code mostró `You've hit your monthly spend limit` y anunció que el límite semanal se restablece el 20 de diciembre a las 17:00 (Europe/Madrid). También apareció un aviso de cancelación del hook `SessionEnd` en stderr. La respuesta del proveedor identifica el límite mensual y no indica su fecha de restablecimiento.
+
+El límite impidió iniciar los ensayos interactivos de T17. Quedan pendientes las dos series paralelas, la ausencia de eventos del coordinador, los controles de marcador y rutas, la integridad del directorio Git común y la retirada de los worktrees con eventos. La sonda comprobó el acceso al runtime y se ejecutó antes de instalar la skill en los proyectos de prueba. T16 queda aplazada en la [issue #105](https://github.com/charlstown/my-aisy-toolkit/issues/105) por indicación expresa de la persona responsable.
+
+En el único reintento de T07 se ejecutó el mismo comando una vez desde otro directorio temporal, con la misma cuenta y permisos habituales. Volvió a salir con código 1. El JSON repitió `is_error: true`, `num_turns: 1` y `You've hit your monthly spend limit`. El ensayo interactivo de T17 quedó sin iniciar.

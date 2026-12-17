@@ -40,6 +40,12 @@ Estado: -
 Resumen: Omitida por indicación expresa del usuario el 2026-12-17. La comprobación humana se aplaza.
 Evidencia: [Seguimiento en la issue #105](https://github.com/charlstown/my-aisy-toolkit/issues/105)
 
+### T07
+
+Estado: blocked
+Resumen: Claude Code 2.1.352 devolvió código 1 por límite mensual en dos intentos e impidió iniciar T17.
+Evidencia: [Bloqueo de T07 en el plan](plan.md)
+
 ## Lotes
 
 ### Lote 1
