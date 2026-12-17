@@ -16,4 +16,10 @@ Estado: x
 Resumen: Se documentó y comprobó el título numerado, su conservación y la lectura de títulos históricos.
 Evidencia: [T02](plan.md)
 
+### T03
+
+Estado: x
+Resumen: Se documentó la entrega con alineación de especificaciones, cierre de la issue y conservación del worktree.
+Evidencia: [T03](plan.md)
+
 ## Lotes
