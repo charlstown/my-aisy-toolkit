@@ -22,6 +22,12 @@ Estado: x
 Resumen: Se corrigió y comprobó la reanudación de planes históricos y la entrega con alineación aprobada.
 Evidencia: [T03](plan.md)
 
+### T04
+
+Estado: x
+Resumen: Se documentó la clasificación conservadora desde el commit integrado, con una lectura por plan.
+Evidencia: [T04](plan.md)
+
 ## Lotes
 
 
