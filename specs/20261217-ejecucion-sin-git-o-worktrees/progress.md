@@ -41,3 +41,16 @@ Resumen: Se verificaron cinco escenarios de copia actual, aislamiento y parada s
 Evidencia: [T06](plan.md)
 
 ## Lotes
+
+### Lote 1
+
+Tareas: T01, T02, T03, T04, T05, T06
+Base: b5c107edfe72f25345489408d138f15c8a795505
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: 5462d1a04b677071544eb1167d7036c33de4ca1d
+Requisitos: 1cd301904fec18a8e0c1a3fd7272c395b33db488
+Resultado: in_progress
