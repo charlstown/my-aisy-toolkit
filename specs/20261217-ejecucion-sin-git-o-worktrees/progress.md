@@ -53,4 +53,5 @@ Estado: pending
 
 Punta: 6f4a852214e28b85ee3910e03fed43bdd9b78ad8
 Requisitos: 1cd301904fec18a8e0c1a3fd7272c395b33db488
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+- T03 en ai-toolkit/skills/implement-feature/SKILL.md:169,188,200,234–247,304. Con dos planes registrados solo en origen, cambiar de rama para el primero retira la carpeta del segundo antes de guardar su instantánea. Preservar y verificar fuentes completas de todos los planes seleccionados que puedan desaparecer antes del primer cambio, usar esas referencias al preparar cada plan y revalidar procedencia. Ampliar T06 con ambos planes y comprobar su ejecución en sus respectivas ramas sin worktrees adicionales.
