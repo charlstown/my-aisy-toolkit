@@ -22,6 +22,12 @@ Estado: x
 Resumen: Consulta local de solo lectura y procedimiento para el escritor. El ensayo con repositorios desechables y snapshots simulados verificó atribución y fallos.
 Evidencia: [Verificación de T03](verification.md#t03--consulta-local-de-identidad-del-escritor)
 
+### T04
+
+Estado: x
+Resumen: El inicio v1 incorpora el par verificado si la consulta configurada tiene éxito. Se preservan la emisión nativa, el cierre y los inicios históricos.
+Evidencia: [T04](plan.md)
+
 ## Lotes
 
 ### Lote 1
