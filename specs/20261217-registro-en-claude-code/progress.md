@@ -28,6 +28,12 @@ Estado: x
 Resumen: Las dos pruebas enfocadas verificaron la retirada de la señal y el código 3 con el motivo controlado. La verificación distingue la sonda real de Claude y la prueba del runner con adaptadores simulados.
 Evidencia: [Verificación enfocada de T04](verification.md#t04--señal-de-suscripción-y-parada-del-runner)
 
+### T05
+
+Estado: blocked
+Resumen: Claude Code alcanzó el límite mensual antes de ejecutar la primera tarea de T15. El runner salió con código 5 y una sonda independiente confirmó la cuota. Los eventos y controles requieren una sesión con cuota disponible.
+Evidencia: [T05 en el plan](plan.md#lote-2--sesiones-reales-y-trazabilidad-de-la-entrega)
+
 ## Lotes
 
 ### Lote 1

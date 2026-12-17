@@ -54,3 +54,37 @@ El comando salió con código 0 y devolvió `Ran 2 tests in 2.007s` y `OK`.
 - `test_blocked_exits_3_reports_reason_and_stops` suministró a cada adaptador una respuesta controlada `blocked` con el motivo `falta una decision humana`, seguida de una respuesta disponible `continue`. El runner salió con código 3, mostró el motivo en stdout y se detuvo tras un único despacho en cada adaptador.
 
 La prueba del bloqueo verifica la propagación del motivo recibido. En la sonda nativa de T01, el código 3 correspondió a la denegación del `Bash` compuesto en la segunda sesión, que quedó sin despacho. El ensayo de extremo a extremo posterior debe verificar con la skill actualizada el motivo del bloqueo deliberado por el archivo ausente, la emisión de eventos y el silencio ante fallos del registro opcional.
+
+## T05 · Registro desatendido con Claude Code
+
+El 17 de diciembre de 2026 se ejecutó el caso suscrito de T15 de #86 con Claude Code 2.1.348, Git 2.52.0.windows.1 y Python 3.14.2. Se seleccionó una copia del binario local 2.1.348 mediante el PATH del proceso de ensayo. El toolkit era `297cb8ad7e4de5188bf2032042a2181106476cb9`. La skill instalada en `.claude/skills/aisy-implement-feature/SKILL.md` coincidía con la fuente (SHA-256 `45aeee10cd7f6bf18683f153f9b528465cfa11545b52f66ad2978de73fd2f3ab`). El runner coincidía con el de esa revisión (SHA-256 `30ca1f323fb26cf716423158a6f5a85cc88c1454a0bd189f15ffdd3c88920c6d`).
+
+Se usaron dos clones independientes sin remotos, a partir de la semilla `31f42004cf75911c0801147ecfb9d7ed79a84eb7`, con los agentes nativos `tester` y `judge` instalados. Los dos worktrees vinculados del ensayo partieron con suscripción en `<git-common-dir>/aisy/execution/`. El plan de prueba pedía comprobar `FIXTURE_OK` en la primera tarea, detectar en la segunda que faltaba deliberadamente `fixture-prerequisite.txt` y dejar pendiente la confirmación humana de la tercera.
+
+### Resultado estándar suscrito
+
+```powershell
+py -3 tools/unattended/aisy_unattended.py --plan specs/20261216-prueba-registro-a/plan.md --runtime claude --max-sessions 4
+```
+
+El runner conservó `--permission-prompts none`, `--permission-mode acceptEdits`, la salida `json`, el esquema habitual y `--no-session-persistence`. Salió con código 5 en la sesión 1 de 4 y mostró «Sesión fallida o resultado inválido; sesiones 1/4: la sesión terminó con código 1». HEAD siguió en el commit base y `.aisy` no existía.
+
+### Captura diagnóstica en un clon independiente
+
+```powershell
+py -3 -B ../../../capture.py --plan specs/20261216-prueba-registro-a/plan.md --runtime claude --max-sessions 4
+```
+
+El adaptador del directorio desechable `aisy-f03-t05-run-ee00feb5b9b247798f1ec230d685cdcb` bajo `%TEMP%` conservó el comando, el prompt, el directorio de trabajo, el formato JSON y los permisos del runner. Cambió la captura para inspeccionar la respuesta antes de propagar el código. Confirmó una única línea exacta `Registro de ejecución: activado` en el prompt. Claude salió con código 1, stderr vacío y una envoltura con `type: result`, `subtype: success`, `is_error: true` y `num_turns: 1`. El runner salió con código 5. El mensaje exacto de Claude fue:
+
+```text
+You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage?from=cc_cli_limit_message · your weekly limit resets Dec 20, 5pm (Europe/Madrid)
+```
+
+### Limpieza y escenarios pendientes
+
+Antes de retirar ambos worktrees, `git status --porcelain --ignored --untracked-files=all` y `git ls-files -- .aisy` devolvieron salida vacía y el directorio de suscripción seguía presente. Desde el principal de cada clon, `git worktree remove <ruta>` salió con código 0 sin forzar, la ruta desapareció y se conservaron la suscripción, la punta de la rama del fixture y el blob de `fixture.txt` (`ce6d7f6dc4aa9d11ff8d18c10618fe92b96eb9f7`). La retirada se comprobó en worktrees sin eventos.
+
+En la revisión del 17 de diciembre a las 21:19 (Europe/Madrid), `git worktree list --porcelain` y `Test-Path` confirmaron la retirada del worktree del caso suscrito en ambos clones. `git rev-parse` confirmó la conservación de la punta y el blob, y `Get-FileHash` confirmó los hashes del runner y de la skill instalada en los dos clones. El restablecimiento semanal anunciado seguía pendiente y el mensaje no indicaba cuándo se restablecía el límite mensual. El aumento de cuota requiere modificar la cuenta, fuera de la autorización del ensayo. La revisión se limitó a las evidencias existentes y no abrió sesiones de Claude Code.
+
+El límite mensual bloqueó el ensayo antes de obtener un resultado de tarea. Quedan pendientes los pares reales `completed` y `blocked`, el cotejo de `plan`, `task`, `exec`, base y commit, y la retirada de un worktree con eventos. Tampoco se ejecutaron los controles sin suscripción, con `.aisy` versionado o con denegación del registro opcional. Quedan por comparar sus marcadores y eventos, el resultado y los reintentos de la tarea, el código 3 y el motivo real mostrado. Queda pendiente retirar la suscripción al observar un inicio real en un clon adicional para comprobar el cierre de esa sesión y la ausencia de eventos en la siguiente.
