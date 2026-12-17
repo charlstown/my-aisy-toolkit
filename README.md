@@ -150,6 +150,18 @@ Fetch and follow the observability setup instructions at https://raw.githubuserc
 
 See the [observability guide](ai-toolkit/observability/README.md) for what is recorded, how to query it, and its limitations.
 
+### Verify the Codex writer in Herdr
+
+The [local verifier](tools/verify-writer-identity.py) uses Python 3, Git and Herdr. Keep the script in a local toolkit checkout. In the actual writer's Codex session, provide this command as the optional writer identity check for each task start. Run it with the plan worktree root as the command's working directory, even when the writer's terminal is in the main checkout.
+
+```powershell
+python 'C:\path\to\my-aisy-toolkit\tools\verify-writer-identity.py'
+```
+
+In sequential mode, configure the check in the orchestrator's session. In parallel mode, configure it separately in the assigned writer's own Herdr session. Leave the check unconfigured when the worker shares the coordinator's terminal or inherits its `HERDR_PANE_ID`. Run with the environment inherited from the writer's terminal.
+
+The check uses that terminal's `HERDR_PANE_ID` to select exactly one pane in a single `herdr api snapshot`. It requires an agent marked `working`, a terminal ID, and the same Git common directory in the pane and the plan worktree. On success, give the writer the returned JSON object, containing only `pane_id` and `terminal_id`, for that start. Treat a failed check or missing output as an absent pair. The check is read-only and the writer handles the execution record.
+
 ## 🗂️ Project structure
 
 Just the pieces that matter to a reader deciding whether to install:
@@ -185,6 +197,24 @@ my-aisy-toolkit/
 The global launcher is offered only once, after local installation, and only for the selected target (for explicit `both`, once for both selected destinations). A missing global root is reported and never created. Launchers do not fetch `setup-ai.md` or self-update.
 
 The final report names created and updated paths, counts unchanged artifacts, details failures, gives the state of `AGENTS.md` and `CLAUDE.md`, and separately states the automatic utils, confirmed target and profile, launcher result, download method, and any discovery limitation. Application code is left alone.
+
+### Verify a Codex skill update
+
+1. Open Codex from the root of the project or worktree you want to update. Invoke `$aisy-implement-feature` and ask Codex to report the loaded `SKILL.md` path and whether the skill contains the optional execution record instructions for `.aisy/execution`. Request inspection only. In the local session record, the native `<skill>` block for that invocation shows the resolved path and attached content. Look under `sessions/` in your Codex home (`$env:CODEX_HOME` in PowerShell, normally `~/.codex` when unset). The expected project path is `.agents/skills/aisy-implement-feature/SKILL.md`.
+2. Download the same raw artifact from `main` that the launcher uses and compare the file bytes by SHA-256. From the project root in PowerShell, run the following. Record the hashes before updating. To compare a different loaded copy, add its absolute path to the `Get-FileHash` invocation.
+
+   ```powershell
+   $catalogSkill = New-TemporaryFile
+   $projectSkill = '.agents/skills/aisy-implement-feature/SKILL.md'
+   $skillUrl = 'https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/ai-toolkit/skills/implement-feature/SKILL.md'
+   Invoke-WebRequest -UseBasicParsing -Uri $skillUrl -OutFile $catalogSkill.FullName -ErrorAction Stop
+   Get-FileHash -Algorithm SHA256 -LiteralPath $catalogSkill.FullName, $projectSkill
+   ```
+
+3. Invoke `$aisy-setup-ai` in that project and select the displayed `default` profile. Check the report for the destination and any download or write failures. The launcher compares the downloaded bytes with the installed file, replaces differing bytes, and verifies the file it wrote. Updating the project keeps the installed global launcher. To replace the launcher itself, follow [Quick Setup](#-quick-setup) and opt in again.
+4. Repeat the `Get-FileHash` command and check that the project copy matches the downloaded artifact. If `main` advanced between downloads, download the reference again and check against the SHA-256 of the bytes fetched by the launcher. Start a fresh Codex session from the same directory and repeat the inspection in step 1. Confirm that the resolved path is the updated project path and that the attached content includes `.aisy/execution`. If Codex reports a different path, hash the file at that path to identify the version actually loaded. That path may point to a user-level copy or a copy under a different project root.
+
+The Windows PowerShell test with Codex CLI 0.178.0 started with an older project file that lacked `.aisy/execution`. The `default` update used `curl.exe` after the Node.js download check failed on local certificate validation. The project SHA-256 then matched the `main` download, and a fresh session loaded the project file with the execution record instructions. [T01 verification](specs/20261217-eventos-de-codex-en-worktrees/verification.md#t01--actualización-de-la-copia-efectiva-de-codex)
 
 ## 🤝 Code of Conduct
 

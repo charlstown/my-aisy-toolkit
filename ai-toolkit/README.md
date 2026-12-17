@@ -253,6 +253,7 @@ Cada fichero contiene una línea JSON. Se crea una sola vez y permanece inmutabl
 | `baseline` | ID completo del commit base verificado en 4a | Solo inicio, obligatorio |
 | `agent` | Etiqueta de asignación de la tarea sin `@` | Solo inicio, opcional |
 | `mode` | `"sequential"`, `"parallel"` o `"unattended"` | Solo inicio, opcional |
+| `writer` | Objeto con `pane_id` y `terminal_id`, ambos cadenas no vacías verificadas en la misma consulta | Solo inicio, opcional |
 | `outcome` | `"completed"`, `"blocked"` o `"stopped"` | Solo cierre, obligatorio |
 | `commit` | ID completo del commit de resultado verificado | Obligatorio para `completed` y `blocked`, ausente para `stopped` |
 | `cause` | Motivo enumerado de parada | Opcional para `stopped`, ausente en los demás cierres |
@@ -260,7 +261,7 @@ Cada fichero contiene una línea JSON. Se crea una sola vez y permanece inmutabl
 Ejemplo de `0001-start.json`.
 
 ```json
-{"aisy_execution":1,"kind":"task","event":"start","plan":"20261210-contrato-plan","exec":1,"task":"T01","baseline":"1111111111111111111111111111111111111111","agent":"tester","mode":"sequential"}
+{"aisy_execution":1,"kind":"task","event":"start","plan":"20261210-contrato-plan","exec":1,"task":"T01","baseline":"1111111111111111111111111111111111111111","agent":"tester","mode":"sequential","writer":{"pane_id":"pane-example","terminal_id":"terminal-example"}}
 ```
 
 Ejemplo de `0001-end.json` para esa ejecución.
@@ -285,6 +286,8 @@ El escritor asigna `exec` con los nombres de fichero ocupados en el directorio d
 
 En una sesión interactiva, el escritor comprueba la suscripción antes de cada escritura. En modo paralelo, el coordinador comunica su comprobación a cada worker y cada worker emite solo en el worktree de su plan. En modo desatendido, el runner comprueba el directorio antes de cada sesión y comunica la activación con `Registro de ejecución: activado`. La sesión emite los eventos.
 
+Si se configura una consulta local de identidad de solo lectura en la sesión del escritor, este la usa desde la raíz del worktree del plan al preparar cada inicio suscrito. La consulta verifica en una misma observación el panel y el terminal de esa sesión, la actividad del escritor y que el panel pertenece al mismo clon que el worktree, cotejando el directorio Git común. La consulta termina con código `0` y devuelve en la salida estándar un único objeto JSON con `pane_id` y `terminal_id` cuando puede verificar el par. El escritor lo incorpora en `writer`. Si la sesión comparte el terminal del coordinador o hereda su identidad, deja la consulta sin configurar. Sin consulta, ante un fallo o denegación, o con una salida incompleta o inválida, el escritor emite el inicio v1 sin `writer`. La escritura sigue a cargo de la herramienta nativa de ficheros.
+
 - Tras las comprobaciones de 4a, justo antes del primer despacho de 4b, se emite el inicio. En una tarea `@human` secuencial, se emite en 4a-bis antes de presentar la acción. En paralelo y desatendido, la espera humana se deriva del plan.
 - Tras verificar el commit de resultado en 4d, se emite `completed` para `[x]` o `blocked` para `[blocked]`. Una parada controlada tras el inicio emite `stopped` cuando consta que no hubo commit de resultado. Si Git pudo haber registrado un resultado que quedó sin verificar, se conserva el inicio abierto para la derivación por Git. Cada inicio admite como máximo un cierre.
 - Los reintentos pertenecen a la misma ejecución. La recuperación de resultados se deriva de Git. Las revisiones de lotes y sus correcciones se consultan en `progress.md` y Git. Las tareas `[-]`, la adopción, la importación, la finalización y la limpieza se observan por el plan o Git. Esos pasos carecen de eventos propios. Una interrupción abrupta puede dejar un inicio abierto.
@@ -305,7 +308,7 @@ Las siguientes reglas se aplican sin latidos. El estado persistido del plan prev
 4. **D4. Worktree obsoleto.** El inicio restante es obsoleto si el worktree desapareció o dejó de tener la rama declarada en el plan efectivo. Comprueba la ruta y la rama con `git worktree list --porcelain`.
 5. **D5. Base obsoleta.** El inicio restante es obsoleto si el `HEAD` allí indicado difiere de `baseline`.
 6. **D6. Tarea resuelta.** El inicio restante es obsoleto si el plan efectivo tiene la tarea en `[x]` o `[-]`.
-7. **D7. Actividad sin confirmar.** El inicio restante se presenta como «iniciada, sin confirmar», salvo que el consumidor aporte su propia señal de vida. Si supera el tiempo máximo configurable del consumidor sin confirmación, se presenta como «posiblemente interrumpida».
+7. **D7. Actividad sin confirmar.** El inicio restante se presenta como «iniciada, sin confirmar», salvo que el consumidor aporte su propia señal de vida. El par `writer` identifica al escritor al iniciar. Para asociar una observación vigente por identidad, el lector coteja ambos identificadores con la misma señal de actividad actual. Si se supera el tiempo máximo configurable del consumidor sin confirmación, se presenta como «posiblemente interrumpida».
 8. **D8. Conflicto incierto.** Si quedan dos o más ejecuciones vigentes y sin cierre del mismo plan tras comprobar D1, D2 y D4 a D6, ninguna puede confirmarse. Esto incluye dos inicios de la misma serie con distinta numeración, igual base vigente y ambas tareas pendientes.
 
 ### Reglas de diseño
@@ -316,7 +319,7 @@ Las siguientes reglas se aplican sin latidos. El estado persistido del plan prev
 - **R4.** Cada plan tiene un único emisor, su escritor. Los prompts de subagentes y del judge se conservan.
 - **R5.** El registro queda fuera de `git status`, commits y publicación. Las comprobaciones de 4a, 4c y 4d se conservan.
 - **R6.** El inicio sigue a las comprobaciones de 4a. El cierre con resultado sigue al commit verificado de 4d.
-- **R7.** El lector puede cotejar las identidades, la base y el resultado con Git y el plan, la secuencia y el evento con su nombre de fichero, y los valores opcionales con la asignación, el modo de despacho o la enumeración aplicable. El esquema se limita a identidad, estado y commits. Excluye prompts, respuestas, evidencias, títulos, descripciones, marcas de tiempo y texto libre.
+- **R7.** El lector puede cotejar las identidades del plan y la tarea, la base y el resultado con Git y el plan, la secuencia y el evento con su nombre de fichero, y `agent`, `mode` y `cause` con la asignación, el modo de despacho y la enumeración aplicable, respectivamente. El esquema se limita a identidad, estado y commits. Excluye prompts, respuestas, evidencias, títulos, descripciones, marcas de tiempo y texto libre.
 - **R8.** Cualquier punto nuevo del ciclo de vida amplía este contrato mediante la misma vía de emisión.
 - **R9.** El consumidor solo crea o elimina el directorio de suscripción. Las skills, ajustes y hooks quedan fuera de la integración.
 
