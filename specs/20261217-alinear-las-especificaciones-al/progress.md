@@ -34,6 +34,12 @@ Estado: x
 Resumen: Se documentó la confirmación conjunta y se ensayó la retirada que conserva el trabajo ajeno.
 Evidencia: [T05](plan.md)
 
+### T06
+
+Estado: x
+Resumen: Se documentó una sola PR de limpieza con verificación de eliminaciones y recuperación sin duplicar operaciones.
+Evidencia: [T06](plan.md)
+
 ## Lotes
 
 

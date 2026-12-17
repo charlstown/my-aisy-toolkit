@@ -19,7 +19,7 @@ Detect the language of the user's initial (or most recent) message and conduct t
 
 ## Instructions
 
-Follow these steps in order.
+Follow these steps in order. This workflow publishes one maintenance PR containing only plan-folder deletions. Specification alignment, roadmap updates and phase closure belong to the delivery workflow.
 
 ---
 
@@ -37,6 +37,8 @@ Resolve `{integration branch}`, the branch deliveries are merged into, the first
 
 Resolve the **Integration branch** and its integration remote before discovery. Use the remote named by repository policy, the branch's verified upstream in the integration repository, or the sole configured remote if it is that repository. If the destination cannot be resolved, stop and explain what is missing.
 
+First, check for a saved cleanup for this target as described in Step 4. Resume an accepted cleanup from its pinned inventory and revalidate the current integration branch when required. For a new cleanup, read and classify the current integration revision as follows.
+
 1. Query the exact remote branch with `git ls-remote --exit-code {remote} "refs/heads/{integration branch}"` and record its full advertised object ID. Fetch the exact branch with `git fetch --no-tags {remote} "refs/heads/{integration branch}"` and immediately resolve `git rev-parse --verify "FETCH_HEAD^{commit}"`. Require that commit to match the advertised object ID. If the branch moved between the two commands, retry this snapshot once. If lookup, fetch or verification still fails, report the reason and stop before deletion. A local checkout or cached remote-tracking ref cannot supply the snapshot.
 2. Pin the verified full commit as `{integration_tip}`. Discover the plans with `git ls-tree -r -z --full-tree {integration_tip} -- specs/`, keeping only entries whose exact relative path is `specs/<folder>/plan.md`. Parse the NUL-delimited entries literally. For each folder, read its plan once using the regular-file blob ID from that tree and `git cat-file blob {blob}`. A symlink, other non-regular entry, failed read or uninterpretable text keeps the folder with the concrete reason. Local or feature-branch copies never contribute tasks to this inventory.
 3. Classify each readable plan from that single read:
@@ -46,6 +48,18 @@ Resolve the **Integration branch** and its integration remote before discovery. 
 4. Save the folder path, format, declared branch if available, counts by state, and the identified `[-]` entries for possible follow-up. A plan is eligible only when it has at least one identified task and all identified tasks are `[x]` or `[-]`. Keep empty, pending and blocked plans, with their reasons. Report each kept folder and continue with the rest.
 
 This inventory covers every eligible folder as a group. Use the integrated task states for eligibility without reconstructing rounds, resolving delivery diffs or dispatching agents. If there are no eligible folders, report the result and stop without asking for confirmation or opening a PR.
+
+---
+
+### Step 4 — Prepare or resume the isolated cleanup
+
+Resolve the target repository and the push remote before proposing any action. Require a PR destination that permits a `chore:` title against the resolved integration branch. If the destination, write access or repository policy would prevent publication, stop before creating issues or removing anything.
+
+Use a dedicated cleanup branch, distinct from integration and all plan branches. Follow repository naming policy and include a unique operation identifier if permitted. Verify that the exact branch is free locally and remotely for a fresh operation. Before presenting the proposal, attach it at `{integration_tip}` in a new linked worktree at a free path outside the existing checkouts, or at a free path directly under the main checkout's ignored worktree directory. Require the registered canonical path, exact branch and HEAD to match and the index and working tree to be clean. Never switch or stage in the caller's checkout. At this point no plan folder or execution worktree has been removed. On rejection, stop. The newly created clean cleanup checkout can be removed with ordinary `git worktree remove` after rechecking its identity and cleanliness.
+
+Keep an atomic local recovery record outside the checked-out files in a dedicated directory under the verified common Git directory, scoped to the target repository and integration ref. Use exclusive ownership while modifying the operation and release it when the invocation ends. The saved operation allows a later invocation to resume, and an ambiguous ownership state prevents overlapping writes for the same target. Refuse an unreadable, disputed or redirected record and preserve it. Before the first accepted write, save the pinned integration commit, the proposal and accepted options, the cleanup branch and canonical checkout path, the planned file sets, and a stable operation identifier. In the proposal and recovery record keep only the paths, Git identities, task details and fingerprints needed to verify the decisions. Persist verified outcomes (including skipped folders and reasons), issue and worktree results, the cleanup commit and PR identity as they become available. Before each side effect save the exact intended action and identifiers. Keep the recovered record out of the PR.
+
+On retry, use the same branch, checkout, target and recorded proposal. If a candidate cleanup commit or a publication attempt is recorded, resume at Step 7 with the saved removal results. Verify the commit and check the exact PR before repeating any action. Once a commit exists, do not rerun folder or worktree removals or replace their saved outcomes by reclassifying the current base. This resumes its existing approval for the same actions after revalidation. Changed contents never inherit approval to discard. Do not fetch a different plan inventory into this operation or create a new branch to bypass an ambiguous result. Compare the saved checkout and index to the pinned commit, any verified cleanup commit, and the exact deletions already approved. Reconcile a pending folder deletion from the tracked file set in the index, a worktree removal from its saved registration and now-absent path, and external actions by exact lookup in the target repository. A registered replacement, an unexplained missing path or a conflicting Git or remote state needs review. Keep unresolved records and run no further action that relies on them. Once delivery or a final no-change result is verified, record it as finished so a later normal invocation can classify a fresh snapshot.
 
 ---
 
@@ -67,74 +81,23 @@ An explicit earlier instruction can supply approval if it covers this verified p
 
 ### Step 6.8 — Apply the accepted decisions
 
-1. **Prepare the removals.** Revalidate the integrated snapshot used by the cleanup checkout, each candidate folder's literal path, and the absence of local work the deletion would affect. Compare the folder's resolved location with the expected feature directory under `specs/`. Preserve a folder when its identity or contents cannot be verified or would discard local changes, and record the reason. A decision to discard changes in an associated execution worktree never applies to the cleanup checkout.
-2. **Create or verify the chosen follow-ups before any removals.** Use the verified target repository. Open an issue only for a remaining eligible folder explicitly selected for follow-up. Include the omitted tasks, their available reasons, and the plan path at the pinned revision. For retry, use a stable marker keyed by the plan folder and its omitted task set in the issue body. Check existing issues for that exact marker and verify the repository, marker and task list before reusing one. A failed or ambiguous lookup or creation leaves that folder and its worktree in place, with the reason. Save verified URLs for the publication summary. The accepted direct-removal option needs no issue.
-3. **Remove approved folders and retire their associated worktrees.** Remove eligible folders only in the cleanup checkout and only after their preflight and any chosen follow-up have passed. For a folder actually removed or already removed by a verified cleanup retry, re-read the worktree registry and the worktree's branch, HEAD, common Git directory and inventory immediately before removal. Compare these with the proposal, including staged entries and file fingerprints for approved discard. Preserve the worktree if registration, canonical path, branch, HEAD, lock, prunable state, contents or other safety conditions changed, or if verification fails. Run the removal from the main checkout without changing its branch, working files or index. Use `git worktree remove "{absolute worktree path}"` for a verified clean worktree. Use a single `--force` only for a verified dirty worktree with specific approval to discard its unchanged, fully enumerated inventory. A failed ordinary removal does not grant authorization to force it. Never delete the worktree directory manually or delete its branch. Verify removal through the registry and filesystem, then report any failure or unexpected state without escalating. Continue with unrelated folders whose verification is still valid.
+1. **Prepare the removals.** Revalidate the cleanup checkout and repeat the remote integration lookup from Step 0 before any issue creation or removal. Require the pinned commit to be an ancestor of the current integration tip and each candidate folder to have the same integrated tree as at the pinned commit. Preserve candidates whose tree changed and stop the operation if ancestry or the lookup cannot be verified. Revalidate each remaining folder's literal path, and the absence of local work the deletion would affect. Compare the folder's resolved location with the expected feature directory under `specs/`. Preserve a folder when its identity or contents cannot be verified or would discard local changes, and record the reason. A decision to discard changes in an associated execution worktree never applies to the cleanup checkout.
+2. **Create or verify the chosen follow-ups before any removals.** Use the verified target repository. Open an issue only for a remaining eligible folder explicitly selected for follow-up. Persist the intended marker before requesting creation. Include the omitted tasks, their available reasons, and the plan path at the pinned revision. For retry, use a stable marker keyed by the plan folder and its omitted task set in the issue body. Look in the exact repository for the marker across open and closed issues before any creation, including on recovery. Use an exhaustive lookup, following pagination, if search indexing or result limits could hide a just-created issue. Verify the repository, marker and task list before reusing one. If a creation result is uncertain, repeat verification before any attempt to create another issue. Preserve the pending request and stop for that folder when absence cannot be verified. A failed or ambiguous lookup or creation leaves that folder and its worktree in place, with the reason. Save verified URLs for the publication summary. The accepted direct-removal option needs no issue.
+3. **Remove approved folders and retire their associated worktrees.** Remove eligible folders only in the cleanup checkout and only after their preflight and any chosen follow-up have passed. List the tracked files from the pinned tree and delete them using literal file paths with `git --literal-pathspecs rm -- <files>`. Require the full staged and working state to match recorded removals. For a verified partial run, leave already staged deletions in place and proceed only with unremoved files from that same approved set. Never force Git to remove a changed file. For a folder actually removed or already removed by a verified cleanup retry, re-read the worktree registry and the worktree's branch, HEAD, common Git directory and inventory immediately before removal. Compare these with the proposal, including staged entries and file fingerprints for approved discard. Preserve the worktree if registration, canonical path, branch, HEAD, lock, prunable state, contents or other safety conditions changed, or if verification fails. Run the removal from the main checkout without changing its branch, working files or index. Use `git worktree remove "{absolute worktree path}"` for a verified clean worktree. Use a single `--force` only for a verified dirty worktree with specific approval to discard its unchanged, fully enumerated inventory. A failed ordinary removal does not grant authorization to force it. Never delete the worktree directory manually or delete its branch. Verify removal through the registry and filesystem, then report any failure or unexpected state without escalating. Continue with unrelated folders whose verification is still valid.
 4. **Carry results to publication.** Keep the pinned revision, each removed folder, and each kept folder with its reason. Include the associated worktree path, its verified outcome and reason when kept, and any verified follow-up URL. A kept worktree alone does not disqualify an independently safe folder deletion.
 
 ---
 
-### Step 7 — Commit and publish
+### Step 7 — Verify and publish a single maintenance PR
 
-Build the commit message listing the deleted folders. If there are no cleanup changes, skip the commit and publication.
-
-Before committing, make sure that only the cleanup will be published. With a remote, run `git fetch {remote} refs/heads/{integration branch}` and require `git rev-list FETCH_HEAD..HEAD` to print nothing. If the fetch fails or there are other commits, leave the changes uncommitted, report it and stop. Then, according to the repository policy:
-
-- **Pull request**: create a working branch before committing, named as the repository's rules require (for example `chore/clean-specs-{YYYYMMDD}`): `git switch -c {cleanup_branch}`.
-- **Direct push** or **local commit**: the current branch must be `{integration branch}`. If it is not, ask the user how to proceed before committing.
-
-Add a `Co-Authored-By` trailer, as the last line after a blank line, only if the current session provides verifiable attribution for this execution (the exact name and email) and the repository's policy permits it. Otherwise omit it. Never guess a model name or email, or copy them from earlier commits.
-
-Stage only what this run changed: the deleted folders that had tracked files. Never run `git add -A` without paths or `git add .`: other untracked or modified files in the repository stay out of the commit. Before committing, `git diff --cached --name-only` must list only files under those paths; if it lists anything else, leave the index as it is, report it and stop.
-
-```powershell
-git add -A -- "specs/{folder-A}" "specs/{folder-B}"
-git diff --cached --name-only
-```
-
-```powershell
-git commit -m "$(cat <<'EOF'
-chore: clean up completed folders
-
-Deleted folders:
-{list of folders, one per line with a dash}
-EOF
-)"
-```
-
-In PowerShell, use a here-string `@'...'@`:
-
-```powershell
-git commit -m @'
-chore: clean up completed folders
-
-Deleted folders:
-- specs/{folder-A}
-- specs/{folder-B}
-'@
-```
-
-Then publish. A local commit needs nothing else.
-
-**Direct push:**
-
-```powershell
-git push {remote} "HEAD:refs/heads/{integration branch}"
-```
-
-**Pull request:** push the working branch and open the PR against the integration branch:
-
-```powershell
-git push --set-upstream {remote} {cleanup_branch}
-gh pr create --repo {owner}/{repo} --base "{integration branch}" --head {cleanup_branch} --title "{title}" --body-file {pr_body_file}
-```
-
-Take the title format from the repository's policy, using the prefix it assigns to maintenance changes (for example `chore: clean up completed folders` where `chore:` is defined, as in My AIsy Toolkit). The body lists the deleted folders and the kept folders with their reasons, with links to follow-up work when available. Do not merge the PR. If it cannot be created, report the error with the pushed branch, base, title and body so the user can open it.
-
-If a push fails (for example, due to divergence or branch protection), inform the user with the exact error and stop — do not do `--force`.
+1. **Validate the full staged diff.** Recheck the checkout's exact branch and baseline. If faithfully resuming an existing commit from the saved intent, verify it in point 2 without staging or committing again. Parse `git diff --cached --name-status --no-renames -z {integration_tip} --` without a limiting pathspec. Require each entry to be `D` and the exact path set to equal all pinned tracked files under the folders actually removed. Check for conflicts, remaining unstaged changes, untracked or ignored files and unexplained state. When there are no deletions and no existing verified cleanup commit, finish without a commit or PR. If there is a mismatch, preserve the checkout and report it.
+2. **Record and recheck the commit.** Record the expected tree from `git write-tree`, parent and subject before committing. Recheck that the approved index is unchanged. Commit the verified index with hooks enabled and a `chore:` subject. Verify the checked-out branch, the sole parent (`{integration_tip}`), the exact tree and subject, and the complete unfiltered diff from the pinned commit, with the same status and exact-path checks. Require a clean checkout. On retry, reuse a commit only if its branch, parent, exact staged-tree result and operation match the saved intent. Record the verified commit before publishing.
+3. **Look up the exact PR before push or creation.** Use the target repository, exact head repository and branch and integration base. Include all states in the lookup and follow pagination. Compare the PR's head and base, head commit, title and body. Reuse an open PR only if it matches the verified cleanup and its body records the same removed and kept folders, reasons and follow-up links. A verified merged PR for that commit and base is a completed delivery, including when its head branch has been deleted. A closed-unmerged PR, conflicting head, base, commit, body or multiple candidates requires review. Never open a second PR for this operation.
+4. **Revalidate the target base.** Check the current integration ref using the verified remote snapshot procedure from Step 0. Require the pinned commit to be the merge base with the cleanup commit, and verify that the trees under all folders being removed have the same paths, modes and blob IDs on the current integration tip as on the pinned commit. Compare the full three-dot PR diff with no path filter, using `git diff --name-status --no-renames -z {current_integration_tip}...{cleanup_commit} --`. Require exactly the verified deletions. If the base changed within those folders, the ancestry is different, or verification fails, repeat the read-only PR check in case integration raced with a merge. Otherwise preserve the branch and stop for review. A verified already-merged PR under point 3 establishes previous delivery even when the current integration tree reflects its deletions.
+5. **Publish only the cleanup branch.** Confirm the remote branch is absent or points to the exact cleanup commit. When absent, push the explicit cleanup ref without force and verify the resulting remote ref equals the cleanup commit. If push fails or the remote is different, report the exact error and preserve the checkout. If no PR exists, prepare the title (for example `chore: clean up completed plan folders`) and a body naming the pinned integration commit, removed folders, kept folders with their reasons, worktree outcomes and verified follow-up links. Use the explicit base and head and a body file. Recheck the lookup and base immediately before creating the PR. If creation returns an uncertain result, look up the exact PR again before any retry. Verify the resulting PR's URL, head, base, commit, title and body, and record its URL. Keep the worktree available on failures. Do not merge the PR.
 
 ---
 
 ### Step 8 — Final summary
 
-Report the integration revision used for discovery, the folders removed, the folders kept and the reason for each, and the publication result with its PR URL when available.
+Report the integration revision used for discovery, the folders removed and kept with reasons, associated worktree outcomes, verified follow-up links and the publication result with its PR URL when available. If an operation is pending, report the exact verified branch, cleanup worktree and unresolved step.
