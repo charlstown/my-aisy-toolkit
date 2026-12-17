@@ -11,6 +11,7 @@ depends_on: []
 # Plan · f04-Eventos de Codex en worktrees
 
 Spec alignment: required
+Batch review: required
 
 ## Cobertura y alcance de validación
 
