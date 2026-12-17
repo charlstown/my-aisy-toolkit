@@ -136,9 +136,7 @@ echo ".worktrees/" >> <R>/.gitignore
 
 ### Step 1 — Plan selection
 
-**Always** present the plans with `AskUserQuestion` (multiSelect: true), even if there is only one. The user must explicitly confirm which plans they want to run.
-
-**1. Present the selectable plans** with `AskUserQuestion`:
+**1. Select from the plans offered by Step 0.** With no selectable plans, report what was found and why none can run, then stop as described in Step 0. With exactly one selectable plan, select it automatically in its classified mode (including recovery or finalization only) and proceed to dependency resolution without asking for selection or confirmation. With multiple selectable plans, ask which to run with `AskUserQuestion`:
 
 - `question`: `"Which plan(s) do you want to develop?"`
 - `header`: `"Plans"`

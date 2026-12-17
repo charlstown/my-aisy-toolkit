@@ -25,9 +25,11 @@ Follow these steps in order. **The planner** means whoever generates the plan, a
 
 The user may pass the path to the `requirements.md` as an argument to the skill, or mention it in their message.
 
-- If a path was provided, use it directly.
-- If none was provided, use `Glob` to search for all `specs/*/requirements.md` and ask the user which one they want to plan with `AskUserQuestion` (a single question, options = the paths found).
-- If no `requirements.md` exists under `specs/`, inform the user and stop.
+- If a path was provided, use it directly and skip discovery.
+- Otherwise use `Glob` to find all `specs/*/requirements.md`, including features without a `plan.md`.
+  - With no matches, inform the user and stop.
+  - With exactly one match, use it and continue without a selection or confirmation question.
+  - With multiple matches, ask which file to use with `AskUserQuestion` (one question with the paths found as options).
 
 Read the selected `requirements.md` with `Read`.
 
@@ -136,6 +138,7 @@ A missing `planner` never stops the run. Give the selected subagent a prompt tha
 - Require a separate opinion only when a specific requirement or project policy mandates an independent decision that can change delivery. Cite the source, decision, scope, distinct criteria and action for each outcome. Assign evidence collection to a delegate supporting `STATUS` and `EVIDENCE`, or use `@human` for a human decision. Keep native lot approval in Step 4e.
 - For mutually exclusive outcomes, document the options and any confirmed choice in the feature's `design.md`, preserving existing decisions. Link it from the plan. Include only the chosen work and its checks. If undecided, schedule an `@human` decision before dependent work and omit both branches. Require the choice as evidence and a plan update through {invoke aisy-clarify} before the affected lot can pass.
 - Group work with the same owner, scope and evidence into one task per verifiable outcome. Set no task quota. Preserve all requirements, risk coverage and mandatory CI checks. Identify which suites include E2E and give a concrete reason for each repeat on the same revision, such as a different target environment or a required CI gate.
+- Make specification alignment the last task of the last batch. On the feature branch before publication, compare the changes actually implemented with `specs/product-spec.md`, `specs/tech-spec.md`, the linked item in `specs/roadmap.md` and any other affected specifications. Update those that need to reflect the delivery. Require evidence identifying the documents already aligned and, when there is no linked roadmap item, recording its absence.
 - Keep reserved operations out of delegated tasks and checks. Delegates return evidence and put extensive results in `verification.md`. The plan writer updates `plan.md` and `progress.md` and commits the result after verifying it. The coordinator pushes the branch and opens the PR during finalization.
 - Compare delivery conditions with task order and verified `depends_on` chains. Distinguish completed work, an open PR, actual merge and verified service. Plan completion can unblock a dependent before the PR opens. Keep merge and deployment decisions with the person and require confirmation at the relevant phase.
 - Move checks that require publication to a later delivery that can perform them. Assign each shared deployment to exactly one such delivery. Propose that its `depends_on` include the verified plan IDs of all prerequisites. Retain each feature's checks and evidence there. Earlier plans must be able to finish independently of joint publication.
@@ -223,6 +226,7 @@ Validation rules:
 
 Execution rules and related plan paths:
 {execution rules and paths from Step 5}
+Make the final task of the final batch the specification alignment task from the execution rules.
 Compare each task and its `Check` with delivery phases and dependencies.
 Report each conflict with its task ID, cause, proposed owner and timing.
 
@@ -249,6 +253,7 @@ Also check that every `@tag` in the generated plan is in the Step 4 catalog or i
 
 Reapply the Step 5 execution rules to the written plan before acceptance:
 
+- Verify that the last task of the last batch requires alignment on the feature branch before publication, covers product, technical, linked roadmap and other affected specifications, and calls for evidence of already aligned documents and an absent roadmap link when applicable. Return the plan for correction if this task is missing, misplaced or incomplete.
 - Inspect each task and `Check` by purpose regardless of assignee. Reject duplicate lot judgments, ordinary tasks expecting a native `VERDICT` and extra reviews missing any Step 5 justification. Propose moving the criteria into the affected lot's Review entry, preserving any distinct implementation or verification work.
 - Compare tasks and checks across all lots with the alternatives in `design.md`. Reject competing branches, even inside a single task, and any branch without a confirmed choice. For a pending choice verify that only the decision is scheduled for it. During migration apply `aisy-clarify` Step 1m to existing execution conflicts before considering any correction.
 - Read the related plans and trace each task and `Check` to the earliest phase when its prerequisites can hold. If B depends on A, flag A waiting for B to deploy. Also flag a task requiring its own publication before finalization opens its PR. Prose can reveal impossible waits but only `depends_on` controls execution order.
