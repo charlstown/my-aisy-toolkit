@@ -47,3 +47,16 @@ Resumen: En Codex se confirmó un despacho inicial por caso, una revisión tras 
 Evidencia: [T07](plan.md)
 
 ## Lotes
+
+### Lote 1
+
+Tareas: T01, T02, T03, T04, T05, T06, T07
+Base: 5a2dd5d8671c573069d05e46858f11a631a4544a
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: 788942db46abc2f7aac461e7dc600c1a31869054
+Requisitos: 9b62655f9c59defb8700c3245c402bdd16ee2875
+Resultado: in_progress
