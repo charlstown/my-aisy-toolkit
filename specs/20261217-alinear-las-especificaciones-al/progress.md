@@ -36,4 +36,8 @@ Estado: pending
 
 Punta: ffb6971745badedab1c4d2ce01279ae45b60bc6d
 Requisitos: c745fe94565dae015dbbd674d9c048138684fae5
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+- T02 · ai-toolkit/skills/plan-feature/SKILL.md:264 y ai-toolkit/skills/clarify/SKILL.md:131 · La validación exige la nueva tarea aun al migrar un v0 conservando sus tareas. Limitar esta exigencia a generación y regeneración y explicitar cómo validar una migración o edición histórica.
+- T03 · ai-toolkit/skills/implement-feature/SKILL.md:651 · La excepción histórica no tiene criterio verificable y 5a manda ejecutar tras comprobar que las tareas terminaron. Definir evidencia de la excepción, ejecutar en el paso 4 y verificar en 5a.
+
