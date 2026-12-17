@@ -17,7 +17,7 @@ depends_on: []
 |---|---|---|---|
 | SC-001, SC-002 y SC-005 | El paso 5a de `plan-feature` comprueba formato y cobertura. Sin prueba directa de viabilidad localizada. | Manual | Un plan sintácticamente válido puede bloquear su entrega, delegar actos reservados o duplicar trabajo. |
 | SC-003, cierre desatendido | `tools/unattended/test_aisy_unattended.py`, `UnverifiedDoneTests.test_last_round_is_not_pass`, rechaza el cierre con cambios pendientes, respuesta inválida o revisión en curso. | Reuse | Protege la aceptación final del ejecutor desatendido. |
-| SC-003, despacho y respuesta | El paso 4e de `implement-feature` interpreta el informe nativo. La prueba anterior desconoce el número de invocaciones y las correcciones. | Manual | Observar el ciclo real en Claude Code y Codex. |
+| SC-003, despacho y respuesta | El paso 4e de `implement-feature` interpreta el informe nativo. La prueba anterior desconoce el número de invocaciones y las correcciones. | Manual | Observar el ciclo real en Codex. |
 | SC-004 | `clarify` protege tareas iniciadas. Sin prueba localizada de alternativas incompatibles tras migrar. | Manual | Verificar elección, autorización y reanudación sobre copias independientes. |
 | Ejemplos y alcance del dictamen | `ai-toolkit/README.md` asigna la revisión a una tarea ordinaria. | Review | El juez del lote comprobará que los ejemplos sean ejecutables y que cada dictamen extra responda a una decisión exigida por una política o requisito. |
 
@@ -26,6 +26,8 @@ depends_on: []
 Probar las skills compartidas modificadas en repositorios desechables con publicación deshabilitada. Observar los planes, despachos, cambios y veredictos efectivos. Son instrucciones interpretadas por agentes, por lo que se eligen recorridos manuales frente a pruebas de coincidencia textual. Indicar cualquier perfil inaccesible y los resultados pendientes. El escritor puede conservar evidencia extensa en `verification.md`.
 
 Ejecutar el selector de T05 desde la raíz. Ampliar a `python -m unittest discover -s tools/unattended` si cambia el contrato consumido por el ejecutor o aparece una regresión transversal. Mantener los controles de `.github/workflows/verify.yml` de observabilidad, matriz de instalación y prefijos en CI. Repetir una comprobación superada solo ante un cambio relevante, un riesgo concreto o un control obligatorio.
+
+El usuario ha limitado T07 a Codex para esta entrega. Claude Code queda pendiente de verificación con [seguimiento en el issue 90](https://github.com/charlstown/my-aisy-toolkit/issues/90#issuecomment-7799782727).
 
 Batch review: required
 
@@ -49,6 +51,6 @@ Batch review: required
 - [x] T06 · @tester · Comprobar migración y selección exclusiva: Migrar con autorización un plan iniciado con dos opciones pendientes. Comparar IDs, orden, estados y evidencias. Reanudar con una decisión pendiente en interactivo y desatendido. En copias separadas elegir adoptar o retirar, autorizar el descarte motivado de la otra opción y observar los despachos.
   - Check: La migración solo diagnostica la incompatibilidad. El trabajo anterior avanza hasta la decisión. Sin elección se pregunta o bloquea y con elección se ejecuta únicamente la rama escogida.
   - Evidence: [Migración y cuatro escenarios de reanudación](verification.md#t06)
-- [blocked] T07 · @tester · Observar el ciclo nativo en ambos perfiles: En Codex y Claude Code ejecutar un lote mínimo con la skill modificada. Contar despachos iniciales y observar PASS, CHANGES_REQUESTED accionable y respuesta inválida en ejecuciones aisladas. Para la respuesta inválida, introducir un informe incompleto en el punto de recepción del ejecutor real. Contrastar el historial de rondas con el resultado observado.
-  - Check: Cada perfil invoca al juez una vez al inicio, aprueba con PASS, corrige y vuelve a revisar ante hallazgos, y registra la respuesta inválida sin conceder aprobación.
+- [blocked] T07 · @tester · Observar el ciclo nativo en Codex: En Codex ejecutar un lote mínimo con la skill modificada. Contar despachos iniciales y observar PASS, CHANGES_REQUESTED accionable y respuesta inválida en ejecuciones aisladas. Para la respuesta inválida, introducir un informe incompleto en el punto de recepción del ejecutor real. Contrastar el historial de rondas con el resultado observado.
+  - Check: Codex invoca al juez una vez al inicio, aprueba con PASS, corrige y vuelve a revisar ante hallazgos, y registra la respuesta inválida sin conceder aprobación.
   - Reason: Falta autorización para probar en Claude Code la skill de implementación y el juez con datos ficticios. Codex superó los tres escenarios (verification.md#t07-reintento-codex-con-git-real).
