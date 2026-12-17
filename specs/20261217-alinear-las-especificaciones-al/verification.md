@@ -42,3 +42,31 @@ Directorio temporal de este ensayo: `%TEMP%/aisy-t08-ud4emg0e`. Se conservan `de
 - `git push -u origin 20261217-acceso` publicó en el remoto local. `git ls-remote origin refs/heads/20261217-acceso` confirmó la punta y `git worktree list --porcelain` confirmó el worktree en esa fase. `delivery-body.txt` conserva el cuerpo de ejemplo con `Closes #1`. No se utilizó un PR real.
 - `git merge --no-ff 20261217-acceso` en `delivery` y `git push origin main` integraron el ensayo. Se comparó mediante `git show` el contenido de producto, técnica y roadmap en la punta de feature y en la fusión. Los tres coincidieron, el remoto apuntó a la fusión y el worktree siguió registrado.
 - La selección del destino real, la asociación de `Closes` a una issue y el cierre en GitHub requieren el ensayo remoto que se aplazó al elegir el remoto local. Para retomarlo, repetir esta entrega con una issue y una PR propias en un repositorio de pruebas autorizado, comprobar las referencias de cierre antes de fusionar y consultar el estado después con `gh issue view`. El alcance original está registrado en [my-aisy-toolkit #98](https://github.com/charlstown/my-aisy-toolkit/issues/98).
+
+## T09
+
+Usé la fusión de T08, `28187e22f4b1101ffd8f52c3029debdec9bc576f`, como origen de los repositorios desechables. Git 2.52.0.windows.1 ejecutó las operaciones en clones independientes con remotos bare locales. El script `%TEMP%/aisy-t09-mjavd1tj/exercise-t09.py` conserva el ensayo reproducible mientras esté disponible el fixture de T08. El checkout y el worktree originales de T08 conservaron sus revisiones, estado y registro.
+
+### Inventario integrado
+
+El nuevo commit integrado fue `2a876cad6c7da7962a584bef215b690fd9f9490f`. `git ls-remote --exit-code origin refs/heads/main`, `git fetch --no-tags origin refs/heads/main` y `git rev-parse --verify "FETCH_HEAD^{commit}"` coincidieron. El ensayo enumeró con `git ls-tree -r -z --full-tree <punta> -- specs/` y leyó cada plan de esa revisión una vez con `git cat-file blob <objeto>`.
+
+| Carpeta integrada | Estados de las tareas | Decisión modelada |
+|---|---|---|
+| `20261217-acceso` | `[X]` y `[x]`, más una nota pendiente | Elegible. El plan de la copia principal discrepaba y la nota no contó. |
+| `20261217-mixto` | `[x]` y `[-]` | Elegible. Seguimiento simulado de T02 con su motivo. |
+| `20261217-omitido` | Solo `[-]` | Elegible. Retirada directa sin seguimiento. |
+| `20261217-bloqueado` | `[blocked]` | Conservada porque quedaba una tarea bloqueada. |
+
+### Decisiones y efectos comprobados
+
+- **Rechazo.** Las cuatro carpetas y los cinco worktrees permanecieron. El diff del índice estaba vacío y el remoto no tenía una rama de limpieza.
+- **Aceptación con conservación del worktree sucio.** `git --literal-pathspecs rm -- <archivos>` retiró las tres carpetas del worktree de limpieza. `git worktree remove` retiró el worktree limpio de Acceso. El worktree de Mixto conservó su archivo modificado y su archivo sin seguimiento con las mismas huellas SHA-256. El commit de limpieza fue `509f2590ea7b3e233e569dfd36b9542080d4f09f`.
+- **Aceptación con descarte expreso modelado.** En otra copia se volvió a verificar el inventario de Mixto y las huellas SHA-256 de los dos archivos. `git worktree remove --force` retiró exclusivamente ese worktree desechable y el registro confirmó su ausencia. El commit de limpieza fue `78dc96cca50121db99dc969c724ea4cfc231c247`. En ambas aceptaciones se conservaron el checkout principal, su discrepancia local y el worktree ajeno con su archivo sin seguimiento.
+- **Sin elegibles.** En la revisión `03c15709afd4824f59402ab0e9396ecf0555fd53` ninguna carpeta era elegible. El ensayo terminó con un único checkout y sin publicar una rama de limpieza.
+
+En las dos aceptaciones, `git diff --cached --name-status --no-renames -z <punta> --` y `git diff --name-status --no-renames -z <punta>...<limpieza> --` devolvieron exactamente seis entradas `D`: `plan.md` y `requirements.md` de Acceso, Mixto y Omitido. La carpeta bloqueada permaneció y el commit solo tuvo como padre la revisión fijada. `git push` publicó una rama `chore/cleanup-t09` por variante en su remoto independiente y `git ls-remote` confirmó el commit exacto. Los ficheros locales `follow-up-model.json` y `maintenance-body-model.md` conservan la decisión de seguimiento y un ejemplo de cuerpo de PR.
+
+### Alcance de la comprobación
+
+Pasaron ocho aserciones estáticas sobre las instrucciones de `clean-feature`, incluidas la ausencia de despachos auxiliares, la propuesta única, la creación del seguimiento antes de retirar y el límite de una PR. El ensayo ejercitó los efectos de Git mediante un script que modela las decisiones. La confirmación interactiva, los despachos efectivos, la consulta o creación de issues y la publicación de una PR no se observaron en una invocación real. GitHub quedó fuera del ensayo por elección del usuario. La comprobación de esos efectos sigue registrada en [my-aisy-toolkit #98](https://github.com/charlstown/my-aisy-toolkit/issues/98).

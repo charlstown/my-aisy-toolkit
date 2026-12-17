@@ -52,6 +52,12 @@ Estado: x
 Resumen: El ensayo local verificó la entrega y los títulos en el tablero. El artefacto documenta los límites de la invocación por CLI y de GitHub.
 Evidencia: [verification.md](verification.md#t08)
 
+### T09
+
+Estado: x
+Resumen: El ensayo local verificó las retiradas, el diff de solo eliminaciones y la protección de worktrees con cambios.
+Evidencia: [verification.md](verification.md#t09)
+
 ## Lotes
 
 
