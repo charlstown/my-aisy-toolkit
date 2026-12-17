@@ -102,3 +102,51 @@ En cada caso comparé al detectar el problema, al salir y al reabrir la rama, SH
 | wrong | Preparé en x el blob de HEAD:old conservando x aprobado en disco. Se informó `indice divergente` | 1 | Revisar la versión preparada |
 
 Los ensayos preliminares se descartaron por restricciones de escritura en TEMP, diagnóstico genérico de open, comprobación de ruta del guion, codificación de consola, comparación incorrecta de argumentos de Windows y una aserción que omitía las dos altas tras el staging. Se ajustó solo el entorno de prueba y se usaron copias nuevas. No se detectó un defecto de producto en estos recorridos. La prueba manual no acredita que un agente autónomo tome las mismas decisiones.
+
+# T04 · Continuidad de la corrección y límite desatendido
+
+El 17 de diciembre de 2026 verifiqué los pasos 2b, 4 y 4e de implement-feature con Python 3.14.2 y Git 2.52.0.windows.1. Los seis escenarios manuales dieron el resultado previsto. Usé procesos independientes para representar sesiones del escritor y Git real en seis repositorios de %TEMP%\qaT04-ugml02c2. El guion temporal tomó las decisiones de la skill. Los cortes fueron puntos de salida controlados. No ejecuté el orquestador ni despaché agentes o juez. El historial acredita una sola ronda por repositorio. La ausencia de nuevos encargos se comprobó en el recorrido manual y en las instrucciones, sin medir un runtime autónomo.
+
+## Reproducción de los cortes
+
+Ejecuté en TEMP estos tres procesos, todos con salida 0. Para repetir desde cero se necesitan directorios nuevos y ajustar la comprobación de la raíz temporal del guion.
+
+```text
+python qa.py cut
+python -u qa.py resume
+python -u qa.py reopen
+```
+
+En la rama `20261217-sample` preparé un plan con T01 resuelta, una ronda iniciada y un veredicto confirmado CHANGES_REQUESTED con dos hallazgos sobre x. Para el primero cambié x de `sample` a `sample a` y eliminé old. Guardé la aprobación y los intentos mediante sustitución atómica de `.git/pending.json`. Al reanudar cotejé la rama, la base, la punta, el blob de requisitos, el inicio, el informe y su blob, lote, ciclo, ronda, ordinal y texto del hallazgo. El comando autorizado fue `git --literal-pathspecs -C <W> add -A -- x old`.
+
+| Corte | add al reanudar | commit al reanudar | Único commit de corrección |
+|---|---:|---:|---|
+| pre, antes de preparar | 1 | 1 | `12104af52b915b47a95a779d27feb895cf38760e` |
+| staged, índice completo | 0 | 1 | `df59ce61d81ee0f9da2abcefa6795d9d6595fd6c` |
+| post, commit creado e intento abierto | 0 | 0 | `71f4b6cbbd1d27fd5774e5f86167ef4f5e500a90` |
+
+Verifiqué con `git write-tree`, `git diff --name-status <base> <árbol>` y `git ls-tree` la baja de old y el blob de x con modo 100644 como únicos cambios. Para confirmar usé GIT_INDEX_FILE temporal con `git read-tree <árbol>` y `git commit -m "<asunto>"`. En cada éxito comprobé una ejecución de pre-commit, padre único igual al veredicto, árbol igual al índice real y asunto `fix: 20261217-sample batch 1 cycle 1 round 1 finding 1`. Plan y progreso quedaron intactos, con estado y diff limpios. Solo entonces retiré el registro. En post el resto de la instantánea quedó idéntico.
+
+## Paradas para revisión
+
+En resume y reopen los tres casos emitieron `REVIEW unchanged`. Comparé el registro, la traza del hook, la rama, SHA-256 de los archivos y las salidas de `git status --porcelain=v1 -uall`, `git ls-files --stage -z`, `git diff --raw --no-abbrev` y `git log --format="%H %P %T %s"` con el corte. No hubo cambios ni nuevos intentos.
+
+| Caso | Causa inducida y resultado | Acción humana recomendada |
+|---|---|---|
+| ambiguous | Retiré ordinal, texto y asunto del registro. Dos hallazgos afectaban a x. No se preparó nada. | Reconstruir la atribución con el informe original. |
+| hook | pre-commit imprimió `QA_reject` y salió con 1. Git devolvió 1 y conservó el índice preparado. | Revisar el rechazo antes de autorizar otra operación. |
+| uncertain | Dejé un intento en curso con árbol y asunto, sin hijo del veredicto. | Aclarar el resultado del intento en el historial antes de continuar. |
+
+## Selector desatendido
+
+Desde la raíz del proyecto ejecuté el selector y lo repetí con `-v`.
+
+```text
+python -m unittest discover -s tools/unattended -p test_aisy_unattended.py -k test_blocked_exits_3_reports_reason_and_stops
+python -m unittest discover -s tools/unattended -p test_aisy_unattended.py -k test_blocked_exits_3_reports_reason_and_stops -v
+test_blocked_exits_3_reports_reason_and_stops (test_aisy_unattended.ValidFinalResultTests.test_blocked_exits_3_reports_reason_and_stops) ... ok
+Ran 1 test in 1.740s
+OK
+```
+
+El primer intento con `-v` bajo aislamiento falló en setUp al escribir empty.gitconfig con `PermissionError: [Errno 13] Permission denied` y en limpieza con `WinError 5`. Fue un problema de acceso a TEMP previo a las aserciones. Con acceso autorizado a TEMP pasaron ambas ejecuciones (1,534 s y 1,740 s). El método recorre claude y codex con respuestas simuladas y comprueba código 3 del ejecutor, un solo lanzamiento y el motivo visible `falta una decision humana`.

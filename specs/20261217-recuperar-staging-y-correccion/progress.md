@@ -22,4 +22,10 @@ Estado: x
 Resumen: Se verificó la tarea «Contrastar reintento y paradas en una copia desechable».
 Evidencia: [T03](plan.md)
 
+### T04
+
+Estado: x
+Resumen: Se verificó la tarea «Comprobar la continuidad de la corrección y el límite desatendido».
+Evidencia: [T04](plan.md)
+
 ## Lotes
