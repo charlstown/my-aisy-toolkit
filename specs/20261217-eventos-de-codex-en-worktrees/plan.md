@@ -46,8 +46,9 @@ En la PR se mantienen `.github/workflows/pr-title-check.yml` y los cuatro contro
 - [x] T04 · @code-developer · Incorporar el par opcional al contrato y al escritor nativo: Actualizar `ai-toolkit/README.md` y el paso 4 de `ai-toolkit/skills/implement-feature/SKILL.md`. Describir la entrada local de T03 sin nombres de consumidores. Solo al emitir un inicio suscrito, incorporar `writer.pane_id` y `writer.terminal_id` juntos si están verificados. En ausencia de integración o verificación emitir el inicio v1 habitual sin `writer`. Actualizar el ejemplo de inicio.
   - Check: El orquestador secuencial o el trabajador del plan publica con la herramienta nativa sin shell, hooks, PID ni variables de entorno para emitir. Preservar las guardas, el cierre y la lectura de eventos previos. Distinguir identidad de señal de actividad vigente.
   - Evidence: verify-execution-record.ps1: PASS con HOME temporal. git diff --check: salida 0.
-- [ ] T05 · @test-developer · Ampliar la validación del ejemplo publicado: En `.github/scripts/verify-execution-record.ps1`, ampliar `Assert-PublishedExamples` y `Test-Record` para comprobar los dos campos de identidad del inicio publicado conforme al contrato y su ausencia en el cierre. Mantener el par de ejemplos y la lectura de inicios históricos y campos desconocidos.
+- [x] T05 · @test-developer · Ampliar la validación del ejemplo publicado: En `.github/scripts/verify-execution-record.ps1`, ampliar `Assert-PublishedExamples` y `Test-Record` para comprobar los dos campos de identidad del inicio publicado conforme al contrato y su ausencia en el cierre. Mantener el par de ejemplos y la lectura de inicios históricos y campos desconocidos.
   - Check: La comprobación detecta una identidad parcial en el ejemplo sin fijar valores literales ni reproducir en PowerShell la lógica de Herdr.
+  - Evidence: [Evidencia de T05](verification.md#t05--validación-de-la-identidad-en-los-ejemplos-publicados)
 
 ## Lote 3 · Verificación de la entrega y alineación
 

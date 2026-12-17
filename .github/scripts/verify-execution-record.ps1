@@ -56,12 +56,21 @@ function Test-Record($Record, [string] $Plan, [string] $Name) {
 
   $oid = '^(?:[0-9a-f]{40}|[0-9a-f]{64})$'
   if ($Record.event -ceq 'start') {
+    if ('writer' -cin $fields) {
+      $writer = $Record.writer
+      if ($writer -isnot [pscustomobject]) { return $false }
+      $writerFields = @($writer.PSObject.Properties.Name)
+      foreach ($field in @('pane_id', 'terminal_id')) {
+        if ($field -cnotin $writerFields -or $writer.$field -isnot [string] -or
+          [string]::IsNullOrWhiteSpace($writer.$field)) { return $false }
+      }
+    }
     return ('baseline' -cin $fields -and $Record.baseline -is [string] -and $Record.baseline -cmatch $oid -and
       ('agent' -cnotin $fields -or ($Record.agent -is [string] -and $Record.agent -cmatch '^[a-z0-9][a-z0-9-]*$')) -and
       ('mode' -cnotin $fields -or ($Record.mode -is [string] -and $Record.mode -cin @('sequential', 'parallel', 'unattended'))) -and
       'outcome' -cnotin $fields -and 'commit' -cnotin $fields -and 'cause' -cnotin $fields)
   }
-  if ('baseline' -cin $fields -or 'agent' -cin $fields -or 'mode' -cin $fields -or 'outcome' -cnotin $fields -or
+  if ('baseline' -cin $fields -or 'agent' -cin $fields -or 'mode' -cin $fields -or 'writer' -cin $fields -or 'outcome' -cnotin $fields -or
     $Record.outcome -isnot [string]) { return $false }
   if ($Record.outcome -ceq 'stopped') {
     return ('commit' -cnotin $fields -and ('cause' -cnotin $fields -or
@@ -101,6 +110,7 @@ function Assert-PublishedExamples {
   $end = @($records | Where-Object event -CEQ 'end')
   Assert-True ($start.Count -eq 1 -and $end.Count -eq 1 -and $start[0].plan -ceq $end[0].plan -and
     $start[0].exec -eq $end[0].exec -and $start[0].task -ceq $end[0].task) 'Published examples must show one execution'
+  Assert-True ('writer' -cin @($start[0].PSObject.Properties.Name)) 'Published start must show the writer identity'
 }
 
 function New-Start([string] $Plan, [int] $Exec, [string] $Task, [string] $Baseline) {
@@ -201,11 +211,30 @@ try {
   $unknownMode.PSObject.Properties.Remove('mode')
   $unknownMode | Add-Member -NotePropertyName Mode -NotePropertyValue 'future mode'
   Assert-True (Test-Record $unknownMode $planA '0001-start.json') 'A differently cased optional key was interpreted as known'
+  $startWithWriter = $start.PSObject.Copy()
+  $startWithWriter | Add-Member -NotePropertyName writer -NotePropertyValue ([pscustomobject]@{
+    pane_id = 'fixture pane'; terminal_id = 'fixture terminal'; future_field = $true
+  })
+  Assert-True (Test-Record $startWithWriter $planA '0001-start.json') 'Valid writer identity with an unknown field rejected'
+  Assert-InvalidFields $startWithWriter '0001-start.json' @{ writer = $null }
+  foreach ($json in @(
+    '[]', '[{"pane_id":"pane","terminal_id":"terminal"}]',
+    '{"pane_id":"pane"}', '{"terminal_id":"terminal"}', '{"Pane_ID":"pane","terminal_id":"terminal"}',
+    '{"pane_id":17,"terminal_id":"terminal"}', '{"pane_id":"pane","terminal_id":""}',
+    '{"pane_id":" \t","terminal_id":"terminal"}'
+  )) {
+    $startWithWriter.writer = (ConvertFrom-Json -InputObject ('{"writer":' + $json + '}')).writer
+    Assert-True (-not (Test-Record $startWithWriter $planA '0001-start.json')) "Accepted invalid writer identity $json"
+  }
   $stopped = $end.PSObject.Copy()
   $stopped.PSObject.Properties.Remove('commit')
   $stopped.outcome = 'stopped'
   $stopped | Add-Member -NotePropertyName cause -NotePropertyValue 'review_required'
+  $stopped | Add-Member -NotePropertyName future_field -NotePropertyValue 'new'
   Assert-True (Test-Record $stopped $planA '0001-end.json') 'Valid stopped record rejected'
+  $endWithWriter = $end.PSObject.Copy()
+  $endWithWriter | Add-Member -NotePropertyName writer -NotePropertyValue $null
+  Assert-True (-not (Test-Record $endWithWriter $planA '0001-end.json')) 'End record accepted a writer field'
   Assert-InvalidFields $stopped '0001-end.json' @{ cause = 'arbitrary text' }
   $stoppedWithCommit = $stopped.PSObject.Copy()
   $stoppedWithCommit | Add-Member -NotePropertyName commit -NotePropertyValue $baseline

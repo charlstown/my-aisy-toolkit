@@ -28,6 +28,12 @@ Estado: x
 Resumen: El inicio v1 incorpora el par verificado si la consulta configurada tiene éxito. Se preservan la emisión nativa, el cierre y los inicios históricos.
 Evidencia: [T04](plan.md)
 
+### T05
+
+Estado: x
+Resumen: El verificador aceptó registros v1 y rechazó inicios publicados con un solo identificador. Suite con UTF-8: salida 0.
+Evidencia: [Evidencia de T05](verification.md#t05--validación-de-la-identidad-en-los-ejemplos-publicados)
+
 ## Lotes
 
 ### Lote 1

@@ -29,3 +29,19 @@ El ensayo ejecutó `main()` de [verify-writer-identity.py](../../tools/verify-wr
 El escritor ausente, el panel duplicado, el terminal vacío o ausente, el agente ausente o inactivo, el clon ajeno, el snapshot malformado y los fallos de Herdr devolvieron código 1 con stdout y stderr vacíos. Ningún repositorio de ensayo adquirió un directorio `.aisy`. La compilación de Python y `git diff --check` pasaron.
 
 La atribución presupone que Codex invoca la consulta desde la sesión del escritor. El README deja la integración desactivada para un trabajador paralelo que comparte el terminal del coordinador o hereda su ID de panel, ya que el snapshot por sí solo atribuiría esa actividad al terminal del coordinador. Esta prueba usó snapshots de fixture. La observación de actividad real y del tablero corresponde a T07 y T08.
+
+## T05 · Validación de la identidad en los ejemplos publicados
+
+El ensayo ejecutó `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1` sobre una copia desechable del candidato con HOME temporal y base `207a3e3bf3b2be4babf9fc100b97a149c242a048`. El SHA-256 del verificador fue `C7C569F38EA35F668EC63C2BC3116F1E8AD7E48B8DF2751184FCB04193661EA2`. Para la ejecución con UTF-8, el lanzador de ensayo configuró `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)` antes de invocar el verificador.
+
+| Variante | Código de salida | Resultado |
+|---|---|---|
+| Candidato con ejemplos publicados, consola UTF-8 | 0 | PASS de los ejemplos, el esquema v1, la derivación D1–D8, el ciclo del worktree y la independencia del consumidor. |
+| Inicio publicado con solo `pane_id` | 1 | `Invalid published fixture 0001-start.json` |
+| Inicio publicado con solo `terminal_id` | 1 | `Invalid published fixture 0001-start.json` |
+| Inicio publicado sin `writer` | 1 | `Published start must show the writer identity` |
+| Cierre publicado con `writer` | 1 | `Invalid published fixture 0001-end.json` |
+| Inicio publicado con otros valores para ambos identificadores | 0 | PASS de la comprobación completa. |
+| Candidato y verificador de la línea base, consola con codificación predeterminada | 1 en ambos | `D2 missing close not reconcilable from a task commit` |
+
+La comprobación completa incluye los inicios históricos sin `writer` y la compatibilidad con campos desconocidos. Las variantes del ejemplo usan identidades de prueba. La atribución mediante Herdr y Tasker se verifica en T07 y T08.
