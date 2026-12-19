@@ -173,7 +173,9 @@ my-aisy-toolkit/
 
 **Repository instructions.** Setup also adds a managed block to the root `AGENTS.md`, between `aisy-toolkit:begin` and `aisy-toolkit:end` markers, that tells your agent what was installed and that local observability is optional. For Claude Code, `CLAUDE.md` imports it with `@AGENTS.md`. Missing files are normally created without asking. Setup asks one question, only when needed, before appending the block to an existing `AGENTS.md`, adding the import when your existing Claude instructions lack it, or changing a block that differs from the current one (overwrite it, realign it keeping your additions, or leave it). If you decline appending the block or adding the import, no instruction file is created or modified. Nothing you wrote outside the block is changed. A file that is a link or has broken markers is left alone and reported. Codex CLI only runs never read or write `CLAUDE.md`, and Codex CLI installs warn you when `AGENTS.override.md` or an `AGENTS.md` over 32 KiB may keep Codex from loading the block.
 
-**Previously installed launchers.** A global `aisy-setup-ai` launcher installed before this step existed does not manage these files. Run the prompt in [Quick Setup](#-quick-setup) again and accept the launcher to replace it.
+**Previously installed launchers.** A global `aisy-setup-ai` launcher installed before this step existed does not manage these files. To replace an older launcher, run the [Quick Setup](#-quick-setup) prompt again with the current `setup-ai.md`. Choose your target and local profile. In Step 6, check the global path and explicitly authorize reinstalling the launcher.
+
+**Keeping your Codex profile.** To get profile detection on an older installation, choose **Codex CLI** during the setup above. Then open a new Codex session in the repository you want to update and run `$aisy-setup-ai update to the latest version`. When the installed skills and agents match exactly one complete profile, Codex announces its name and updates it. Otherwise it waits for you to choose a profile.
 
 **Local destinations and launcher**
 
