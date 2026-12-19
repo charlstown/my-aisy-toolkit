@@ -12,6 +12,7 @@ depends_on: []
 # Plan · f08-Observabilidad de las skills
 
 Spec alignment: required
+Batch review: required
 
 ### Alcance y fuentes
 
