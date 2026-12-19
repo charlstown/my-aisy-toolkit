@@ -12,6 +12,7 @@ depends_on: []
 # Plan · f07-Conservar el perfil al actualizar el toolkit en Codex
 
 Spec alignment: required
+Batch review: required
 
 ### Decisiones de cobertura
 
