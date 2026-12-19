@@ -1,6 +1,8 @@
 # Arguments are read by hand: a param() binding error would reach stderr, and hooks must stay silent.
 # -Project is the Claude Code project root, used to confirm slash command skills and to find the session's worktree.
-$Runtime = if ($args.Count -in @(2, 4) -and $args[0] -eq '-Runtime') { [string] $args[1] }
+# -Invocation selects the explicit skill protocol on stdin. Only a persisted start returns its new ID.
+$Invocation = $args.Count -eq 3 -and $args[2] -eq '-Invocation'
+$Runtime = if (($Invocation -or $args.Count -in @(2, 4)) -and $args[0] -eq '-Runtime') { [string] $args[1] }
 $Project = if ($args.Count -eq 4 -and $args[2] -eq '-Project') { [string] $args[3] }
 
 $ErrorActionPreference = 'Stop'
@@ -33,7 +35,7 @@ function Test-PlainPath([string] $Path) {
 
 function Get-SafeLabel($Value) {
     if ($Value -is [string] -and
-        $Value -cmatch '^[A-Za-z0-9][A-Za-z0-9_:.\-]{0,95}$' -and
+        $Value -cmatch '^[A-Za-z0-9][A-Za-z0-9_:.\-]{0,95}\z' -and
         $Value -notmatch '^(sk[-_]|gh[pousr]_|github_pat_|(?:AKIA|ASIA)[A-Z0-9]{16}$|xox[baprs]-|eyJ[A-Za-z0-9_-]+\.)') {
         return $Value
     }
@@ -56,10 +58,11 @@ function ConvertFrom-JsonObject([string] $Json) {
 
 # The Git directory of the worktree the session started in, found without running git: hooks fire on every
 # event. Claude Code passes its project root; Codex starts the hook in the session directory.
-function Get-SessionGitDirectory {
+function Get-SessionGitDirectory([ref] $Root) {
     $directory = [IO.Path]::GetFullPath($(if ($Project) { $Project } else { [Environment]::CurrentDirectory }))
     for ($level = 0; $level -le 64 -and $directory; $level++) {
         $dotGit = [IO.Path]::Combine($directory, '.git')
+        $Root.Value = $directory
         if ([IO.Directory]::Exists($dotGit)) { return $dotGit }
         if ([IO.File]::Exists($dotGit)) {
             if ([IO.File]::ReadAllText($dotGit) -cnotmatch '^gitdir: ([^\r\n]+)') { throw 'unreadable .git file' }
@@ -71,8 +74,7 @@ function Get-SessionGitDirectory {
 }
 
 # Disable -Worktree leaves an off.<runtime> mark in the Git directory of the excluded worktree.
-function Test-WorktreeExcluded {
-    $gitDirectory = Get-SessionGitDirectory
+function Test-WorktreeExcluded([string] $GitDirectory) {
     return $gitDirectory -and
         [IO.File]::Exists([IO.Path]::Combine($gitDirectory, "aisy/observability-worktree/off.$Runtime"))
 }
@@ -176,13 +178,267 @@ function New-Record($Event, [bool] $Diagnostic) {
     return $record
 }
 
-function Get-WriterKey([string] $Directory, [string] $Session) {
+function Get-Sha256([byte[]] $Bytes) {
     $hasher = [Security.Cryptography.SHA256]::Create()
     try {
-        $identity = "$Directory|${Runtime}|$Session"
-        return ([BitConverter]::ToString($hasher.ComputeHash($encoding.GetBytes($identity)))).Replace('-', '').ToLowerInvariant()
+        return ([BitConverter]::ToString($hasher.ComputeHash($Bytes))).Replace('-', '').ToLowerInvariant()
     } finally { $hasher.Dispose() }
 }
+
+function Get-WriterKey([string] $Directory, [string] $Session) {
+    return Get-Sha256 $encoding.GetBytes("$Directory|${Runtime}|$Session")
+}
+
+# Explicit signals must come from a worktree of the clone that installed this writer.
+function Test-InvocationOrigin([string] $GitDirectory) {
+    if (-not $GitDirectory -or -not [IO.Directory]::Exists($GitDirectory)) { return $false }
+    $common = $GitDirectory
+    $pointer = Join-Path $GitDirectory 'commondir'
+    if ([IO.File]::Exists($pointer)) {
+        $common = [IO.Path]::GetFullPath([IO.Path]::Combine($GitDirectory, [IO.File]::ReadAllText($pointer).TrimEnd()))
+    }
+    $parent = Join-Path $common 'aisy'
+    return (Test-PlainPath $parent) -and (Join-Path $parent 'observability') -eq $PSScriptRoot
+}
+
+# Never log a path. Include the directory lifetime, since both Git and execution series reuse names.
+function Get-DirectoryId([string] $Path) {
+    $directory = Get-Item -LiteralPath $Path -Force
+    if (-not $directory.PSIsContainer -or -not (Test-PlainPath $Path)) { throw 'unavailable origin' }
+    $identity = $directory.FullName.ToLowerInvariant() + '|' + $directory.CreationTimeUtc.Ticks
+    return Get-Sha256 $encoding.GetBytes($identity)
+}
+
+# Hash the bytes read from the selected copy, never a later lookup by skill name or current Git tag.
+function Get-SkillHash($File, [string] $Skill) {
+    if ($File -isnot [string] -or $File -cnotmatch '^[A-Za-z]:[\\/][^:]+[\\/]SKILL\.md\z') { return }
+    try {
+        if (-not (Test-PlainPath $File)) { return }
+        $bytes = [IO.File]::ReadAllBytes($File)
+        $header = $encoding.GetString($bytes).TrimStart([char] 0xFEFF) -split '(?m)^---\r?$', 3
+        if ($header.Length -eq 3 -and $header[0] -ceq '' -and $header[1] -cmatch "(?m)^name: $Skill\r?$") {
+            return Get-Sha256 $bytes
+        }
+    } catch { } # A missing or unreadable copy leaves the version unknown.
+}
+
+# Optional pins in config.local.json, established independently from verified release bytes.
+# A caller cannot supply a version. An ambiguous or malformed table supplies no version either.
+function Get-ReleaseVersion($Releases, [string] $Skill, [string] $Hash) {
+    if ($Releases -isnot [array]) { return }
+    $version = $null
+    foreach ($pin in $Releases) {
+        if ($pin -isnot [Collections.IDictionary] -or $pin.skill -isnot [string] -or
+            $pin.skill -cnotin $catalogSkills -or $pin.sha256 -isnot [string] -or
+            $pin.sha256 -cnotmatch '^[0-9a-f]{64}\z' -or $pin.version -isnot [string] -or
+            $pin.version -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') { return }
+        if ($pin.skill -ceq $Skill -and $pin.sha256 -ceq $Hash) {
+            if ($version -and $version -cne $pin.version) { return }
+            $version = $pin.version
+        }
+    }
+    return $version
+}
+
+# File paths are transient inputs. Store a fingerprint of the relative path and of the bytes, or
+# positive evidence of absence before generation. Access denied is never evidence of absence.
+function Add-ArtifactEvidence($Record, $File, [string] $Root) {
+    if ($File -isnot [string] -or $File -cnotmatch '^[A-Za-z]:[\\/][^:]+\z') { throw 'invalid file' }
+    $path = [IO.Path]::GetFullPath($File)
+    $prefix = $Root.TrimEnd('\') + '\'
+    if (-not $path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'outside worktree' }
+    $relative = $path.Substring($prefix.Length).ToLowerInvariant()
+    $kind = $Record.artifact
+    if ($kind -in @('plan', 'requirements')) {
+        if (-not $Record.plan -or $relative -notmatch "^specs\\[^\\]+\\$kind\.md\z") { throw 'wrong artifact' }
+        if ($kind -eq 'requirements' -and $relative -ne "specs\$($Record.plan)\requirements.md") {
+            throw 'wrong feature'
+        }
+    } elseif ($kind -ne 'document' -and [IO.Path]::GetFileName($path) -ne "$kind.md") {
+        throw 'wrong artifact'
+    }
+    for ($item = $path; $item -ne $Root; $item = [IO.Path]::GetDirectoryName($item)) {
+        if (-not $item -or -not (Test-PlainPath $item)) { throw 'unsafe file' }
+    }
+    $Record['artifact_id'] = Get-Sha256 $encoding.GetBytes($relative)
+    try { $bytes = [IO.File]::ReadAllBytes($path) }
+    catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] {
+        if ($Record.activity -ne 'baseline') { throw }
+        $Record['absent'] = $true
+        return
+    }
+    if ($Record.activity -eq 'artifact') {
+        if (-not $bytes.Length) { throw 'empty artifact' }
+        if ($kind -eq 'plan') {
+            $header = $encoding.GetString($bytes).TrimStart([char] 0xFEFF) -split '(?m)^---\r?$', 3
+            if ($header.Length -ne 3 -or $header[0] -cne '' -or
+                $header[1] -cnotmatch "(?m)^id: $($Record.plan)\r?$") { throw 'wrong plan' }
+        }
+    }
+    $Record['artifact_sha256'] = Get-Sha256 $bytes
+}
+
+
+# Explicit schema v2 has its own allowlist. No arbitrary strings, versions, timestamps, hashes,
+# outcomes of native calls, tool arguments, descriptions or nested objects pass through.
+$catalogSkills = @('aisy-constitution', 'aisy-product-spec', 'aisy-tech-spec', 'aisy-roadmap',
+    'aisy-new-issue', 'aisy-quick-fix', 'aisy-specify-feature', 'aisy-plan-feature', 'aisy-implement-feature',
+    'aisy-clean-feature', 'aisy-ui-spec', 'aisy-clarify-uix', 'aisy-digest', 'aisy-clarify', 'aisy-for-dummies')
+
+function Add-ActivityFields($Record, $Event, [string] $Root) {
+    $activity = $Event.activity
+    if ($activity -isnot [string] -or $activity -cnotin @('selection', 'iteration', 'retry', 'clarification',
+        'decision', 'intervention', 'resume', 'task', 'review', 'finding', 'correction', 'agent', 'tool',
+        'baseline', 'artifact', 'delivery')) { throw 'invalid activity' }
+    $Record['activity'] = $activity
+    $patterns = @{
+        plan = '^(?=.{1,40}\z)[0-9]{8}-[a-z0-9]+(-[a-z0-9]+)*\z'
+        task = '^T(0[1-9]|[1-9][0-9])\z'
+        commit = '^[a-f0-9]{40}([a-f0-9]{24})?\z'
+        roadmap = '^[FP][0-9]{1,9}\.[0-9]{1,9}\z'
+        artifact = '^(plan|requirements|design|progress|product-spec|tech-spec|roadmap|ui-spec|document)\z'
+        reason = '^(requirements|planning|implementation|verification|environment|unknown)\z'
+        source_invocation_id = '^[a-f0-9]{32}\z'
+    }
+    foreach ($key in $patterns.Keys) {
+        if (-not $Event.ContainsKey($key)) { continue }
+        $value = $Event[$key]
+        if ($value -isnot [string] -or $value -cnotmatch $patterns[$key]) { throw 'invalid identity' }
+        $Record[$key] = $value
+    }
+    foreach ($key in 'batch', 'cycle', 'round', 'finding', 'exec', 'decision', 'issue', 'pr') {
+        if (-not $Event.ContainsKey($key)) { continue }
+        $value = $Event[$key]
+        if ($value -isnot [int] -or $value -lt 1 -or ($key -eq 'exec' -and $value -gt 9999)) { throw 'invalid number' }
+        $Record[$key] = $value
+    }
+    $requires = @{ task = 'plan'; batch = 'plan'; cycle = 'batch'; round = 'cycle'; finding = 'round'; exec = 'task' }
+    foreach ($key in $requires.Keys) {
+        if ($Record[$key] -and -not $Record[$requires[$key]]) { throw 'missing relation' }
+    }
+    $required = @{ task = 'task'; review = 'round'; finding = 'finding'; correction = 'finding'
+        tool = 'tool_call_id'; agent = 'agent_id'; artifact = 'artifact'; baseline = 'artifact' }
+    if ($required[$activity] -and -not $Record[$required[$activity]]) { throw 'missing identity' }
+    if (($Record.reason -or $Record.source_invocation_id) -and $activity -notin @('finding', 'correction')) {
+        throw 'missing finding'
+    }
+    if ($Record.exec) {
+        $series = Join-Path $Root ".aisy\execution\$($Record.plan)"
+        $Record['series_id'] = Get-DirectoryId $series
+    }
+    if ($activity -in @('baseline', 'artifact')) { Add-ArtifactEvidence $Record $Event.artifact_file $Root }
+}
+
+function New-InvocationRecord($Event, $Config, [string] $Root, [string] $GitDirectory) {
+    if ($Event.event -isnot [string] -or $Event.event -cnotin @('start', 'activity', 'end')) { return }
+    $record = [ordered]@{
+        schema_version = 2
+        observed_at = [DateTime]::UtcNow.ToString('o')
+        runtime = $Runtime
+        level = if ($Config.level -ceq 'diagnostic') { 'diagnostic' } else { 'basic' }
+        event = $Event.event
+        worktree_id = Get-DirectoryId $GitDirectory
+    }
+    if ($Event.event -ceq 'start') {
+        if ($Event.skill -isnot [string] -or $Event.skill -cnotin $catalogSkills) { return }
+        $record['invocation_id'] = [guid]::NewGuid().ToString('N')
+        $record['skill'] = $Event.skill
+        $hash = Get-SkillHash $Event.skill_file $Event.skill
+        if ($hash) {
+            $record['skill_sha256'] = $hash
+            $version = Get-ReleaseVersion $Config.releases $Event.skill $hash
+            if ($version) { $record['toolkit_version'] = $version }
+        }
+        if ($Event.ContainsKey('parent_id')) {
+            if ($Event.parent_id -isnot [string] -or $Event.parent_id -cnotmatch '^[a-f0-9]{32}\z') { return }
+            $record['parent_id'] = $Event.parent_id
+        }
+    } else {
+        if ($Event.invocation_id -isnot [string] -or $Event.invocation_id -cnotmatch '^[a-f0-9]{32}\z') { return }
+        $record['invocation_id'] = $Event.invocation_id
+    }
+    if ($Event.event -ceq 'end') {
+        $proof = @{
+            completed = @('verified', 'goal_met')
+            partial = @('verified')
+            blocked = @('stop', 'intervention')
+            abandoned = @('cancelled')
+            unknown = @()
+        }
+        if ($Event.outcome -isnot [string] -or $Event.outcome -cnotin $proof.Keys) { return }
+        $record['outcome'] = $Event.outcome
+        if ($Event.outcome -cne 'unknown' -or $Event.ContainsKey('evidence')) {
+            if ($Event.evidence -isnot [string] -or $Event.evidence -cnotin $proof[$Event.outcome]) { return }
+            $record['evidence'] = $Event.evidence
+        }
+    } else {
+        $labels = @('session_id', 'execution_id')
+        if ($Event.event -ceq 'activity') { $labels += 'tool_call_id', 'agent_id' }
+        foreach ($key in $labels) {
+            if (-not $Event.ContainsKey($key)) { continue }
+            $label = Get-SafeLabel $Event[$key]
+            if (-not $label) { return }
+            $record[$key] = $label
+        }
+        if ($Event.event -ceq 'activity') { Add-ActivityFields $record $Event $Root }
+    }
+    return $record
+}
+
+
+# Called with the per-invocation mutex held, including across rotation. Only an open invocation
+# admits updates. A worker may send activity from another worktree, only the origin can close.
+function Test-InvocationTransition($Record, [string] $Directory, [string] $Key) {
+    $start = $null
+    $baselines = @{}
+    $artifacts = @{}
+    $checkFiles = $Record.outcome -in @('completed', 'partial')
+    foreach ($segment in Get-ChildItem -LiteralPath $Directory -Filter "$Key.*.jsonl" -File) {
+        if ($Record.event -eq 'start' -or -not (Test-PlainPath $segment.FullName)) { return $false }
+        foreach ($line in [IO.File]::ReadLines($segment.FullName, $encoding)) {
+            if (-not $checkFiles -and $line.Contains('"event":"activity"')) { continue }
+            try { $item = $line | ConvertFrom-Json } catch { continue }
+            if ($item.schema_version -ne 2 -or $item.invocation_id -cne $Record.invocation_id -or
+                $item.runtime -cne $Runtime) { return $false }
+            if ($item.event -ceq 'end') { return $false }
+            if ($item.event -ceq 'start') {
+                if ($start) { return $false }
+                $start = $item
+            }
+            if ($checkFiles -and $item.event -ceq 'activity' -and $item.artifact_id) {
+                $id = "$($item.worktree_id)|$($item.plan)|$($item.artifact)|$($item.artifact_id)"
+                if ($item.activity -ceq 'baseline' -and
+                    (-not $baselines[$id] -or $item.observed_at -clt $baselines[$id].observed_at)) {
+                    $baselines[$id] = $item
+                }
+                if ($item.activity -ceq 'artifact' -and
+                    (-not $artifacts[$id] -or $item.observed_at -cgt $artifacts[$id].observed_at)) {
+                    $artifacts[$id] = $item
+                }
+            }
+        }
+    }
+    if ($Record.event -eq 'start') { return $true }
+    if (-not $start) { return $false }
+    if ($Record.event -ne 'end') { return $true }
+    if ($start.worktree_id -cne $Record.worktree_id) { return $false }
+    if (-not $checkFiles) { return $true }
+    $conversation = $start.skill -cin @('aisy-digest', 'aisy-for-dummies')
+    if ($Record.outcome -eq 'completed' -and $conversation -ne ($Record.evidence -ceq 'goal_met')) { return $false }
+    # The skill checks the deliverable's functional criteria. For generated documents also require
+    # a before/after pair for this invocation and file, so an old document cannot prove completion.
+    $kind = @{'aisy-plan-feature' = 'plan'; 'aisy-specify-feature' = 'requirements'}[$start.skill]
+    if (-not $kind) { return $true }
+    foreach ($id in $artifacts.Keys) {
+        $item = $artifacts[$id]
+        if ($item.artifact -cne $kind) { continue }
+        $before = $baselines[$id]
+        if ($before -and $before.observed_at -clt $item.observed_at -and
+            ($before.absent -or $before.artifact_sha256 -cne $item.artifact_sha256)) { return $true }
+    }
+    return $false
+}
+
 
 function Enter-WriterLock([Threading.Mutex] $Mutex, [int] $WaitMilliseconds) {
     try { return $Mutex.WaitOne($WaitMilliseconds) }
@@ -219,14 +475,27 @@ try {
     $configPath = Join-Path $PSScriptRoot 'config.local.json'
     if (-not (Test-PlainPath $PSScriptRoot) -or -not (Test-PlainPath $configPath) -or
         -not [IO.File]::Exists($configPath)) { return }
-    $config = ConvertFrom-JsonObject ([IO.File]::ReadAllText($configPath))
+    $configText = [IO.File]::ReadAllText($configPath)
+    $config = ConvertFrom-JsonObject $configText
     if ($config.enabled -isnot [bool] -or -not $config.enabled) { return }
     # Installations from before "runtimes" existed have no such key and keep capturing both.
     if ($config.ContainsKey('runtimes') -and
         ($config['runtimes'] -isnot [array] -or $Runtime -cnotin $config['runtimes'])) { return }
-    if (Test-WorktreeExcluded) { return }
+    if ($Invocation) {
+        foreach ($name in $config['runtimes']) {
+            if ($name -isnot [string] -or $name -cnotin @('codex', 'claude')) { return }
+        }
+    }
+    $worktreeRoot = $null
+    $gitDirectory = Get-SessionGitDirectory ([ref] $worktreeRoot)
+    if (Test-WorktreeExcluded $gitDirectory) { return }
+    if ($Invocation -and (-not [Console]::IsInputRedirected -or -not (Test-InvocationOrigin $gitDirectory))) { return }
     $eventData = ConvertFrom-JsonObject (Read-StandardInput)
-    $record = New-Record $eventData ($config.level -ceq 'diagnostic')
+    if ($Invocation) {
+        $record = New-InvocationRecord $eventData $config $worktreeRoot $gitDirectory
+    } else {
+        $record = New-Record $eventData ($config.level -ceq 'diagnostic')
+    }
     if (-not $record) { return }
 
     $rotationBytes = 10MB
@@ -241,13 +510,15 @@ try {
     $logDirectory = Join-Path $PSScriptRoot 'logs'
     if (-not (Test-PlainPath $logDirectory)) { return }
     [void] [IO.Directory]::CreateDirectory($logDirectory)
-    if ($record.event -eq 'SessionStart') {
+    if ($record.event -in @('SessionStart', 'start')) {
         Remove-ExpiredSegments $logDirectory ([DateTime]::UtcNow.AddDays(-$retentionDays))
     }
 
-    # A session is one logical writer. Unidentified writers never share a file.
+    # A session or an explicit invocation is one logical writer. '/' cannot occur in a session ID.
+    # Unidentified writers never share a file.
     # Only <key>.current.jsonl receives writes; rotation renames it into a closed segment.
     $writerId = $record['session_id']
+    if ($Invocation) { $writerId = "invocation/$($record.invocation_id)" }
     if (-not $writerId) { $writerId = [guid]::NewGuid().ToString('N') }
     $key = Get-WriterKey $logDirectory $writerId
     $activeFile = Join-Path $logDirectory "$key.current.jsonl"
@@ -257,6 +528,10 @@ try {
         if (-not (Enter-WriterLock $mutex 1000)) { return }
         try {
             if (-not (Test-PlainPath $activeFile)) { return }
+            if ($Invocation -and -not (Test-InvocationTransition $record $logDirectory $key)) { return }
+            # The subscription can change while a signal waits for stdin or another writer.
+            if ($Invocation -and ((Test-WorktreeExcluded $gitDirectory) -or -not (Test-PlainPath $configPath) -or
+                $configText -cne [IO.File]::ReadAllText($configPath))) { return }
             $line = ($record | ConvertTo-Json -Depth 4 -Compress) + "`n"
             $currentBytes = if ([IO.File]::Exists($activeFile)) { ([IO.FileInfo]::new($activeFile)).Length } else { 0 }
             if ($currentBytes -gt 0 -and
@@ -280,9 +555,10 @@ try {
         } finally { $mutex.ReleaseMutex() }
     } finally { $mutex.Dispose() }
 
+    if ($Invocation -and $record.event -eq 'start') { Write-Output $record.invocation_id }
     if ($rotated) {
         Remove-ExpiredSegments $logDirectory ([DateTime]::UtcNow.AddDays(-$retentionDays))
     }
 } catch {
-    # The hook must stay silent and fail open, including when its inputs or output path cannot be read.
+    # Hooks and explicit signals fail open and silently, including an unreadable input or output path.
 }
