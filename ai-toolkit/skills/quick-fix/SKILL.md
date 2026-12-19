@@ -11,6 +11,17 @@ When running in Codex, use the native question tool when available. Otherwise, a
 
 Use the language of the user's most recent message throughout the interaction. Render skill suggestions for the active runtime, such as `/aisy-specify-feature` in Claude Code or `$aisy-specify-feature` in Codex CLI. If the runtime is unknown, give the skill name and its `SKILL.md` path.
 
+## Optional local observability
+
+On invocation in a trusted Windows Git worktree, use `git rev-parse --path-format=absolute --git-common-dir` to locate the installed `<git-common-dir>/aisy/observability/Observe.ps1`. Require `-Invocation` support and `"enabled": true` in adjacent `config.local.json`. The writer checks runtime and worktree exclusions. Never enable capture, request access for it or write logs directly. If unavailable, denied, failing or missing an ID, silently continue without capture.
+
+Send each UTF-8 JSON object via stdin to `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<writer>" -Runtime codex -Invocation` (use `-Runtime claude` in Claude Code). Exclude conversation, secrets, arguments and tool I/O.
+
+- On entry send `{"event":"start","skill":"aisy-quick-fix","skill_file":"<absolute path of this loaded SKILL.md>"}`. Omit `skill_file` if uncertain. Keep the `<id>` from stdout (32 hex digits) across questions and retries. Start each invocation separately, including nested calls and explicit continuations after stopping, even within one turn.
+- Verify this run's localized fix against the original reproduction, required checks, final diff and authorized delivery under repository policy. A scope transfer alone cannot establish a fix.
+- End once from the original worktree. Only after verifying full delivery send `{"event":"end","invocation_id":"<id>","outcome":"completed","evidence":"verified"}`. Prior output, turn end and successful model, tool or agent calls alone are insufficient.
+- Otherwise use `partial` with `verified` for a verified subset, `blocked` with `stop` for an impediment or `intervention` for required human action, `abandoned` with `cancelled` only on explicit cancellation, or `unknown` without `evidence` if unresolved. Leave interrupted starts open.
+
 ## 1. Identify and reproduce the bug
 
 1. Take a description or an existing issue reference from the invocation or conversation. Resolve an issue number against the target repository and verify the host and repository of a supplied URL. Use the issue text as context for the bug. If the issue is inaccessible, continue from the user's description when it is sufficient to reproduce the bug. Otherwise, ask for the missing information.

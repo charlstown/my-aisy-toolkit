@@ -17,6 +17,17 @@ Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active se
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
+## Optional local observability
+
+On invocation in a trusted Windows Git worktree, use `git rev-parse --path-format=absolute --git-common-dir` to locate the installed `<git-common-dir>/aisy/observability/Observe.ps1`. Require `-Invocation` support and `"enabled": true` in adjacent `config.local.json`. The writer checks runtime and worktree exclusions. Never enable capture, request access for it or write logs directly. If unavailable, denied, failing or missing an ID, silently continue without capture.
+
+Send each UTF-8 JSON object via stdin to `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<writer>" -Runtime codex -Invocation` (use `-Runtime claude` in Claude Code). Exclude conversation, secrets, arguments and tool I/O.
+
+- On entry send `{"event":"start","skill":"aisy-clarify-uix","skill_file":"<absolute path of this loaded SKILL.md>"}`. Omit `skill_file` if uncertain. Keep the `<id>` from stdout (32 hex digits) across questions and retries. Start each invocation separately, including nested calls and explicit continuations after stopping, even within one turn.
+- Re-read each target `requirements.md` after the selected N questions. Match the saved UI/UX decisions and unresolved markers to this run's answers and summary counts.
+- End once from the original worktree. Only after verifying full delivery send `{"event":"end","invocation_id":"<id>","outcome":"completed","evidence":"verified"}`. Prior output, turn end and successful model, tool or agent calls alone are insufficient.
+- Otherwise use `partial` with `verified` for a verified subset, `blocked` with `stop` for an impediment or `intervention` for required human action, `abandoned` with `cancelled` only on explicit cancellation, or `unknown` without `evidence` if unresolved. Leave interrupted starts open.
+
 ## Purpose
 
 Where `clarify` resolves the open points it finds in any document, `clarify-uix` is its UI/UX-focused counterpart: it doesn't start from what the document leaves open — it generates, top-down, a user-chosen number of UI/UX questions (organized across the same four stages `ui-spec` uses: content structure → layout → interaction/states → devices/accessibility), interrogates the user in gated rounds, and folds every answer into the target `requirements.md` using the exact same mechanics `clarify` uses to fold decisions into a document. Unlike `ui-spec` (which produces a dedicated `specs/ui-spec.md` design document), `clarify-uix` never writes to `ui-spec.md` — it only clarifies the `requirements.md` it targets.

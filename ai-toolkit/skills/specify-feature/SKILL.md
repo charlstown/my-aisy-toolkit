@@ -17,6 +17,17 @@ Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active se
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
+## Optional local observability
+
+On invocation in a trusted Windows Git worktree, use `git rev-parse --path-format=absolute --git-common-dir` to locate the installed `<git-common-dir>/aisy/observability/Observe.ps1`. Require `-Invocation` support and `"enabled": true` in adjacent `config.local.json`. The writer checks runtime and worktree exclusions. Never enable capture, request access for it or write logs directly. If unavailable, denied, failing or missing an ID, silently continue without capture.
+
+Send each UTF-8 JSON object via stdin to `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<writer>" -Runtime codex -Invocation` (use `-Runtime claude` in Claude Code). Exclude conversation, secrets, arguments and tool I/O.
+
+- On entry send `{"event":"start","skill":"aisy-specify-feature","skill_file":"<absolute path of this loaded SKILL.md>"}`. Omit `skill_file` if uncertain. Keep the `<id>` from stdout (32 hex digits) across questions and retries. Start each invocation separately, including nested calls and explicit continuations after stopping, even within one turn.
+- Before dispatching each Step 4 writer, send `{"event":"activity","invocation_id":"<id>","activity":"baseline","plan":"<feature ID>","artifact":"requirements","artifact_file":"<absolute requirements.md path>"}` from its target worktree. After Step 4a re-read each new file against the selection, mandatory sections, headers, gaps and roadmap reconciliation. Repeat with `"activity":"artifact"` per verified file. Require a matching pair for every delivery counted, at least one for `partial` and all selected new features for `completed`.
+- End once from the original worktree. Only after verifying full delivery send `{"event":"end","invocation_id":"<id>","outcome":"completed","evidence":"verified"}`. Prior output, turn end and successful model, tool or agent calls alone are insufficient.
+- Otherwise use `partial` with `verified` for a verified subset, `blocked` with `stop` for an impediment or `intervention` for required human action, `abandoned` with `cancelled` only on explicit cancellation, or `unknown` without `evidence` if unresolved. Leave interrupted starts open.
+
 ## Purpose
 
 Turn one or several already-existing feature descriptions (a file, a URL, a roadmap, GitHub issues, or a raw prompt) into `requirements.md` specs. This skill never interrogates the user to resolve ambiguity: it writes down what it has and evidences everything unclear in a `DEFINITION GAP` section for the user to resolve later.

@@ -17,6 +17,17 @@ Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active se
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
+## Optional local observability
+
+Only the orchestrator starts and ends capture in a trusted Windows Git worktree confirmed by Step 0a. Skip capture for a local folder. Preserve unattended permissions and command rules. Keep `.aisy/execution` independent. Use `git rev-parse --path-format=absolute --git-common-dir` to locate the installed `<git-common-dir>/aisy/observability/Observe.ps1`. Require `-Invocation` support and `"enabled": true` in adjacent `config.local.json`. The writer checks runtime and worktree exclusions. Never enable capture, request access for it or write logs directly. If unavailable, denied, failing or missing an ID, silently continue without capture.
+
+Send each UTF-8 JSON object via stdin to `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<writer>" -Runtime codex -Invocation` (use `-Runtime claude` in Claude Code). Exclude conversation, secrets, arguments and tool I/O.
+
+- After Step 0a send `{"event":"start","skill":"aisy-implement-feature","skill_file":"<absolute path of this loaded SKILL.md>"}`. Omit `skill_file` if uncertain. Keep the `<id>` from stdout (32 hex digits) across questions and retries. Start each invocation separately, including nested calls and explicit continuations after stopping, even within one turn.
+- In interactive Git runs require Step 5 checks and verified PRs for all selected plans. A stop after a verified task delivered here is partial work. In unattended mode use its own verified `done` gate, treat verified `continue` progress as partial and preserve the exact response format.
+- End once from the original worktree. Only after verifying full delivery send `{"event":"end","invocation_id":"<id>","outcome":"completed","evidence":"verified"}`. Prior output, turn end and successful model, tool or agent calls alone are insufficient.
+- Otherwise use `partial` with `verified` for a verified subset, `blocked` with `stop` for an impediment or `intervention` for required human action, `abandoned` with `cancelled` only on explicit cancellation, or `unknown` without `evidence` if unresolved. Leave interrupted starts open.
+
 ## Instructions
 
 As the **orchestrator**, select the environment before discovering plans, select the plans, resolve their declared dependencies, dispatch subagents per task, persist each result and manage retries and blocks.

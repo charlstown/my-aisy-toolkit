@@ -10,4 +10,10 @@ Estado: x
 Resumen: El escritor local distingue invocaciones v2, verifica la huella de la copia efectiva y filtra actividad y cierre. Los hooks mantienen el esquema v1.
 Evidencia: [T01](plan.md)
 
+### T02
+
+Estado: x
+Resumen: Las 15 fuentes del catálogo conservan el ID por invocación y exigen criterios de cumplimiento propios en ambos runtimes.
+Evidencia: [T02](plan.md)
+
 ## Lotes

@@ -15,6 +15,17 @@ Do not change Claude Code's existing question mechanism or behavior.
 
 Detecta el idioma del mensaje inicial (o más reciente) del usuario y conduce TODA la interacción en ese idioma — cada pregunta de `AskUserQuestion`, cabecera, etiqueta y descripción de opción, y cada mensaje, síntesis o fichero generado. Estas instrucciones están escritas en español, pero eso no debe forzar la interacción a ese idioma: si el usuario escribe en inglés, pregunta y responde en inglés.
 
+## Observabilidad local opcional
+
+En Windows, desde el worktree de origen de confianza, localiza `<git-common-dir>/aisy/observability/Observe.ps1` con `git rev-parse --path-format=absolute --git-common-dir`. Usa solo el escritor instalado con soporte de `-Invocation` y `"enabled": true` en `config.local.json` junto a él. El escritor valida runtime y exclusiones. No actives la captura ni solicites permisos para ella. Solo el escritor gestiona los registros. Ante ausencia, denegación, error o falta de ID, continúa la skill sin captura ni avisos.
+
+Envía JSON UTF-8 por stdin a `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<writer>" -Runtime codex -Invocation` (usa `-Runtime claude` en Claude Code). Excluye conversación, secretos, argumentos y entradas o salidas de herramientas.
+
+- Al invocar la skill envía `{"event":"start","skill":"aisy-digest","skill_file":"<ruta absoluta del SKILL.md cargado>"}`. Omite `skill_file` si hay dudas. Conserva el `<id>` devuelto por stdout (32 dígitos hexadecimales) entre preguntas y reintentos. Inicia por separado cada invocación y continuación explícita tras una parada, incluso en el mismo turno.
+- Señala el cumplimiento del objetivo solo tras entregar en el chat la recomendación justificada, la alternativa y las fuentes o límites de la investigación. Verifica cualquier guardado solicitado en esta invocación en la ruta acordada.
+- Cierra una vez desde el worktree de origen. Solo tras verificar la entrega completa envía `{"event":"end","invocation_id":"<id>","outcome":"completed","evidence":"goal_met"}`. Una salida antigua, el fin del turno o el éxito del modelo, herramienta o agente son insuficientes.
+- Para una parte verificada usa `partial` con `verified`, ante un impedimento `blocked` con `stop` o con `intervention` si hace falta intervención humana, y solo ante cancelación expresa `abandoned` con `cancelled`. Si falta evidencia usa `unknown` sin `evidence`. Deja abiertos los inicios interrumpidos.
+
 ## Filosofía
 
 Este skill no implementa código ni escribe specs. Es un compañero de reflexión: coge una idea todavía difusa, la afina con las preguntas justas, sale a buscar contexto real fuera de la cabeza del usuario, y vuelve con una recomendación defendible y una alternativa honesta. Si la investigación no aporta nada concluyente, se dice explícitamente — nunca se rellena con suposiciones disfrazadas de datos.
