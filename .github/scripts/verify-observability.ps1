@@ -591,6 +591,39 @@ try {
     Assert-True (-not (Get-LogText $repo).Contains($marker)) 'no document contents'
   }
 
+  Test-Case 'specification can close partially with one of two selected features and complete only with both' {
+    foreach ($outcome in 'partial', 'completed') {
+      $repo = New-Repo @{ enabled = $true; rotationBytes = 1 }
+      $id = Invoke-Signal $repo 'codex' @{ event = 'start'; skill = 'aisy-specify-feature' } -ExpectId
+      $activity = @{ event = 'activity'; invocation_id = $id }
+      $plans = @('20261219-first', '20261219-second')
+      foreach ($plan in $plans) {
+        Invoke-Signal $repo 'codex' ($activity + @{ activity = 'selection'; plan = $plan })
+      }
+      foreach ($plan in $plans) {
+        $file = Join-Path $repo.Root "specs\$plan\requirements.md"
+        $document = $activity + @{ plan = $plan; artifact = 'requirements'; artifact_file = $file }
+        Invoke-Signal $repo 'codex' ($document + @{ activity = 'baseline' })
+        if ($outcome -eq 'partial' -and $plan -eq $plans[1]) { continue }
+        Write-Text $file "# Requirements for $plan"
+        Invoke-Signal $repo 'codex' ($document + @{ activity = 'artifact' })
+        Invoke-Signal $repo 'codex' ($activity + @{ activity = 'delivery'; plan = $plan })
+      }
+
+      $end = @{ event = 'end'; invocation_id = $id; evidence = 'verified' }
+      Invoke-Signal $repo 'codex' ($end + @{ outcome = 'completed' })
+      if ($outcome -eq 'partial') {
+        Assert-Equal 0 @(Get-LogRecords $repo | Where-Object { $_.event -eq 'end' }).Count 'second selection still pending'
+        Invoke-Signal $repo 'codex' ($end + @{ outcome = 'partial' })
+      }
+      $records = @(Get-LogRecords $repo)
+      Assert-Equal 2 @($records | Where-Object { $_.activity -eq 'selection' }).Count 'both selections recorded'
+      $ends = @($records | Where-Object { $_.event -eq 'end' })
+      Assert-Equal 1 $ends.Count 'one verified close'
+      Assert-Equal $outcome $ends[0].outcome 'coverage of selected requirements'
+    }
+  }
+
   Test-Case 'a verified subset and a cancellation keep their distinct outcomes and evidence' {
     foreach ($result in @(@{ outcome = 'partial'; evidence = 'verified' }, @{ outcome = 'abandoned'; evidence = 'cancelled' })) {
       $repo = New-Repo

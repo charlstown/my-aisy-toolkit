@@ -390,6 +390,7 @@ function New-InvocationRecord($Event, $Config, [string] $Root, [string] $GitDire
 # admits updates. A worker may send activity from another worktree, only the origin can close.
 function Test-InvocationTransition($Record, [string] $Directory, [string] $Key) {
     $start = $null
+    $pendingPlans = [Collections.Generic.HashSet[string]]::new()
     $baselines = @{}
     $artifacts = @{}
     $checkFiles = $Record.outcome -in @('completed', 'partial')
@@ -404,6 +405,9 @@ function Test-InvocationTransition($Record, [string] $Directory, [string] $Key) 
             if ($item.event -ceq 'start') {
                 if ($start) { return $false }
                 $start = $item
+            }
+            if ($checkFiles -and $item.event -ceq 'activity' -and $item.activity -ceq 'selection') {
+                [void] $pendingPlans.Add($item.plan)
             }
             if ($checkFiles -and $item.event -ceq 'activity' -and $item.artifact_id) {
                 $id = "$($item.worktree_id)|$($item.plan)|$($item.artifact)|$($item.artifact_id)"
@@ -434,7 +438,12 @@ function Test-InvocationTransition($Record, [string] $Directory, [string] $Key) 
         if ($item.artifact -cne $kind) { continue }
         $before = $baselines[$id]
         if ($before -and $before.observed_at -clt $item.observed_at -and
-            ($before.absent -or $before.artifact_sha256 -cne $item.artifact_sha256)) { return $true }
+            ($before.absent -or $before.artifact_sha256 -cne $item.artifact_sha256)) {
+            if ($kind -eq 'plan') { return $true }
+            # Each selected feature needs its own verified requirements. Unrelated files do not count.
+            if (-not $pendingPlans.Remove($item.plan)) { continue }
+            if ($Record.outcome -eq 'partial' -or $pendingPlans.Count -eq 0) { return $true }
+        }
     }
     return $false
 }
