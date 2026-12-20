@@ -47,10 +47,10 @@ Evidencia: [T05](plan.md)
 Tareas: T01, T02, T03, T06, T04, T05
 Base: 2104f6a000df1c8414f20e74bb4c226cc254421c
 Ciclo: 1
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
 Punta: a3dae9d6844ef0d525414cb1356b0b19a9e89170
 Requisitos: 73f8ce12e4a22961286491269a1b0902cfbabb37
-Resultado: in_progress
+Resultado: PASS
