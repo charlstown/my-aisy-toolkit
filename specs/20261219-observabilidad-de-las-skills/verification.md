@@ -143,3 +143,19 @@ Antes del cambio, ambas regresiones fallaron por ausencia de `history.json`. Des
 - En una variante en memoria de `New-ReviewedReport 'resumed' -InterruptAfterReview`, dos rondas `invalid` dejaron el ciclo 1 bloqueado. Una nueva selección con el ciclo 2 abierto retiró ese cierre. Tras el nuevo `PASS` y la retirada del worktree, `Invoke-Installer $sample.Main 'Report'` contó 1/1 aprobaciones finales, con tres rondas conservadas y dos invocaciones sin desenlace.
 
 La suite completa queda para T10.
+
+## Lote 2 · Motivos
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 ejecuté el bloque de [R2 privacidad](#r2-privacidad) con este filtro en memoria sobre `.github/scripts/verify-observability.ps1`. Cada caso de integración usó los scripts reales, señales sintéticas y repositorios Git desechables independientes.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(Report preserves both|Report preserves causal|Report retains a verified|Report respects live|Report expires work|Cleanup selection|setup-observability)") { return }'
+```
+
+Antes del cambio fallaron los dos controles de atribución. No había grupo de planificación ni motivo en el grupo sin atribuir. Después pasaron los siete controles, incluida la comprobación de las dos huellas SHA-256 de publicación con LF.
+
+- `New-ReviewedReport 'causes' -WithCorrections -PlannerOrigin` registró un motivo de verificación para `aisy-plan-feature` en Claude con su huella y la versión de prueba `v1.2.3`, otro motivo sin atribuir y los dos cierres para `aisy-implement-feature` en Codex. El texto privado del hallazgo quedó fuera del histórico.
+- Tras caducar el JSONL del planificador sin cierre, una nueva selección conservó ambos motivos en el día UTC de cierre del lote. Tras retirar el worktree, dos consultas `Invoke-Installer $main 'Report' -From $close -To $close` conservaron la atribución y los bytes del histórico. `ClearHistory` dejó ambos motivos fuera del informe.
+- Con las funciones de `Set-Observability.ps1` hasta `# --- Main`, `Merge-ObservationHistory $history $data $closer.invocation_id` y `Get-DailyObservationGroups $history` separaron un motivo de verificación atribuido a `aisy-plan-feature` y cinco sin autoría en una muestra en memoria de seis hallazgos. Una segunda autoría incompatible dejó los seis sin atribuir. También pasaron los casos con corte en el instante del cierre, autoría tardía con y sin titular del cierre, referencia histórica por ID a otro día y rechazo de texto libre en las dimensiones del hallazgo.
+
+La suite completa queda para T10.

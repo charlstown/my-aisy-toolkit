@@ -367,12 +367,13 @@ function Write-TestExecution($Tree, $Plan, [int] $Number, $Fields) {
 }
 
 # Real branch, task commits, review tips, requirements blobs and verdict commits. No precomputed report input.
-function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] $InterruptAfterReview) {
+function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] $InterruptAfterReview, [switch] $PlannerOrigin) {
   $main = New-CommittedRepo $Name
   $tree = New-LinkedWorktree $main "$Name-linked"
   $plan = '20261219-sample'
   [void] (Invoke-TestGit $tree @('checkout', '-q', '-b', $plan))
-  [void] (Invoke-Installer $main 'Enable' 'codex')
+  $runtime = if ($PlannerOrigin) { 'both' } else { 'codex' }
+  [void] (Invoke-Installer $main 'Enable' $runtime)
   $session = Get-SessionRepo $main $tree
   $file = Join-Path $tree "specs\$plan\plan.md"
   $progress = Join-Path $tree "specs\$plan\progress.md"
@@ -384,6 +385,17 @@ function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] 
   Write-Text $file $text
   $base = Save-TestRevision $tree "chore: $plan plan"
   $blob = Invoke-TestGit $tree @('rev-parse', "HEAD:specs/$plan/requirements.md")
+  if ($PlannerOrigin) {
+    # A verified intervention can precede a review even if the planner never signalled an end.
+    $skillFile = Join-Path $root 'ai-toolkit/skills/plan-feature/SKILL.md'
+    $hash = (Get-FileHash -LiteralPath $skillFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    $pin = @{ skill = 'aisy-plan-feature'; version = 'v1.2.3'; sha256 = $hash }
+    $config = Join-Path (Split-Path -Parent $session.Script) 'config.local.json'
+    Write-Text $config (@{ enabled = $true; releases = @($pin) } | ConvertTo-Json -Compress)
+    $planner = Invoke-Signal $session 'claude' @{ event = 'start'; skill = $pin.skill; skill_file = $skillFile } -ExpectId
+    Invoke-Signal $session 'claude' @{ event = 'activity'; invocation_id = $planner; activity = 'artifact'
+      plan = $plan; artifact = 'plan'; artifact_file = $file; commit = $base }
+  }
   $id = Invoke-Signal $session 'codex' @{ event = 'start'; skill = 'aisy-implement-feature'
     skill_file = Join-Path $root 'ai-toolkit/skills/implement-feature/SKILL.md' } -ExpectId
   $activity = @{ invocation_id = $id; event = 'activity'; plan = $plan }
@@ -450,7 +462,7 @@ function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] 
       if ($result -eq 'CHANGES_REQUESTED') {
         # Only the first finding identifies the author. A task alone is not a causal link.
         Invoke-Signal $session 'codex' ($review + @{ activity = 'finding'; task = $task; finding = 1
-          commit = $verdict; source_invocation_id = $id })
+          commit = $verdict; source_invocation_id = if ($PlannerOrigin) { $planner } else { $id } })
         foreach ($n in 1, 2) {
           Write-Text (Join-Path $tree "specs\$plan\check.txt") "fix $n"
           $tip = Save-TestRevision $tree "fix: $plan batch 2 cycle 1 round 1 finding $n"
@@ -465,7 +477,7 @@ function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] 
     Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = 'completed'; evidence = 'verified' }
   }
   return @{ Main = $main; Session = $session; Plan = $plan; Id = $id; Corrections = $corrections
-    History = $history; Progress = $progress }
+    History = $history; Progress = $progress; Planner = $planner; PlannerHash = $hash }
 }
 
 $gitConfigGlobal = $env:GIT_CONFIG_GLOBAL
@@ -1849,7 +1861,9 @@ try {
       Assert-Equal $expected ($owned | Measure-Object -Property $field -Sum).Sum "daily $field"
     }
     Assert-Equal 1 ($owned.reasons | Measure-Object -Property verification -Sum).Sum 'verified reason'
-    Assert-Equal 1 ($owned.reasons | Measure-Object -Property unknown -Sum).Sum 'missing reason'
+    $unattributed = @($groups | Where-Object { -not $_.skill })
+    Assert-Equal 1 ($unattributed.reasons | Measure-Object -Property unknown -Sum).Sum 'finding without a source'
+    Assert-True (-not $owned.reasons.unknown) 'affected task does not imply authorship'
 
     $before = Invoke-Installer $main 'Report' -Repository "$main|$tree"
     Assert-Equal 1 ([regex]::Matches($before, '(?m)^## Repositorio ')).Count 'one clone despite two checkouts'
@@ -1875,6 +1889,59 @@ try {
       Assert-Equal $rows ((($after -split '\r?\n') -cmatch $dataRows) -join "`n") "retained data, read $read"
       Assert-Equal $history (Get-Bytes $sample.History) 'reports cannot renew or change the archive'
     }
+  }
+
+  Test-Case 'Report preserves causal dimensions after the planner log and worktree expire' {
+    $sample = New-ReviewedReport 'causes' -WithCorrections -PlannerOrigin
+    $main = $sample.Main
+    $session = $sample.Session
+    $planner = $sample.Planner
+    $hash = $sample.PlannerHash
+    $groups = ([IO.File]::ReadAllText($sample.History) | ConvertFrom-Json).groups
+    $close = ($groups.Batches | Where-Object { $_.batch -eq 2 }).closed_at
+    $day = $close.Substring(0, 10)
+    foreach ($stage in 'initial', 'reconsolidated') {
+      if ($stage -eq 'reconsolidated') {
+        # Expire only the planner's log, then re-read the same verdict with the closing call still present.
+        foreach ($log in Get-LogFiles $session) {
+          if ((Read-Records $log.FullName)[0].invocation_id -ceq $planner) {
+            [IO.File]::SetLastWriteTimeUtc($log.FullName, [DateTime]::UtcNow.AddDays(-9))
+          }
+        }
+        $id = Invoke-Signal $session 'codex' @{ event = 'start'; skill = 'aisy-clean-feature' } -ExpectId
+        Invoke-Signal $session 'codex' @{ event = 'activity'; invocation_id = $id; activity = 'selection'; plan = $sample.Plan }
+        Assert-True (-not @(Get-LogRecords $session | Where-Object { $_.invocation_id -ceq $planner }).Count) 'planner log expired'
+      }
+      $archive = [IO.File]::ReadAllText($sample.History)
+      Assert-True (-not $archive.Contains($marker)) 'private finding text excluded'
+      $groups = ($archive | ConvertFrom-Json).groups
+      $origin = @($groups | Where-Object { $_.skill -ceq 'aisy-plan-feature' -and $_.day -ceq $day })
+      Assert-Equal 1 $origin.Count "$stage planner group at batch closure"
+      Assert-Equal 'claude' $origin[0].runtime "$stage planner runtime"
+      Assert-Equal $hash $origin[0].skill_sha256 "$stage effective planner bytes"
+      Assert-Equal 'v1.2.3' $origin[0].toolkit_version "$stage verified planner release"
+      Assert-Equal 0 $origin[0].Batches.Count "$stage planner owns no verdicts"
+      Assert-Equal 1 $origin[0].reasons.verification "$stage verified reason"
+      $unknown = @($groups | Where-Object { -not $_.skill -and $_.day -ceq $day })
+      Assert-Equal 1 $unknown.reasons.unknown "$stage unattributed reason"
+      $closer = @($groups | Where-Object { $_.skill -ceq 'aisy-implement-feature' })
+      Assert-Equal 2 @($closer.Batches).Count "$stage both verdicts belong to implementer"
+      Assert-True (-not $closer.reasons.verification -and -not $closer.reasons.unknown) "$stage separate causes"
+    }
+    [void] (Invoke-TestGit $main @('worktree', 'remove', $session.Root))
+    foreach ($read in 1, 2) {
+      $report = Invoke-Installer $main 'Report' -From $close -To $close
+      $sections = $report -csplit '(?m)^### '
+      $origin = @($sections -cmatch "^aisy-plan-feature / claude / SHA-256 $hash")
+      Assert-Equal 1 $origin.Count "retained causal group, read $read"
+      Assert-True ($origin[0].Contains("H1 | T02 | verification | $planner |")) 'planner finding'
+      $unknown = @($sections -cmatch '^Sin atribuir a una skill')
+      Assert-True ($unknown[0].Contains('H2 | T02 | unknown | sin atribuir |')) 'unattributed finding'
+      Assert-Equal $archive ([IO.File]::ReadAllText($sample.History)) 'no renewal'
+    }
+    [void] (Invoke-Installer $main 'ClearHistory')
+    $empty = Invoke-Installer $main 'Report'
+    Assert-True (-not $empty.Contains('H1 | T02') -and -not $empty.Contains('H2 | T02')) 'cleared findings stay absent'
   }
 
   Test-Case 'Report retains a verified task and verdict after retirement without an invocation end' {

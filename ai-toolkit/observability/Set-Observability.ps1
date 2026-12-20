@@ -2329,6 +2329,47 @@ function Read-ObservationHistory($History) {
     } catch { throw 'could not read local aggregate history' }
 }
 
+function Copy-ObservationDimensions($Row, $Owner) {
+    if (-not $Owner) { return }
+    foreach ($field in 'skill','skill_sha256','toolkit_version','runtime') {
+        if ($Owner[$field]) { $Row[$field] = $Owner[$field] }
+    }
+}
+
+# A finding belongs to a verified intervention, independently of the final verdict. A later
+# consolidation can still see that verdict after the intervention's log segment has expired.
+function Merge-ObservationFindings($Batch, $Old, $Calls) {
+    $previous = @{}
+    foreach ($round in $Old.rounds) { if ($round.commit) { $previous[$round.commit] = $round } }
+    foreach ($round in $Batch.rounds) {
+        $prior = $previous[[string]$round.commit]
+        if ($prior.invocation_id -and -not $round.invocation_id -and -not $round.conflict) {
+            $round.invocation_id = $prior.invocation_id
+        }
+        foreach ($finding in $round.findings) {
+            $saved = if ($prior) { $prior.findings[$finding.finding - 1] }
+            if ($saved.task -and -not $finding.task) { $finding.task = $saved.task }
+            if ($saved.reason_conflict -or ($saved.reason -and $saved.reason -ne 'unknown' -and
+                $finding.reason -ne 'unknown' -and $saved.reason -cne $finding.reason)) {
+                $finding.reason_conflict = $true
+                $finding.reason = 'unknown'
+            } elseif (-not $finding.reason_conflict -and $finding.reason -eq 'unknown' -and $saved.reason) {
+                $finding.reason = $saved.reason
+            }
+            if ($saved.source_conflict -or ($saved.source_invocation_id -and $finding.source_invocation_id -and
+                $saved.source_invocation_id -cne $finding.source_invocation_id)) {
+                $finding.Remove('source_invocation_id')
+                $finding.source_conflict = $true
+            }
+            if ($finding.source_conflict) { continue }
+            if ($saved.source_invocation_id) { $finding.source_invocation_id = $saved.source_invocation_id }
+            if (-not $finding.source_invocation_id) { continue }
+            $origin = if ($saved.source_invocation_id -and $saved.skill) { $saved } else { $Calls[$finding.source_invocation_id] }
+            Copy-ObservationDimensions $finding $origin
+        }
+    }
+}
+
 function Merge-ObservationHistory($History, $Data, [string] $FocusInvocation) {
     $calls = @{}
     foreach ($call in $Data.Invocations) { $calls[$call.invocation_id] = $call }
@@ -2360,19 +2401,42 @@ function Merge-ObservationHistory($History, $Data, [string] $FocusInvocation) {
             if ($old) {
                 $row.closed_at = $old.closed_at
                 if (-not $row.invocation_id -and -not $row.conflict -and
-                    -not ($kind -eq 'Batches' -and $row.rounds[-1].conflict)) { continue }
+                    -not ($kind -eq 'Batches' -and $row.rounds[-1].conflict)) {
+                    # A later finding can establish authorship without identifying the closer.
+                    if ($kind -ne 'Batches' -or $row.rounds[-1].commit -cne $old.rounds[-1].commit) { continue }
+                    $row.invocation_id = $old.invocation_id
+                    Copy-ObservationDimensions $row $old
+                }
             }
             if ($row.closed_at -cle $History.Since -or $row.closed_at -cgt $History.Until) { continue }
             if ($kind -ne 'Invocations' -and $row.invocation_id) {
-                $owner = $calls[$row.invocation_id]
-                foreach ($field in 'skill','skill_sha256','toolkit_version','runtime') {
-                    if ($owner[$field]) { $row[$field] = $owner[$field] }
-                }
+                Copy-ObservationDimensions $row $calls[$row.invocation_id]
             }
+            if ($kind -eq 'Batches') { Merge-ObservationFindings $row $old $calls }
             $History[$kind][$key] = $row
             $History.Changed = $true
         }
     }
+}
+
+function Get-ObservationFindingOrigin($Finding, $ById) {
+    if (-not $Finding.source_invocation_id -or $Finding.source_conflict) { return }
+    if ($Finding.skill) { return $Finding }
+    # Live rounds and older aggregates may only have the verified source ID.
+    return $ById[$Finding.source_invocation_id]
+}
+
+function Get-DailyObservationGroup($Groups, $Day, $Owner) {
+    $key = "$Day|$($Owner.skill)|$($Owner.skill_sha256)|$($Owner.toolkit_version)|$($Owner.runtime)"
+    if (-not $Groups[$key]) {
+        $group = @{ day = $Day; skill = $Owner.skill; skill_sha256 = $Owner.skill_sha256
+            toolkit_version = $Owner.toolkit_version; runtime = $Owner.runtime; outcomes = @{}
+            activities = @{}; reasons = @{}; task_outcomes = @{}
+            first_pass = 0; first_evaluable = 0; final_pass = 0; final_evaluable = 0 }
+        foreach ($name in $historyKinds) { $group[$name] = [Collections.Generic.List[object]]::new() }
+        $Groups[$key] = $group
+    }
+    return $Groups[$key]
 }
 
 function Get-DailyObservationGroups($History) {
@@ -2380,16 +2444,7 @@ function Get-DailyObservationGroups($History) {
     foreach ($kind in $historyKinds) {
         foreach ($row in $History[$kind].Values) {
             $day = $row.closed_at.Substring(0, 10)
-            $key = "$day|$($row.skill)|$($row.skill_sha256)|$($row.toolkit_version)|$($row.runtime)"
-            if (-not $groups[$key]) {
-                $group = @{ day = $day; skill = $row.skill; skill_sha256 = $row.skill_sha256
-                    toolkit_version = $row.toolkit_version; runtime = $row.runtime; outcomes = @{}
-                    activities = @{}; reasons = @{}; task_outcomes = @{}
-                    first_pass = 0; first_evaluable = 0; final_pass = 0; final_evaluable = 0 }
-                foreach ($name in $historyKinds) { $group[$name] = [Collections.Generic.List[object]]::new() }
-                $groups[$key] = $group
-            }
-            $group = $groups[$key]
+            $group = Get-DailyObservationGroup $groups $day $row
             $group[$kind].Add($row)
             switch ($kind) {
                 'Invocations' {
@@ -2401,7 +2456,11 @@ function Get-DailyObservationGroups($History) {
                     if ($row.first_pass -is [bool]) { $group.first_evaluable++; $group.first_pass += [int]$row.first_pass }
                     if ($row.final_pass -is [bool]) { $group.final_evaluable++; $group.final_pass += [int]$row.final_pass }
                     foreach ($round in $row.rounds) {
-                        foreach ($finding in $round.findings) { $group.reasons[$finding.reason]++ }
+                        foreach ($finding in $round.findings) {
+                            $origin = Get-ObservationFindingOrigin $finding $History.Invocations
+                            $cause = Get-DailyObservationGroup $groups $day $origin
+                            $cause.reasons[$finding.reason]++
+                        }
                     }
                 }
             }
@@ -2736,7 +2795,7 @@ function Format-ObservationReport($Summary, [int] $Number = 1, [string] $From, [
             # A verdict's owner and the intervention that caused a finding may be different.
             foreach ($round in $row.rounds) {
                 foreach ($finding in $round.findings) {
-                    $origin = Get-ObservationReportGroup $groups $byId[[string]$finding.source_invocation_id]
+                    $origin = Get-ObservationReportGroup $groups (Get-ObservationFindingOrigin $finding $byId)
                     $key = "$($row.plan) L$($row.batch) C$($round.cycle) R$($round.round) H$($finding.finding)"
                     $origin.Findings.Add(@{ Key = $key; Item = $finding })
                 }
