@@ -12,6 +12,7 @@ depends_on: []
 # Plan · f06-Limpieza de copias locales de planes retirados
 
 Spec alignment: required
+Batch review: required
 
 ### Decisiones de cobertura
 
