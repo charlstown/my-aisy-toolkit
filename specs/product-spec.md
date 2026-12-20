@@ -152,6 +152,10 @@ La suscripción al registro de ejecución (`<git-common-dir>/aisy/execution/`) c
 | Con Git, si pides trabajar en la copia actual | Antes de modificarla, la skill avisa de que se pierde el aislamiento y de que los cambios de rama, archivos, índice y commits afectarán a tu copia. Verifica la copia y la rama, ejecuta un plan y una tarea cada vez, entrega por PR y conserva la carpeta sin crear otro worktree. |
 | Carpeta verificada fuera de Git | Antes de buscar planes o despachar tareas, la skill avisa de que la observabilidad local y la ejecución paralela mediante worktrees están indisponibles. Continúa secuencialmente en la carpeta inicial y comunica el resultado, las evidencias y los dictámenes por lote sin exigir rama, commits ni PR. |
 
+Con dos o más planes ejecutables en worktrees aislados y capacidad de delegación verificada, eliges entre paralelo y secuencial. Si hay planes independientes que comparten rutas, la opción paralela avisa del riesgo de conflicto antes de elegir. Solo al elegir paralelo decides entre ejecutar todos los planes elegibles a la vez o limitar los workers simultáneos. Puedes indicar el límite en la respuesta o dar un entero positivo en el turno siguiente. El índice de la opción de limitar deja pendiente la cantidad. La skill espera a que se resuelvan las dudas antes de iniciar planes. Si cancelas, ninguno arranca.
+
+Cada worker se encarga de un plan. El coordinador explica cuántos pueden ejecutarse a la vez según el límite elegido y la capacidad real. Cuando se libera una plaza, entra otro plan que cumpla sus dependencias. Con un solo plan ejecutable, sin capacidad de delegación verificable, en la copia actual o fuera de Git, la ejecución es secuencial y se omiten ambas preguntas.
+
 En los tres entornos, `plan.md` indica el estado de las tareas y `progress.md` conserva las evidencias y revisiones. Si al reanudar fuera de Git los registros y los archivos discrepan, la skill conserva el trabajo y pide revisión antes de repetir tareas o avanzar.
 
 La última tarea de los planes nuevos contrasta el trabajo implementado con las especificaciones. En una entrega con Git, sus actualizaciones y el estado del ítem vinculado llegan en la misma PR de funcionalidad. La issue de origen verificada se cierra al fusionar esa PR y el worktree se conserva durante la revisión. Después de la fusión, `/aisy-clean-feature` agrupa las eliminaciones en una PR de mantenimiento y retira los worktrees asociados que se puedan retirar con seguridad.
@@ -178,7 +182,7 @@ En Claude Code desatendido, el runner comprueba la suscripción al iniciar cada 
 | `/aisy-roadmap` | Generates `specs/roadmap.md` from the product-spec and tech-spec, organized in phases; on an existing roadmap, opens the next phase, closes the active one, or replans, keeping item IDs and closed phases. |
 | `/aisy-new-issue` | Opens a bug or feature issue on GitHub, investigating or clarifying depending on type. |
 | `/aisy-quick-fix` | Delivers a reproducible, localized bug fix from a description or existing issue on a working branch, with reproduction and verification evidence and no `requirements.md` or `plan.md`; hands off to the full workflow if the fix touches architecture, public contracts, data, or permissions. |
-| `/aisy-specify-feature` | Detects features from various sources (including the roadmap and open GitHub issues), scaffolds a `requirements.md` per feature in `specs/<YYYYMMDD-slug>/`, and links it to the roadmap when one exists. |
+| `/aisy-specify-feature` | Detects features from sources including the roadmap and open GitHub issues. Writes `specs/<YYYYMMDD-slug>/requirements.md` for each new feature and links it to the roadmap when one exists. Offers to clarify all new files in order **(recommended)**, plan the first file identified in the option, or specify another feature from new input or fresh discovery. Earlier files are preserved. |
 | `/aisy-plan-feature` | Usa el único archivo de requisitos si no se indica una ruta, pregunta cuando hay varios y avisa cuando no hay ninguno. Genera un plan con título visible numerado, conserva el número al regenerarlo y asigna las tareas a subagentes. Comprueba los roles, las dependencias y el orden de las tareas. Programa la alineación de las especificaciones como última tarea. |
 | `/aisy-implement-feature` | Registra evidencias por tarea y exige la aprobación del `judge` nativo antes de avanzar de lote. Con Git registra un commit por tarea y entrega los cambios y las especificaciones alineadas en una PR que vincula la issue de origen para su cierre al fusionar. Conserva el worktree durante la revisión. Véase [Ejecución interactiva de planes](#ejecución-interactiva-de-planes). |
 | `/aisy-clean-feature` | Tras la fusión, identifica los planes terminados en la revisión integrada, propone la retirada conjunta y agrupa las eliminaciones en una PR de mantenimiento. Retira los worktrees asociados que sean seguros, protege el trabajo local y puede abrir un seguimiento de tareas omitidas si el usuario lo elige. |
@@ -211,9 +215,13 @@ Superset of `default`'s 10 skills and 6 agents, plus:
 
 Agents: identical to `default`'s 6 agents — no new agent introduced.
 
-Across shared skills, Claude Code preserves each skill's own questioning flow. In Codex, when `ask_user_question` is unavailable, the conversational fallback presents exactly one pending question at a time, using multiple-choice or sequential alternatives with visible indexes and an explicit invitation to answer by index or with free text; it processes the answer before asking another question, records unresolved free-text decisions as gaps, and continues only independent work. When applicable, prompts use the language of the user's latest message.
+After a successful run with several applicable next steps, the skill reports the result and asks one question in the user's language. For example, `/aisy-ui-spec` offers to clarify the UI spec or specify the saved screen. After its own question rounds, `/aisy-clarify-uix` offers to clarify all processed requirements or plan the first feature. Only an explicit choice starts the selected skill with the relevant paths and context. That skill applies its own checks and permissions. An unclear choice stays pending. Cancelling or choosing to finish keeps the result.
 
-Next-step suggestions use the active session's invocation form: `/aisy-<name>` in Claude Code, `$aisy-<name>` in Codex CLI, and the skill name and its `SKILL.md` path when the runtime is unknown.
+A single next step is a suggestion only. Interrupted runs, suppressed closings and runs with no next step omit the question. During `/aisy-constitution`, only the parent skill offers a next step.
+
+Claude Code uses `AskUserQuestion` for these choices and retains each skill's interview format. Codex uses the available native question tool, with one question pending at a time. If the tool is unavailable or fails before presenting the question, chat lists numbered options and explicitly invites an index or free text. Codex accepts free text in either channel, waits for each answer and records unresolved decisions as gaps before continuing with independent work.
+
+Next steps show `/aisy-<name>` in Claude Code, `$aisy-<name>` in Codex CLI, and the skill name and its `SKILL.md` path when the runtime is unknown.
 
 ### Catalog — Utils pack (automatic)
 
@@ -221,9 +229,13 @@ Next-step suggestions use the active session's invocation form: `/aisy-<name>` i
 
 | Skill | What it does |
 |-------|----------|
-| `clarify` | Critical interrogation of any file the user points to: finds gaps, inconsistencies, open decisions, assumptions and ambiguities, asks about them from the most critical down (4, 6, 12 or all), and rewrites the file with the answers, leaving unresolved points written in it. On a v1 `plan.md` it preserves task IDs and completed tasks; it can migrate an older plan with pending tasks after authorization. Requires an input file. |
+| `clarify` | Reviews open points in a file, starting with critical decisions. You can answer every question, delegate minor points the skill can justify, or leave them open. |
 | `digest` | From a vague user prompt (a doubt, a fear, or a reflection), runs a short interrogation (max 3 questions) to narrow down what and how to research, does brief internet research on trends, articles, or documents related to the topic, and always closes with at least 1 recommendation and 1 alternative (option B), justifying the reasoning behind the recommended decision. |
 | `for-dummies` | Explains one or more concepts from a vague prompt, link, or document like an expert teacher, with examples and up to 3 optional free resources per concept. |
+
+`clarify` requires a target file. For each file it counts distinct open points and critical ones. It leaves files with no open points unchanged. With up to four points or only critical ones, it asks about all of them directly. Otherwise it offers, in order, to ask about every point, ask about critical points and resolve delegated minor ones, or ask about critical points and leave the rest open. With no critical points, the choices apply to all minor points.
+
+The skill explains each delegated decision using evidence from the file or repository. It keeps postponed points and those requiring a material choice, permission or more information open in the file. The summary distinguishes the user's decisions, the skill's decisions and pending points. On a v1 `plan.md`, delegation preserves task IDs, order, states, reasons, evidence and completed tasks. Migrating an older plan with pending tasks requires authorization.
 
 ## 🩺 Operations
 

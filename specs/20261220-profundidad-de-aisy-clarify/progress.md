@@ -34,4 +34,10 @@ Estado: x
 Resumen: Pasaron la matriz y los prefijos. En 15 sesiones de Codex se observaron SC-001 a SC-008. Pendientes las interacciones en Claude Code de SC-003 y SC-005.
 Evidencia: [T04](plan.md)
 
+### T05
+
+Estado: x
+Resumen: Se alinearon producto, técnica, interfaz, ambos README y el roadmap. F3.12 completada y F3.13 retirada. Sin cambios en los identificadores, las rutas ni los perfiles.
+Evidencia: [T05](plan.md)
+
 ## Lotes

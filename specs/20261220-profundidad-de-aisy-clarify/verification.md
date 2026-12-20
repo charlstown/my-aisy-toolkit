@@ -90,3 +90,18 @@ En ambos recorridos paralelos hubo un solo worker por plan y un worktree por ram
 - Al iniciar dos redactores en una sesión efímera se obtuvo `no rollout found for thread id` por la herencia de historial. Al repetir la prueba con `fork_turns=none` se observaron los dos redactores y los dos archivos. Se usó esa misma opción para los workers.
 - Los primeros planes sintéticos omitían la alineación final. Los workers paralelos devolvieron `NEEDS_REVIEW` por falta de tarea y de procedencia histórica. Se repitió la comparación con planes que incluían la alineación. La prueba nativa de cancelación terminó antes de preparar ningún plan.
 - No se observaron fallos de los criterios ejercitados en los recorridos completos. Las pruebas de concurrencia cubrieron el despacho, la espera, la exclusividad observable y una dependencia sin resolver. Se detuvieron en la primera acción humana. No ejercitaron la liberación de Beta tras completar Alfa, una reducción de capacidad durante la sesión, la edición simultánea de tareas, la revisión por juez ni la publicación.
+
+## Alineación de especificaciones
+
+T05 contrastó `git diff 77929ce..94f8e352 -- ai-toolkit/skills` con [los requisitos](requirements.md), [las decisiones de diseño](design.md) y los recorridos de T04. Se actualizaron los seis documentos de alcance.
+
+| Alcance | Correspondencia comprobada |
+|---|---|
+| FR-001 a FR-005 · SC-001 a SC-003 | El pack `utils` de [producto](../product-spec.md) y el catálogo de [técnica](../tech-spec.md) reflejan los pasos 1a–1f, 1p y 2 de [clarify](../../ai-toolkit/skills/clarify/SKILL.md). Con seis decisiones distintas y dos críticas, T04 observó consulta completa, delegación justificada y aplazamiento. Las tres categorías del resumen sumaron seis en cada caso. |
+| FR-006 a FR-011 · SC-004 a SC-007 | Los perfiles `default` y `ui-ux` de producto, técnica y el flujo completo de [interfaz](../ui-spec.md) recogen la elección expresa. El paso 5 de [specify-feature](../../ai-toolkit/skills/specify-feature/SKILL.md) ofrece aclarar todos los archivos en orden (recomendado), planificar el primero o especificar otra feature. Se revisaron también los cierres de `constitution`, `product-spec`, `tech-spec`, `roadmap`, `clarify`, `plan-feature`, `ui-spec` y `clarify-uix`. T04 observó cancelación, sugerencia única y supresión del cierre subordinado. |
+| FR-012 a FR-014 · SC-008 | Producto, técnica, interfaz, el [README principal](../../README.md) y el [README del toolkit](../../ai-toolkit/README.md) distinguen secuencial de paralelo. Los pasos 1 y 3 de [implement-feature](../../ai-toolkit/skills/implement-feature/SKILL.md) separan el índice del límite positivo y respetan plazas, cola, dependencias y escritor único. En T04 se solaparon tres planes al elegir todos. Al limitar a uno, avanzaron por turnos. Beta siguió pendiente en ambos casos. |
+| Identidad y estado | `Roadmap Item: F3.12` coincide con `roadmap: F3.12` en el [plan](plan.md). El [roadmap](../roadmap.md) conserva F3.13 como 🚫 Dropped por integración en F3.12, que figura como ✅ Done 2026-12-20. Ninguna fila tiene issue asociada. |
+
+Ya estaban alineados los requisitos y el diseño de la feature, la vía rápida de `quick-fix`, las rondas propias de `clarify-uix`, las protecciones de plan v1 y la ejecución desatendida de un solo plan. Las rutas y perfiles de [catalog.yaml](../../catalog.yaml) siguen vigentes. La revisión documental mantiene los límites de T04, incluida la interacción pendiente en Claude Code para SC-003 y SC-005.
+
+Se comprobó con `git diff --check` el formato de los cambios y con `git diff -U0 -- specs/roadmap.md` la inserción exclusiva de las dos filas. Se cotejaron ambas con el origen local y se verificó que solo cambió el estado de F3.12.
