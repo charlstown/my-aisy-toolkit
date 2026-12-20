@@ -4,7 +4,7 @@
 > | **Status** | 🟡 Draft |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-15 |
+> | **Updated** | 2026-12-20 |
 > | **Version** | v0.1 |
 
 ## 🎯 Vision
@@ -44,13 +44,12 @@
 flowchart LR
     U[User in a target repo] -->|"one-liner from the README, or pasted instructions"| S[setup-ai]
     U -->|"global launcher, if installed"| L["Global aisy-setup-ai<br/>(selected target, user level)"]
-    L -->|"runs setup"| S
+    L -->|"runs its embedded setup instructions"| S
     S -.->|"target root, one authorization"| L
     S -->|fetch| CAT[(my-aisy-toolkit<br/>profile catalog)]
     CAT -->|available profiles| S
-    S -->|asks for profile if more than one| U
-    S -->|asks target, then profile| U
-    U -->|answers| AG{AI Agent}
+    S -->|"asks for target during setup and profile when needed"| U
+    S -->|"selected target and profile"| AG{AI Agent}
     AG -->|Claude Code| CC[".claude/skills + .claude/agents<br/>+ AGENTS.md block, CLAUDE.md import"]
     AG -->|Codex CLI — best-effort| CX[".agents/skills + Codex native agents<br/>+ AGENTS.md block"]
     AG -->|Other experimental| OT["setup-other.md<br/>Documented project paths<br/>+ AGENTS.md block if documented"]
@@ -59,7 +58,7 @@ flowchart LR
     OT --> D
 ```
 
-- **User** — starts the installation from the repo where they want the kit, by one of two routes: the one-liner from the README, or a previously installed `/aisy-setup-ai` or `$aisy-setup-ai` launcher. Selects a target and a displayed profile. Does not interact directly with the `my-aisy-toolkit` repo.
+- **User** — runs the bootstrap or an installed `/aisy-setup-ai` or `$aisy-setup-ai` launcher from the target repository. The bootstrap asks for a target. Each launcher has a fixed target, and the Codex launcher can recognize the installed profile on updates. The user never needs to open the toolkit repository.
 - **setup-ai** — plain-text entry point that asks for an explicit target. For Claude Code, Codex CLI, or explicit `both`, it fetches `/catalog.yaml`, validates the declarations for the selected target, displays available profiles, and installs the chosen profile and `packs.utils` locally. Skills are copied literally to `aisy-<name>` destinations, and agents retain their native format. It also manages the root instruction files: a managed block in `AGENTS.md` for any target and, for Claude Code, an `@AGENTS.md` import in `CLAUDE.md`. Missing files are normally created without asking; changes to existing files are asked first. Selecting **Other (experimental)** delegates to `setup-other.md`.
 - **setup-other (experimental)** — asks for the product and, when relevant, its variant or version in free text. It uses official documentation to preview each candidate as a direct copy, verified adaptation, or omission with a reason. Agents derive only from `agents.claude` and are omitted if the destination cannot preserve equally restrictive tool permissions. It requests authorization before replacing each different existing file, writes only to documented paths in the selected repo, and reports writing, detection, and execution separately. It adds the managed block to the root `AGENTS.md` only when official documentation confirms that the platform reads it, and never touches `CLAUDE.md`.
 - **Global launcher** — optional user-level `aisy-setup-ai` shortcut for the selected target only. At the end of the local installation, Step 6 checks only that target's existing root, asks once, and copies its literal template idempotently. It never creates a missing root, reads or writes the other agent's root, self-updates, or treats unavailable discovery as a failed installation.
@@ -105,6 +104,8 @@ Step 6 runs after local installation. It considers only the selected target (or 
 
 > The Codex row is best-effort like the rest of Codex support. Its canonical global root is `~/.codex/`; `$aisy-setup-ai` is never a slash command.
 
+To add profile detection to an older Codex launcher, rerun the current `setup-ai.md`, choose Codex CLI and the local profile, check the global path in Step 6 and explicitly authorize reinstallation. Open a new Codex session in the repository to update and run `$aisy-setup-ai update to the latest version`.
+
 How it gets there:
 
 - **One explicit authorization for the selected target.** A no, silence, or ambiguous answer is treated as no and never changes the completed local installation.
@@ -116,11 +117,17 @@ How it gets there:
 
 #### Operating contract
 
-The native flows always ask for the target, the displayed profile, and optional launcher authorization. Like the legacy-name cleanup, the root instruction files add a question only when something needs confirmation: one question covers appending the block to an existing `AGENTS.md`, adding the import to existing Claude instructions (warning that Claude Code will then load the whole `AGENTS.md`), and changing a block that differs from the source. Only an explicit answer authorizes those writes; declining the append or the import leaves every instruction file untouched. Codex targets warn when `AGENTS.override.md` exists or `AGENTS.md`, counting the block, exceeds 32 KiB, because Codex may then not load the block. The selected target governs local and global access. Downloads use the exact declared HTTPS URLs and remember the stable direct method for the run. Artifact checks use transient SHA-256, with a literal `/catalog.yaml` manifest. Independent artifacts continue after an individual failure, and the report covers writing, the state of each root instruction file, automatic utils, the launcher, the download method, and discovery limitations. A block or import that was not written and was not already there is never reported as installed.
+For native targets, the bootstrap asks for the target, shows the profiles and asks once for optional launcher authorization after local installation. A launcher uses its own target and skips Step 6.
+
+Like the legacy-name cleanup, the root instruction files add a question only when something needs confirmation: one question covers appending the block to an existing `AGENTS.md`, adding the import to existing Claude instructions (warning that Claude Code will then load the whole `AGENTS.md`), and changing a block that differs from the source. Only an explicit answer authorizes those writes; declining the append or the import leaves every instruction file untouched. Codex targets warn when `AGENTS.override.md` exists or `AGENTS.md`, counting the block, exceeds 32 KiB, because Codex may then not load the block. The selected target governs local and global access. Downloads use the exact declared HTTPS URLs and remember the stable direct method for the run. Artifact checks use transient SHA-256, with a literal `/catalog.yaml` manifest. Independent artifacts continue after an individual failure, and the report covers writing, the state of each root instruction file, automatic utils, the launcher, the download method, and discovery limitations. A block or import that was not written and was not already there is never reported as installed.
 
 **Other (experimental)** asks for the target, the product and any relevant variant or version, and the displayed profile. Each conflicting destination requires its own authorization, and a change to an existing `AGENTS.md` has its own separate question. The final report records each candidate's write result and its detection and execution results, with `unverified` for checks the current session cannot run, plus the state of `AGENTS.md`.
 
 #### Re-installation / update
+
+Only an update request to the Codex launcher triggers profile detection. If the installed skills and Codex agents match exactly one complete profile in the current catalog, the launcher announces its name and updates it without asking the user to select a profile. Older files at the expected paths count. Automatic utils and unrelated files have no effect on the choice.
+
+With an empty, incomplete, ambiguous or unreadable inventory, the launcher lists the profiles and waits for a valid choice before writing. Each prompt invites the user to choose by number or in their own words. If the reply does not clearly identify one listed profile, the launcher asks again. For example, `default` with only one of the two extra `ui-ux` skills requires a choice. The usual permission checks still apply in either case.
 
 Reruns bring the latest catalog, including newly declared profile artifacts and automatic utils. In native flows, the selected `aisy-` destinations are updated only when literal bytes differ. Historical unprefixed installs are preserved. Removing older dotted `aisy.<name>` installs requires confirmation. A managed block equal to the source, ignoring line endings, stays unchanged. A different one, because the user edited it or the source changed, is changed only after the user chooses to overwrite it with the source or realign it (take the new version and keep what the block already contained); otherwise it is kept. A realigned block still differs from the source, so each rerun asks again. Removing the block is manual. A global launcher installed before the toolkit managed instruction files does not handle them until the user reruns the setup prompt and accepts the launcher. **Other (experimental)** previews the current candidate set and asks before replacing each changed destination or changing a different block.
 
@@ -297,4 +304,4 @@ When enabled, optional observability writes versioned JSONL under `aisy/observab
 - [x] ~~How is the catalog versioned?~~ → Catalog *distribution* always brings the latest of the main branch; no semantic versioning or version selection there. Separately, the repo itself is now SemVer-tagged automatically: merging a PR to `main` computes and pushes the next `vX.Y.Z` git tag from the PR title prefix (`release:`/`feature:`/`fix:`/`chore:`, enforced by a required precheck — see CLAUDE.md and ADR-006 in tech-spec.md); there is no `VERSION` file, the git tag is the sole source of truth. The two are independent: bumping the repo version never changes what `setup-ai` installs.
 - [x] ~~Tone for user-facing content?~~ → Direct, jargon-free, with a light easygoing touch ("Keep it AIsy").
 - [x] ~~Exact location of the `setup-ai` script/instructions within the repo?~~ → Repo root (`setup-ai.md`), per tech-spec.md.
-- [x] ~~Concrete mechanism for target, profile, and global-launcher authorization?~~ → ADR-004: the target is always asked explicitly (never inferred/detected from folders present); after validating the catalog, every displayed profile is shown and a valid profile is selected; the third decision is optional authorization for the target-scoped global launcher.
+- [x] ~~Concrete mechanism for target, profile, and global-launcher authorization?~~ → Under ADR-004 the bootstrap asks for the target, shows profiles after catalog validation and offers the optional launcher. The Codex launcher can reuse a uniquely identified profile on updates.

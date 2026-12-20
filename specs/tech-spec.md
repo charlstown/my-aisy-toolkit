@@ -4,7 +4,7 @@
 > | **Status** | 🟡 Draft |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-17 |
+> | **Updated** | 2026-12-20 |
 > | **Version** | v0.1 |
 > | **ProductSpec** | [[product-spec]] |
 
@@ -96,6 +96,15 @@ User-level shortcut, written outside any repo so the user can run `aisy-setup-ai
 Before writing, Step 6 shows the selected target's exact destination and requests one authorization only. It checks only that target's root; a missing root is reported and never created. It copies the corresponding template from the already retained bootstrap byte-for-byte, treating identical content as unchanged, and verifies exact path, bytes, transient SHA-256 and recognizable native frontmatter afterwards. If a runtime discovery check is available, it is attempted; otherwise the limitation is reported rather than claiming executable discoverability. Catalog artifacts and launcher templates are copied literally, never translated. No historical unprefixed destination is migrated, renamed, or removed. Older dotted `aisy.<name>` skill folders and the old `aisy.setup-ai` launcher are listed and removed only after explicit confirmation.
 
 Each template embeds the bootstrap engine, including the `instructions` validation and Step 4a. The Claude template handles `AGENTS.md` and `CLAUDE.md`. The Codex template handles only `AGENTS.md` and never reads or writes `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md`. A launcher installed before Step 4a existed does not run it until the user reruns the bootstrap and accepts the launcher.
+
+**Profile selection in the Codex launcher.** Step 2 first validates the current catalog. An invalid catalog stops the run before selection, planning or writes.
+
+1. For an update request only, map each profile's `skills` and `agents.codex` to the Step 4 destinations in the current repository, `.agents/skills/aisy-<name>/SKILL.md` and `.codex/agents/<name>.toml`. Check the union of those paths without writing. Count files by presence regardless of version or contents. Exclude `packs.utils` and all other paths.
+2. If every check is conclusive and the nonempty set of present files equals exactly one complete profile, immediately name the detected profile in a visible chat message before applying any changes. Continue the update without opening the selector or waiting for a reply. A partial match or two profiles with identical destinations cannot select a profile.
+3. Otherwise, including when detection was skipped, show each numbered profile with its skill paths. For requests other than updates, select a sole profile automatically. In all other cases ask one question and wait. In the first question and every retry, explicitly invite the user to reply with a number or in their own words. Accept a displayed number or text that clearly identifies one displayed profile, such as its name. For a missing, invalid or ambiguous answer, repeat the numbered options and the question without planning or writing.
+4. Once the profile is known, build the plan with automatic utils and the instructions source. Keep the existing byte checks and authorizations.
+
+To replace an older embedded engine, rerun the current bootstrap for Codex, authorize Step 6 and start a new session.
 
 #### `catalog.yaml` — Catalog manifest
 
@@ -278,6 +287,8 @@ En el diagnóstico de [#90](https://github.com/charlstown/my-aisy-toolkit/issues
 Para cambios en planificación, entrega o limpieza, usa un repositorio desechable. Contrasta cero, uno y varios candidatos y la precedencia de la ruta explícita al planificar. En el tablero Feature verifica la numeración, una regeneración y un plan histórico. Comprueba que la entrega integra producto, técnica y roadmap y conserva el worktree durante la revisión. Tras la fusión, ensaya la clasificación y la retirada conjunta con planes completados, mixtos, omitidos y bloqueados. Incluye la nota pendiente, `[X]`, la discrepancia local, el rechazo y las dos decisiones sobre un worktree con cambios. Verifica que solo se publican eliminaciones y que no se abre una PR si no hay elegibles. Cuando se autorice un remoto de ensayo en GitHub, comprueba también la asociación de cierre de la issue y la entrega de la PR de mantenimiento. Registra en `verification.md` el alcance local y remoto y las comprobaciones aplazadas. El ensayo y las comprobaciones aplazadas de F3.5 se vinculan desde su [issue de origen](https://github.com/charlstown/my-aisy-toolkit/issues/98).
 
 Verify launcher scenarios independently in the same temporary-HOME run: Claude, Codex, and `both` only when explicitly selected. Confirm exactly one authorization after the local installation, no access to the other agent's root for a single-target run, no root creation when the selected root is absent, literal template reuse without a new `setup-ai.md` fetch, idempotent reruns, and post-copy path/bytes/transient-hash/frontmatter checks. From a second scratch repository, invoke the selected launcher and use discovery only when the session exposes it; otherwise record the limitation. Also verify automatic utils, all `aisy-<name>` destinations, an unchanged aggregate in the final report, and detailed per-artifact failures.
+
+For Codex profile detection, reinstall over an older launcher in the temporary home and check which template a new session loads. Request updates in separate repositories with each complete profile, an empty inventory and `default` plus one exclusive `ui-ux` skill. For each complete profile, verify that Codex names it in the chat while all original paths, hashes and modification times are unchanged. Record whether it prompts and which files change. Include an older skill, a util and an unrelated file. In both selector cases, check that the question and the retry after an invalid choice explicitly offer a number or a reply in the user's own words. Compare paths, hashes and modification times before each reply. Verify that nothing changes until a valid choice and that the installed files match the selected profile. Choose by name in one case and by number in the other.
 
 > [!warning] Never verify the launcher against the real home directory
 > Testing Step 6 **must** be done with `HOME` pointed at a throwaway scratch directory, never against the maintainer's real `~/.claude/` or `~/.codex/`. There is already a legacy, unrelated `~/.claude/commands/setup-ai.md` on that machine, and nothing in this flow may write, overwrite, move, or delete anything there. A test that touches the real home is a failed test, whatever its result.
@@ -689,7 +700,7 @@ La clave publicada de deduplicación es (`plan`, `exec`). Para aplicarla, conser
 - Shared skills and each platform's native agents are maintained manually; changes require keeping their explicit `catalog.yaml` entries current.
 - Requests to `raw.githubusercontent.com` are anonymous and subject to GitHub's unauthenticated rate limit.
 - Correct installation depends on the target agent faithfully following the natural-language instructions in `setup-ai.md`; there's no deterministic behavior guarantee like with a script.
-- The Codex global destination (`~/.codex/skills/aisy-setup-ai/SKILL.md`, fallback `~/.agents/skills/aisy-setup-ai/SKILL.md`) is best-effort until verified in a real Codex CLI install. If discovery differs, the launcher is inert rather than destructive; the selected-target contract and structural checks remain intact.
+- Codex CLI 0.179.0 loaded the reinstalled `~/.codex/skills/aisy-setup-ai/SKILL.md` in a temporary home with the test skill root registered explicitly. Automatic discovery and the `~/.agents/skills/` fallback remain unverified in that test. Both complete profiles updated without a selector. In one run with the earlier template, Codex first named `ui-ux` in the final report. In the [follow-up tests](https://github.com/charlstown/my-aisy-toolkit/blob/f3ae1cf0049936336261090a83b0072062789242/specs/20261219-actualizar-perfil-codex/verification.md) with the revised template, Codex announced the detected profile before writing in each repository.
 - Launchers do not self-update. Updating or reinstalling the toolkit is an explicit `setup-ai` maintenance action, not a background template refresh.
 - Step 6 can verify the selected written file, its bytes, transient SHA-256 and native frontmatter in a temporary HOME, but executable discovery/invocation is only asserted when the active session exposes a supported discovery check. It reports that limitation explicitly rather than treating it as a failed structural installation.
 
