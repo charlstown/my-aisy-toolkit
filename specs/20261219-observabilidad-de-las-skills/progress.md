@@ -81,7 +81,8 @@ Resultado: PASS
 Tareas: T05, T06, T07, T08
 Base: 9233158db9a74cb82da81d2e3ac1574ed980e079
 Ciclo: 1
-Estado: pending
+Estado: blocked
+Motivo: Agotadas dos rondas. T05 debe acreditar las entregas parciales y T06 conservar la atribución de los motivos entre ciclos.
 
 #### Ronda 1
 
@@ -98,4 +99,7 @@ Resultado: CHANGES_REQUESTED
 
 Punta: f48ec26a4fac2c696aec82e9469b926ad3afb800
 Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+1. T05 · Set-Observability.ps1:1326–1344,2189,2318 · FR-002 y SC-003. Se acepta partial / verified sin actividades o con artefacto rechazado. Exigir trabajo recién verificado y vinculado también al recuperar históricos. Sin evidencia, registrar unknown y missing_proof. Ampliar T08 con negativos y positivo con resultado Git.
+2. T06 · Set-Observability.ps1:2394–2400,2415 · FR-004 y FR-007. La reapertura pierde la autoría histórica de hallazgos cuando falta el segmento de origen. Conservar atribución y dimensiones acreditadas entre ciclos respetando conflictos, corte y retención. Ampliar T08 con reapertura, pérdida del segmento causal y retirada del worktree, verificando el recuento único.
