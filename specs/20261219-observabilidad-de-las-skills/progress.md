@@ -40,6 +40,12 @@ Estado: x
 Resumen: Los cierres consolidan bases diarias del clon con caducidad y deduplicación. ClearHistory mantiene un corte sin retirar los registros de origen.
 Evidencia: [T06](plan.md)
 
+### T07
+
+Estado: x
+Resumen: Report genera Markdown con tasas y cobertura por repositorio, skill, runtime y huella. Admite filtros de fecha UTC y varias rutas.
+Evidencia: [T07](plan.md)
+
 ## Lotes
 
 ### Lote 1

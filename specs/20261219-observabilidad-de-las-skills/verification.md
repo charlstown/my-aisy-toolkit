@@ -79,3 +79,14 @@ En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 se cargaron en memo
 - Un evento de agente Claude vinculado conservó duración y tokens de salida a cero, dejó ausente el contador omitido y excluyó el contenido sensible. Codex y Claude quedaron en grupos distintos. Con histórico ilegible, gestor incompatible, gestor con salida y código 1 o escritor sin gestor, la captura continuó con código 0 y solo el ID de inicio como salida.
 
 Pasaron el parser de ambos scripts, las dos huellas SHA-256 LF y `git diff --check`. La suite completa se reserva para T10. Las entradas de Claude fueron sintéticas.
+
+## T07 · Informe Markdown bajo demanda
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 se lanzaron procesos con `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $scriptPath -Action Report` desde dos repositorios Git desechables independientes. Se leyó stdout como UTF-8. Un repositorio contenía JSONL sintético con señales v2, un evento v1 y una línea ilegible. El otro estaba vacío.
+
+- Con `-Repository "$repo1|$repo2|$repo1" -From 2026-12-20 -To 2026-12-20` desde fuera de Git aparecieron dos repositorios, una finalización de una evaluable y una invocación desconocida. No se reprodujeron rutas, texto sensible ni tokens de modelo sin atribución. No cambió la huella del segmento ni se crearon archivos de histórico.
+- Un cierre a medianoche entró al seleccionar ese instante como ambos límites UTC. Quedó fuera al acotar por el día de inicio. Pasaron la ruta predeterminada con espacios y corchetes, la cobertura parcial de eventos inválidos, el informe del clon vacío y el código 1 por fecha imposible, intervalo invertido o repositorio inaccesible. Este último caso conservó la sección del repositorio accesible.
+- Se cargó `Set-Observability.ps1` hasta `# --- Main` para ejecutar `Format-ObservationReport -Summary $s -From 2026-12-19 -To 2026-12-19` sobre una muestra en memoria y su copia deserializada. Resultaron 2/2 finalizaciones con un caso desconocido, 1/2 aprobaciones iniciales y 2/2 finales. Al faltar un primer dictamen, la base inicial pasó a 1/1 con un caso sin datos. Sin casos evaluables figuró «no disponible».
+- La muestra separó huellas, versiones sin identificar, hallazgos con y sin origen, intervenciones, reanudaciones y correcciones. Se distinguieron ceros de contadores ausentes en un resultado sintético de Claude. El filtro no resolvió una colisión de ID de herramienta. El contador `unreadable` simulado produjo un aviso sobre orígenes omitidos y `ReparsePoint`.
+
+Pasaron el parser de ambos scripts y el cotejo SHA-256 LF con la guía. Las pruebas completas se reservan para T10. Las entradas de Claude fueron sintéticas.

@@ -10,6 +10,8 @@
 #          Disable and Remove also replace an outdated installed writer when they keep it.
 # Status   writes nothing: shows where the config and logs are and whether each runtime (default: both)
 #          captures in the current worktree.
+# Report   prints local Markdown for the current clone, or -Repository "C:\one|D:\two" in argument order.
+#          -From and -To are inclusive UTC dates (yyyy-MM-dd) or timestamps (yyyy-MM-ddTHH:mm:ss[.fffffff]Z).
 # ClearHistory erases this clone's aggregates, retaining only a cutoff for existing sources.
 # Consolidate is called by the installed writer on close or, without an ID, for retention only.
 # Repair   run by the Git hook (or by hand): adds the hooks of the recorded runtimes to the current worktree
@@ -18,10 +20,13 @@
 # Exit code 0: done for every requested runtime in every worktree. 1: a runtime or a worktree was skipped
 # (the others are done), or the run failed and was undone.
 param(
-    [Parameter(Mandatory = $true)] [ValidateSet('Enable', 'Disable', 'Remove', 'Status', 'Repair', 'ClearHistory', 'Consolidate')] [string] $Action,
+    [Parameter(Mandatory = $true)] [ValidateSet('Enable', 'Disable', 'Remove', 'Status', 'Repair', 'ClearHistory', 'Consolidate', 'Report')] [string] $Action,
     [ValidateSet('claude', 'codex', 'both')] [string] $Runtime,
     [ValidatePattern('^[a-f0-9]{32}\z')] [string] $InvocationId,
-    [switch] $Worktree
+    [switch] $Worktree,
+    [ValidateNotNullOrEmpty()] [string[]] $Repository,
+    [ValidateNotNullOrEmpty()] [string] $From,
+    [ValidateNotNullOrEmpty()] [string] $To
 )
 
 $ErrorActionPreference = 'Stop'
@@ -2436,6 +2441,310 @@ function Get-ObservationSummary([string] $Repository = $root, [int] $TimeoutMinu
     return $summary
 }
 
+# --- Read-only Markdown report -----------------------------------------------------------------------
+# Keep the script ASCII for Windows PowerShell 5.1 without a BOM. Render accents on stdout.
+$oAcute = [char]0xF3
+$iAcute = [char]0xED
+$eAcute = [char]0xE9
+
+function Get-ObservationPeriod([string] $From, [string] $To) {
+    $bounds = @{ From = ''; To = '' }
+    foreach ($name in 'From','To') {
+        $value = if ($name -eq 'From') { $From } else { $To }
+        if (-not $value) { continue }
+        if ($value -cnotmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,7})?Z)?\z') { throw 'invalid UTC date' }
+        if ($value.Length -eq 10) {
+            $value += if ($name -eq 'From') { 'T00:00:00Z' } else { 'T23:59:59.9999999Z' }
+        }
+        $bounds[$name] = [DateTime]::Parse($value, [Globalization.CultureInfo]::InvariantCulture, 'RoundtripKind').ToString('o')
+    }
+    if ($bounds.To -and $bounds.From -cgt $bounds.To) { throw 'reversed UTC dates' }
+    return $bounds
+}
+
+function Format-ObservationRate($Label, $Cases, $Evaluable, $Passed) {
+    $rate = if ($Evaluable) { "$Passed/$Evaluable" } else { 'no disponible' }
+    "| $Label | $rate | $($Cases - $Evaluable) |"
+}
+
+function Format-ObservationRates($Calls, $Batches) {
+    $outcomes = @{}
+    foreach ($call in $Calls) {
+        if ($call.outcome -in @('completed','partial','blocked','abandoned')) { $outcomes[$call.outcome]++ }
+        else { $outcomes.unknown++ }
+    }
+    $first = @($Batches | Where-Object { $_.first_pass -is [bool] })
+    $final = @($Batches | Where-Object { $_.final_pass -is [bool] })
+    ''
+    '| Indicador | Casos favorables/evaluables | Sin datos |'
+    '|---|---:|---:|'
+    Format-ObservationRate "Finalizaci${oAcute}n" $Calls.Count ($Calls.Count - $outcomes.unknown) ([int]$outcomes.completed)
+    Format-ObservationRate "Aprobaci${oAcute}n inicial" $Batches.Count $first.Count @($first | Where-Object { $_.first_pass }).Count
+    Format-ObservationRate "Aprobaci${oAcute}n final" $Batches.Count $final.Count @($final | Where-Object { $_.final_pass }).Count
+    ''
+    "Invocaciones ($($Calls.Count)). Completadas $([int]$outcomes.completed), parciales $([int]$outcomes.partial), " +
+        "bloqueadas $([int]$outcomes.blocked), abandonadas $([int]$outcomes.abandoned), desconocidas $([int]$outcomes.unknown)."
+}
+
+# A group's identity is the effective copy. A release label only applies to the row that verified it.
+function Get-ObservationReportGroup($Groups, $Owner) {
+    $key = "$($Owner.skill)|$($Owner.runtime)|$($Owner.skill_sha256)"
+    if (-not $Groups[$key]) {
+        $group = @{ Skill = $Owner.skill; Runtime = $Owner.runtime; Digest = $Owner.skill_sha256 }
+        foreach ($kind in 'Invocations','Batches','Executions','Findings') {
+            $group[$kind] = [Collections.Generic.List[object]]::new()
+        }
+        $Groups[$key] = $group
+    }
+    return $Groups[$key]
+}
+
+function Format-ObservationValue($Value) {
+    if ($null -eq $Value -or $Value -is [string] -and -not $Value) { return 'sin datos' }
+    return [Convert]::ToString($Value, [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Get-ObservationCallKey($Call, $Activity) {
+    $session = if ($Activity.session_id) { $Activity.session_id } else { $Call.session_id }
+    $id = if ($Activity.activity -eq 'tool') { $Activity.tool_call_id } else { $Activity.agent_id }
+    if ($id) { return "$($Call.runtime)|$session|$($Activity.activity)|$id" }
+}
+
+function Format-ObservationCalls($Calls, $Owners) {
+    $details = [Collections.Generic.List[string]]::new()
+    $tools = [Collections.Generic.List[string]]::new()
+    $activities = @{ iteration = 'iteraciones'; retry = 'reintentos'; clarification = 'aclaraciones'
+        decision = 'decisiones'; intervention = 'intervenciones'; resume = 'reanudaciones' }
+    $totals = @{}
+    $activityCases = 0
+    ''
+    "| Invocaci${oAcute}n | Resultado | Evidencia | Toolkit verificado | Duraci${oAcute}n (ms) | Herramientas (ID) | Delegaciones (ID) |"
+    '|---|---|---|---|---:|---:|---:|'
+    foreach ($call in ($Calls | Sort-Object { $_.observed_at }, { $_.invocation_id })) {
+        $id = $call.invocation_id
+        $counts = @{ tool = @{}; agent = @{} }
+        if ($call.activities.Count) { $activityCases++ }
+        $trail = @(foreach ($item in $call.activities) {
+            if ($item.activity -in @('tool','agent')) {
+                $key = Get-ObservationCallKey $call $item
+                if ($key -and $Owners[$key] -ceq $id) { $counts[$item.activity][$key] = $true }
+                continue
+            }
+            if ($activities[$item.activity]) { $totals[$item.activity]++ }
+            if ($item.linked -eq $false) { continue }
+            if (-not $activities[$item.activity] -and $item.activity -notin @('selection','task','artifact','delivery')) { continue }
+            $context = @($item.activity)
+            if ($item.decision) { $context += "D$($item.decision)" }
+            if ($item.plan) { $context += $item.plan }
+            if ($item.task) { $context += $item.task }
+            if ($item.artifact) { $context += $item.artifact }
+            $context -join ' '
+        })
+        if ($call.parent_id) { $details.Add("- $id / llamada desde $($call.parent_id)") }
+        if ($trail.Count) { $details.Add("- $id / " + ($trail -join ' > ')) }
+        $toolCount = if ($counts.tool.Count) { $counts.tool.Count }
+        $agents = if ($counts.agent.Count) { $counts.agent.Count }
+        $tag = if ($call.skill_sha256) { $call.toolkit_version }
+        "| $id | $($call.outcome) | $(Format-ObservationValue $call.evidence) | $(Format-ObservationValue $tag) | " +
+            "$(Format-ObservationValue $call.duration_ms) | $(Format-ObservationValue $toolCount) | $(Format-ObservationValue $agents) |"
+        # Only hooks already joined by the reader. Each Agent result has its own native counters.
+        foreach ($hook in $call.hooks) {
+            if ($call.runtime -ne 'claude' -or $hook.event -notin @('PostToolUse','PostToolUseFailure')) { continue }
+            $cells = foreach ($field in 'input_tokens','output_tokens','cache_creation_input_tokens','cache_read_input_tokens') {
+                $value = if ($hook.agent_result -and $hook.tokens) { $hook.tokens[$field] }
+                Format-ObservationValue $value
+            }
+            $type = if ($hook.agent_result) { 'Agent' } else { $hook.event }
+            $tools.Add("| $id | $type | $(Format-ObservationValue $hook.duration_ms) | " + ($cells -join ' | ') + ' |')
+        }
+    }
+    ''
+    "Actividad registrada en $activityCases de $($Calls.Count) invocaciones."
+    if ($totals.Count) {
+        $signals = foreach ($key in ($totals.Keys | Sort-Object)) { "$($activities[$key]) $($totals[$key])" }
+        "Eventos registrados. $($signals -join ', ')."
+    }
+    if ($details.Count) { ''; $details.ToArray() }
+    ''
+    if ($tools.Count) {
+        "Medidas por evento de herramienta de Claude. Tokens por resultado de Agent."
+        ''
+        "| Invocaci${oAcute}n | Evento | Herramienta (ms) | input_tokens | output_tokens | cache_creation_input_tokens | cache_read_input_tokens |"
+        '|---|---|---:|---:|---:|---:|---:|'
+        $tools.ToArray()
+    } else { 'Sin datos atribuibles de tiempo de herramienta o tokens.' }
+}
+
+function Format-ObservationWork($Group) {
+    if ($Group.Executions.Count) {
+        ''
+        "| Plan y tarea | Serie / intento | Regla | Resultado | Causa de parada | Invocaci${oAcute}n | Toolkit verificado |"
+        '|---|---|---|---|---|---|---|'
+        foreach ($attempt in ($Group.Executions | Sort-Object { $_.series_id }, { $_.exec })) {
+            $tag = if ($attempt.skill_sha256) { $attempt.toolkit_version }
+            "| $($attempt.plan) $($attempt.task) | $($attempt.series_id) / $($attempt.exec) | $($attempt.rule) | " +
+                "$($attempt.outcome) | $(Format-ObservationValue $attempt.cause) | $(Format-ObservationValue $attempt.invocation_id) | $(Format-ObservationValue $tag) |"
+        }
+    }
+    if ($Group.Batches.Count) {
+        $rounds = 0
+        $findings = 0
+        $corrections = 0
+        ''
+        "| Plan y lote | Ciclo | Ronda | Dictamen | Hallazgos | Invocaci${oAcute}n de la ronda | Toolkit al cierre |"
+        '|---|---:|---:|---|---:|---|---|'
+        foreach ($batch in ($Group.Batches | Sort-Object { $_.plan }, { $_.batch }, { $_.base })) {
+            $tag = if ($batch.skill_sha256) { $batch.toolkit_version }
+            foreach ($round in $batch.rounds) {
+                $rounds++
+                $findings += $round.findings.Count
+                foreach ($finding in $round.findings) { if ($finding.correction) { $corrections++ } }
+                "| $($batch.plan) L$($batch.batch) | $($round.cycle) | $($round.round) | $($round.result) | $($round.findings.Count) | " +
+                    "$(Format-ObservationValue $round.invocation_id) | $(Format-ObservationValue $tag) |"
+            }
+        }
+        ''
+        "Lotes cerrados $($Group.Batches.Count), rondas $rounds, hallazgos $findings, con correcci${oAcute}n documentada $corrections."
+    }
+    if ($Group.Findings.Count) {
+        $reasons = @{}
+        ''
+        "#### Origen de los hallazgos"
+        ''
+        "| Plan / lote / ciclo / ronda / hallazgo | Tarea afectada | Motivo | Invocaci${oAcute}n de origen | Commit de correcci${oAcute}n |"
+        '|---|---|---|---|---|'
+        foreach ($entry in ($Group.Findings | Sort-Object { $_.Key })) {
+            $item = $entry.Item
+            $reasons[$item.reason]++
+            $origin = if ($item.source_invocation_id) { $item.source_invocation_id } else { 'sin atribuir' }
+            "| $($entry.Key) | $(Format-ObservationValue $item.task) | $($item.reason) | $origin | $(Format-ObservationValue $item.correction) |"
+        }
+        ''
+        $counts = foreach ($key in ($reasons.Keys | Sort-Object)) { "$key $($reasons[$key])" }
+        "Hallazgos por motivo ($($Group.Findings.Count)). $($counts -join ', ')."
+    }
+}
+
+function Format-ObservationReport($Summary, [int] $Number = 1, [string] $From, [string] $To) {
+    $bounds = Get-ObservationPeriod $From $To
+    $since = $Summary.RetainedSince
+    $until = $Summary.Until
+    $bracket = '('
+    if ($bounds.From -cgt $since) { $since = $bounds.From; $bracket = '[' }
+    if ($bounds.To -and $bounds.To -clt $until) { $until = $bounds.To }
+    # The retained lower bound is exclusive. A user-specified instant inside retention is inclusive.
+    $inPeriod = {
+        $at = if ($_.closed_at) { $_.closed_at } else { $_.observed_at }
+        $at -and $at -cgt $Summary.RetainedSince -and $at -cge $since -and $at -cle $until
+    }
+    $byId = @{}
+    $owners = @{}
+    foreach ($call in $Summary.Invocations) {
+        $byId[$call.invocation_id] = $call
+        # A filter must not resolve an ownership conflict by hiding one of the claims.
+        foreach ($item in $call.activities) {
+            if ($item.activity -notin @('agent','tool')) { continue }
+            $key = Get-ObservationCallKey $call $item
+            if (-not $key) { continue }
+            if ($owners.ContainsKey($key) -and $owners[$key] -cne $call.invocation_id) { $owners[$key] = $null }
+            else { $owners[$key] = $call.invocation_id }
+        }
+    }
+    $groups = @{}
+    $period = @{}
+    foreach ($kind in 'Invocations','Batches','Executions','Hooks') {
+        $period[$kind] = @($Summary[$kind] | Where-Object $inPeriod)
+        if ($kind -eq 'Hooks') { continue }
+        foreach ($row in $period[$kind]) {
+            $owner = if ($row.skill) { $row } else { $byId[[string]$row.invocation_id] }
+            $group = Get-ObservationReportGroup $groups $owner
+            $group[$kind].Add($row)
+            if ($kind -ne 'Batches') { continue }
+            # A verdict's owner and the intervention that caused a finding may be different.
+            foreach ($round in $row.rounds) {
+                foreach ($finding in $round.findings) {
+                    $origin = Get-ObservationReportGroup $groups $byId[[string]$finding.source_invocation_id]
+                    $key = "$($row.plan) L$($row.batch) C$($round.cycle) R$($round.round) H$($finding.finding)"
+                    $origin.Findings.Add(@{ Key = $key; Item = $finding })
+                }
+            }
+        }
+    }
+
+    "## Repositorio $Number"
+    ''
+    "Retenci${oAcute}n local de $($Summary.RetentionDays) d${iAcute}as. Intervalo UTC conservado ($($Summary.RetainedSince), $($Summary.Until)]."
+    if ($since -cgt $until -or $since -ceq $until -and $bracket -eq '(') {
+        'Periodo solicitado fuera del intervalo conservado.'
+    } else {
+        "Periodo del informe en UTC $bracket$since, $until]. Se usa el cierre o, si falta, el inicio o la fecha del evento."
+    }
+    ''
+    '### Cobertura'
+    ''
+    $known = @($period.Invocations | Where-Object { $_.skill_sha256 }).Count
+    $linked = @($period.Batches | Where-Object { $_.invocation_id }).Count
+    $linkedAttempts = @($period.Executions | Where-Object { $_.invocation_id }).Count
+    "Invocaciones con huella $known de $($period.Invocations.Count). " +
+        "Lotes cerrados con invocaci${oAcute}n acreditada $linked de $($period.Batches.Count). " +
+        "Ejecuciones de tarea vinculadas $linkedAttempts de $($period.Executions.Count)."
+    ''
+    if ($Summary.Coverage.Count) {
+        '**Cobertura parcial.** Incidencias del lector en las fuentes disponibles, sin filtro temporal.'
+        ''
+        foreach ($key in ($Summary.Coverage.Keys | Sort-Object)) { "- $key / $($Summary.Coverage[$key])" }
+        if ($Summary.Coverage.unreadable) {
+            "- Se omitieron or${iAcute}genes ilegibles o inseguros. Puede incluir worktrees que Windows marca como ReparsePoint."
+        }
+        ''
+    }
+    "Hooks sin atribuir en el periodo ($($period.Hooks.Count)). Compartir turno o tener ${eAcute}xito en una llamada no acredita el resultado de la skill."
+    $native = $period.Hooks | Group-Object {
+        @($_.runtime, $_.event, $_.technical_outcome, $_.skill).Where({ $_ }) -join ' / '
+    }
+    foreach ($set in ($native | Sort-Object Name)) { "- $($set.Name) / $($set.Count)" }
+    ''
+    '### Resultados del periodo'
+    ''
+    "La finalizaci${oAcute}n mide las invocaciones completadas entre las de resultado conocido. " +
+        "Requiere una entrega verificada o un cierre conversacional acreditado. " +
+        "La aprobaci${oAcute}n inicial cuenta PASS entre los lotes con PASS o CHANGES_REQUESTED en la primera ronda. " +
+        "La final cuenta los aprobados entre los aprobados o bloqueados."
+    Format-ObservationRates $period.Invocations $period.Batches
+    ''
+    "Compare solo huellas conocidas de la misma skill, runtime y repositorio. Los totales describen el periodo. " +
+        "Las herramientas y delegaciones cuentan ID distintos y sin conflicto por invocaci${oAcute}n. " +
+        "La ausencia de un evento o contador indica falta de datos."
+    ''
+    "**Retrabajo.** Cada lote se asigna a la invocaci${oAcute}n de cierre. Los motivos se agrupan por la intervenci${oAcute}n de origen acreditada. " +
+        "La tarea afectada no implica autor${iAcute}a. Las decisiones y esperas no se cuentan como correcciones."
+    foreach ($key in ($groups.Keys | Sort-Object)) {
+        $group = $groups[$key]
+        ''
+        if (-not $group.Skill) { "### Sin atribuir a una skill" }
+        elseif (-not $group.Digest) { "### $($group.Skill) / $($group.Runtime) / huella desconocida (fuera de comparaci${oAcute}n)" }
+        else { "### $($group.Skill) / $($group.Runtime) / SHA-256 $($group.Digest)" }
+        if ($group.Invocations.Count -or $group.Batches.Count) { Format-ObservationRates $group.Invocations $group.Batches }
+        if ($group.Invocations.Count) { Format-ObservationCalls $group.Invocations $owners }
+        Format-ObservationWork $group
+    }
+    ''
+    '### Actividad vigente'
+    ''
+    $open = @($Summary.Active.Invocations | Where-Object $inPeriod)
+    $attempts = @($Summary.Active.Executions | Where-Object $inPeriod)
+    "Inicios sin cierre del periodo en worktrees presentes. Invocaciones $($open.Count), ejecuciones D7 o D8 $($attempts.Count)."
+    foreach ($call in $open) { "- $($call.invocation_id) / $($call.skill) / $($call.runtime)" }
+    ''
+    "Contexto actual sin fecha, fuera de las tasas. Tareas $($Summary.Active.Tasks.Count), lotes abiertos $($Summary.Active.Batches.Count)."
+    $state = @{ ' ' = 'pendiente'; x = 'completada'; '-' = 'omitida'; blocked = 'bloqueada' }
+    foreach ($task in ($Summary.Active.Tasks | Sort-Object { $_.plan }, { $_.task })) {
+        "- $($task.plan) L$($task.batch) $($task.task) / $($state[$task.state])"
+    }
+    foreach ($batch in $Summary.Active.Batches) { "- $($batch.plan) L$($batch.batch) / ciclo $($batch.cycle) / $($batch.state)" }
+    ''
+}
+
 # --- Main -------------------------------------------------------------------------------------------
 
 $skipped = $false
@@ -2448,13 +2757,75 @@ if ($Action -eq 'ClearHistory' -and $Runtime) {
     Write-Output 'ERROR: ClearHistory applies to the whole clone. Omit -Runtime. Nothing was written.'
     exit 1
 }
-if (-not $Runtime -and $Action -notin @('Status', 'Repair', 'ClearHistory', 'Consolidate')) {
+if ($Action -ne 'Report' -and ($Repository -or $From -or $To)) {
+    Write-Output 'ERROR: -Repository, -From and -To only go with -Action Report. Nothing was written.'
+    exit 1
+}
+if ($Action -eq 'Report' -and ($Runtime -or $InvocationId)) {
+    Write-Output 'ERROR: Report agrupa todos los runtimes. Omite -Runtime e -InvocationId.'
+    exit 1
+}
+if (-not $Runtime -and $Action -notin @('Status', 'Repair', 'ClearHistory', 'Consolidate', 'Report')) {
     Write-Output "ERROR: -Action $Action needs -Runtime claude, codex or both. Nothing was written."
     exit 1
 }
 try {
     # Git prints paths as UTF-8.
     try { $consoleEncoding = [Console]::OutputEncoding; [Console]::OutputEncoding = $encoding } catch {}
+    if ($Action -eq 'Report') {
+        try { $null = Get-ObservationPeriod $From $To }
+        catch {
+            Write-Output 'ERROR: Usa fechas UTC yyyy-MM-dd o yyyy-MM-ddTHH:mm:ss[.fffffff]Z, con -From anterior o igual a -To.'
+            exit 1
+        }
+        $lazy = $env:GIT_NO_LAZY_FETCH
+        $prompt = $env:GIT_TERMINAL_PROMPT
+        try {
+            $env:GIT_NO_LAZY_FETCH = '1'
+            $env:GIT_TERMINAL_PROMPT = '0'
+            '# Observabilidad local de las skills'
+            ''
+            if (-not $Repository) {
+                # On startup Windows PowerShell can fall back to PSHOME when it treats brackets
+                # in the working directory as wildcards. The process still has the literal path.
+                $here = $PWD.ProviderPath
+                if ($here -eq $PSHOME -and [Environment]::CurrentDirectory.Contains('[')) {
+                    $here = [Environment]::CurrentDirectory
+                }
+                $Repository = @($here)
+            }
+            $seen = @{}
+            $number = 0
+            # -File on Windows PowerShell cannot bind multiple array arguments. A Windows path
+            # cannot contain a pipe. Use the input position instead of disclosing the path.
+            foreach ($checkout in ($Repository -split '\|')) {
+                $number++
+                try {
+                    if (-not $checkout) { throw 'empty checkout' }
+                    $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($checkout)
+                    if (-not [IO.Directory]::Exists($path)) { throw 'unavailable checkout' }
+                    $common = Invoke-Git @('-C', $path, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+                    if ($common.Code -or -not $common.Lines[0]) { throw 'missing Git clone' }
+                    if ($seen[$common.Lines[0]]) { continue }
+                    $summary = Get-ObservationSummary -Repository $path
+                    $section = @(Format-ObservationReport -Summary $summary -Number $number -From $From -To $To)
+                    $seen[$common.Lines[0]] = $true
+                    $section
+                } catch {
+                    "## Repositorio $number"
+                    ''
+                    '**Cobertura parcial.** No se pudo consultar este repositorio o su historial local.'
+                    ''
+                    $skipped = $true
+                }
+            }
+        } finally {
+            $env:GIT_NO_LAZY_FETCH = $lazy
+            $env:GIT_TERMINAL_PROMPT = $prompt
+        }
+        if ($skipped) { exit 1 }
+        exit 0
+    }
     $topLevel = Invoke-Git @('rev-parse', '--show-toplevel')
     if ($topLevel.Code -ne 0 -or -not $topLevel.Lines.Count) {
         throw ('this is not a Git working tree: without Git there is no observability and there are no ' +
