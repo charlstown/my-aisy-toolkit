@@ -34,6 +34,12 @@ Estado: x
 Resumen: El lector contrasta eventos y series de tareas con la copia efectiva y las revisiones en Git. Separa la causa acreditada de la tarea afectada.
 Evidencia: [T05](plan.md)
 
+### T06
+
+Estado: x
+Resumen: Los cierres consolidan bases diarias del clon con caducidad y deduplicación. ClearHistory mantiene un corte sin retirar los registros de origen.
+Evidencia: [T06](plan.md)
+
 ## Lotes
 
 ### Lote 1

@@ -67,3 +67,15 @@ En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 se cargaron las fun
 Con `Get-ObservationData -Repository $root` sobre el historial de esta rama hasta `760cfd7` se obtuvo un solo lote en dos ciclos con cuatro rondas y seis correcciones. Se comprobó `Test-ObservationDelivery` para un plan regenerado, un plan sin cambios, dos worktrees distintos y un cierre conversacional. Pasaron el parser de PowerShell y `git diff --check`.
 
 Se usó historial lineal para verificar la secuencia completa. Una historia de revisión con merges dentro del intervalo comprobado queda fuera de los lotes evaluables por ambigüedad de procedencia. La suite completa queda para T10.
+
+## T06 · Agregados diarios del clon
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 se cargaron en memoria las funciones de `Set-Observability.ps1` hasta `# --- Main` y los auxiliares de `.github/scripts/verify-observability.ps1`. Se ejecutaron comprobaciones focalizadas en repositorios Git desechables independientes con `Observe.ps1` como proceso real y entradas sintéticas.
+
+- `Invoke-Installer $real 'Enable' 'codex'`, señales de inicio, actividad y cierre con `Invoke-Signal` y lectura directa de `history.json`. La instalación conservó el cierre antes de solicitar el informe. `Disable` lo mantuvo y `ClearHistory` funcionó con la captura desactivada.
+- `Get-ObservationSummary -Repository $main` antes y después de `git worktree remove` mantuvo una invocación, una ejecución y un lote aprobado con los mismos ID, commit de dictamen y fecha de cierre. Las tareas vigentes pasaron de una a cero. La huella del histórico permaneció intacta. Una modificación sin commit de la memoria en el worktree activo invalidó la aprobación en la consulta. En memoria, `Merge-ObservationHistory` conservó un lote tras añadir un segundo ciclo y releer el anterior, con 0/1 al primer intento, 1/1 al final y un hallazgo de verificación.
+- `Invoke-Installer $main 'ClearHistory'` con las fuentes presentes conservó íntegros el plan, la memoria, los registros de ejecución y los JSONL. Una consulta devolvió cero cierres. Tras una nueva invocación sobre el mismo plan solo figuró el cierre nuevo, con cero lotes y ejecuciones antiguos.
+- Cuatro cierres concurrentes con `Start-Observer -Invocation`, `Send-Payload` y `Wait-Observer` conservaron cuatro casos. Al simular un cierre de dos días en el histórico y en su registro de origen, los siete días predeterminados conservaron los cuatro casos. Con `retentionDays = 1` quedaron tres en la consulta y `SessionStart` retiró físicamente el vencido.
+- Un evento de agente Claude vinculado conservó duración y tokens de salida a cero, dejó ausente el contador omitido y excluyó el contenido sensible. Codex y Claude quedaron en grupos distintos. Con histórico ilegible, gestor incompatible, gestor con salida y código 1 o escritor sin gestor, la captura continuó con código 0 y solo el ID de inicio como salida.
+
+Pasaron el parser de ambos scripts, las dos huellas SHA-256 LF y `git diff --check`. La suite completa se reserva para T10. Las entradas de Claude fueron sintéticas.

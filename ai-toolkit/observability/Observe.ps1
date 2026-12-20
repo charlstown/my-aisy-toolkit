@@ -603,6 +603,21 @@ try {
     } finally { $mutex.Dispose() }
 
     if ($Invocation -and $record.event -eq 'start') { Write-Output $record.invocation_id }
+    # Finish before the caller can retire its worktree. The invocation log is already committed,
+    # with its lock released. An older installation with just the writer keeps logging as usual.
+    $closing = $Invocation -and $record.event -eq 'end'
+    if ($closing -or ($record.event -in @('SessionStart','start') -and
+        [IO.File]::Exists((Join-Path $PSScriptRoot 'history.json')))) {
+        try {
+            $manager = Join-Path $PSScriptRoot 'Set-Observability.ps1'
+            if ([IO.File]::Exists($manager) -and (Test-PlainPath $manager) -and
+                (Test-InvocationOrigin $gitDirectory)) {
+                $options = @{ Action = 'Consolidate' }
+                if ($closing) { $options.InvocationId = $record.invocation_id }
+                & $manager @options *> $null
+            }
+        } catch {}
+    }
     if ($rotated) {
         Remove-ExpiredSegments $logDirectory ([DateTime]::UtcNow.AddDays(-$retentionDays))
     }

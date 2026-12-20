@@ -10,14 +10,17 @@
 #          Disable and Remove also replace an outdated installed writer when they keep it.
 # Status   writes nothing: shows where the config and logs are and whether each runtime (default: both)
 #          captures in the current worktree.
+# ClearHistory erases this clone's aggregates, retaining only a cutoff for existing sources.
+# Consolidate is called by the installed writer on close or, without an ID, for retention only.
 # Repair   run by the Git hook (or by hand): adds the hooks of the recorded runtimes to the current worktree
 #          only. Ignores -Runtime and always exits 0.
 #
 # Exit code 0: done for every requested runtime in every worktree. 1: a runtime or a worktree was skipped
 # (the others are done), or the run failed and was undone.
 param(
-    [Parameter(Mandatory = $true)] [ValidateSet('Enable', 'Disable', 'Remove', 'Status', 'Repair')] [string] $Action,
+    [Parameter(Mandatory = $true)] [ValidateSet('Enable', 'Disable', 'Remove', 'Status', 'Repair', 'ClearHistory', 'Consolidate')] [string] $Action,
     [ValidateSet('claude', 'codex', 'both')] [string] $Runtime,
+    [ValidatePattern('^[a-f0-9]{32}\z')] [string] $InvocationId,
     [switch] $Worktree
 )
 
@@ -1355,8 +1358,12 @@ function Read-ObservationLogs($Data, $Serializer, [string] $Directory) {
     foreach ($segment in Get-ChildItem -LiteralPath $Directory -Filter '*.jsonl' -File) {
         if ($segment.Name -cnotmatch '^[a-f0-9]{64}\.(current|[a-f0-9]{32})\.jsonl\z' -or
             -not (Test-PlainPath $segment.FullName)) { $Data.Coverage.unreadable++; continue }
+        # A summary can overlap another invocation's append or rotation. Do not block either.
+        $reader = $null
         try {
-            foreach ($line in [IO.File]::ReadLines($segment.FullName, $encoding)) {
+            $stream = [IO.File]::Open($segment.FullName, 'Open', 'Read', 'ReadWrite,Delete')
+            $reader = [IO.StreamReader]::new($stream, $encoding)
+            while ($null -ne ($line = $reader.ReadLine())) {
                 try { $item = Read-ObservationEvent ($Serializer.DeserializeObject($line)) }
                 catch { $item = $null }
                 if (-not $item) { $Data.Coverage.invalid_event++; continue }
@@ -1366,6 +1373,7 @@ function Read-ObservationLogs($Data, $Serializer, [string] $Directory) {
                 $groups[$id].Add($item)
             }
         } catch { $Data.Coverage.unreadable++ }
+        finally { if ($reader) { $reader.Dispose() } }
     }
     $owners = @{}
     foreach ($id in $groups.Keys) {
@@ -2085,7 +2093,7 @@ function Connect-ObservationEvidence($Data, $Plans) {
 function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes = 60, [string] $FocusInvocation) {
     $root = [IO.Path]::GetFullPath((Invoke-Git @('-C', $Repository, 'rev-parse', '--show-toplevel')).Lines[0])
     $commonDirectory = [IO.Path]::GetFullPath((Invoke-Git @('-C', $root, 'rev-parse', '--path-format=absolute', '--git-common-dir')).Lines[0])
-    $data = @{ Coverage = @{} }
+    $data = @{ Coverage = @{}; Worktrees = @{} }
     foreach ($name in 'Invocations','Batches','Tasks','Executions','Hooks') { $data[$name] = [Collections.Generic.List[object]]::new() }
     Add-Type -AssemblyName System.Web.Extensions
     $serializer = [Web.Script.Serialization.JavaScriptSerializer]::new()
@@ -2113,6 +2121,7 @@ function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes
                     throw 'different clone'
                 }
                 $tree.Id = Get-ObservationDirectoryId $git
+                $data.Worktrees[$tree.Id] = $true
                 $tree
             } catch { $data.Coverage.unreadable++ }
         })
@@ -2130,6 +2139,303 @@ function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes
     return $data
 }
 
+# --- Clone-local daily aggregates ---------------------------------------------------------------------
+# Preserve the individual bases behind each daily count. Two closes in the same UTC day can expire
+# at different instants. Neither the file's timestamp nor a later read is part of the retention clock.
+$historyKinds = 'Invocations','Batches','Executions'
+$historyTime = '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{7}Z\z'
+
+function New-ObservationHistory([string] $Repository) {
+    $location = Invoke-Git @('-C', $Repository, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    if ($location.Code -or -not $location.Lines[0]) { throw 'unavailable Git common directory' }
+    $common = [IO.Path]::GetFullPath($location.Lines[0])
+    $directory = Join-Path $common 'aisy\observability'
+    $file = Join-Path $directory 'history.json'
+    $settings = Join-Path $directory 'config.local.json'
+    foreach ($path in @($common, (Split-Path -Parent $directory), $directory, $file, $settings)) {
+        if (-not (Test-PlainPath $path)) { throw 'unsafe observability path' }
+    }
+    Add-Type -AssemblyName System.Web.Extensions
+    $serializer = [Web.Script.Serialization.JavaScriptSerializer]::new()
+    $serializer.MaxJsonLength = [int]::MaxValue
+    $days = 7
+    $config = $null
+    if ([IO.File]::Exists($settings)) {
+        try { $config = $serializer.DeserializeObject([IO.File]::ReadAllText($settings)) } catch {}
+        if ($config.retentionDays -is [int] -and $config.retentionDays -gt 0 -and $config.retentionDays -le 36500) {
+            $days = $config.retentionDays
+        }
+    }
+    $now = [DateTime]::UtcNow
+    return @{ File = $file; Directory = $directory; Config = $config; Serializer = $serializer
+        RetentionDays = $days; Since = $now.AddDays(-$days).ToString('o'); Until = $now.ToString('o')
+        ClearedAt = ''; Changed = $false; Invocations = @{}; Executions = @{}; Batches = @{} }
+}
+
+# The archive is also a local input. Reject unknown fields and free text, even in nested evidence.
+# Rebuild counters from the checked bases on each write. Never copy an old group or its labels.
+$historyPatterns = @{
+    invocation_id = $signalId; parent_id = $signalId; source_invocation_id = $signalId
+    tool_call_id = $digestId; agent_id = $digestId; session_id = $digestId; execution_id = $digestId
+    worktree_id = $digestId; series_id = $digestId; artifact_id = $digestId; artifact_sha256 = $digestId
+    skill_sha256 = $digestId; toolkit_version = '^v[0-9]+\.[0-9]+\.[0-9]+\z'
+    observed_at = $historyTime; closed_at = $historyTime; runtime = '^(codex|claude)\z'
+    commit = $objectId; base = $objectId; baseline = $objectId; tip = $objectId; requirements = $objectId
+    correction = $objectId; start_commit = $objectId; task = '^T[0-9]{2}\z'; roadmap = '^[FP][0-9]{1,9}\.[0-9]{1,9}\z'
+    reason = $reasonPattern; state = '^( |x|-|blocked|approved)\z'; mode = '^(sequential|parallel|unattended)\z'
+    rule = '^D[12]\z'; result = '^(PASS|CHANGES_REQUESTED|invalid)\z'
+    event = '^(start|activity|PostToolUse|PostToolUseFailure|SubagentStart|SubagentStop)\z'
+    activity = '^(selection|iteration|retry|clarification|decision|intervention|resume|task|review|finding|correction|agent|tool|baseline|artifact|delivery)\z'
+    artifact = '^(plan|requirements|design|progress|product-spec|tech-spec|roadmap|ui-spec|document)\z'
+    evidence = '^(verified|goal_met|stop|intervention|cancelled)\z'
+    outcome = '^(completed|partial|blocked|abandoned|unknown|stopped)\z'
+    technical_outcome = '^(completed|failed|cancelled)\z'
+    cause = '^(review_required|dispatch_unavailable|result_unverified|permission_denied|other)\z'
+}
+
+function Assert-ObservationBase($Row) {
+    if ($Row -isnot [Collections.IDictionary]) { throw 'invalid observation base' }
+    foreach ($field in $Row.Keys) {
+        $value = $Row[$field]
+        if ($null -eq $value -and $historyPatterns[$field]) { continue }
+        if ($historyPatterns[$field]) {
+            if ($value -is [string] -and $value -cmatch $historyPatterns[$field]) { continue }
+        } elseif ($field -ceq 'skill') {
+            if ($value -is [string] -and $value -cin $observationSkills) { continue }
+        } elseif ($field -ceq 'plan') {
+            if (Test-ObservationPlanId $value) { continue }
+        } elseif ($field -cin @('activities','hooks','rounds','findings') -and $value -is [array]) {
+            foreach ($child in $value) { Assert-ObservationBase $child }
+            continue
+        } elseif ($field -ceq 'tasks' -and $value -is [array]) {
+            foreach ($task in $value) {
+                if ($task -isnot [string] -or $task -cnotmatch $historyPatterns.task) { throw 'invalid task' }
+            }
+            continue
+        } elseif ($field -ceq 'tokens' -and $value -is [Collections.IDictionary]) {
+            foreach ($key in $value.Keys) {
+                if ($key -cnotin @('input_tokens','output_tokens','cached_input_tokens','cache_write_input_tokens',
+                    'reasoning_output_tokens','total_tokens','cache_creation_input_tokens','cache_read_input_tokens') -or
+                    ($value[$key] -isnot [int] -and $value[$key] -isnot [long]) -or $value[$key] -lt 0) { throw 'invalid token count' }
+            }
+            continue
+        } elseif ($field -cin @('schema_version','batch','cycle','round','finding','exec','decision','issue','pr')) {
+            if ($value -is [int] -and $value -gt 0) { continue }
+        } elseif ($field -ceq 'duration_ms') {
+            if (($value -is [int] -or $value -is [long] -or $value -is [decimal] -or $value -is [double]) -and
+                $value -ge 0 -and -not [double]::IsInfinity($value)) { continue }
+        } elseif ($field -cin @('linked','absent','conflict','agent_result','reason_conflict','source_conflict','first_pass','final_pass') -and
+            $value -is [bool]) { continue }
+        throw 'invalid observation field'
+    }
+}
+
+function Get-ObservationKey($Kind, $Row) {
+    switch ($Kind) {
+        'Invocations' { return $Row.invocation_id }
+        'Batches'     { return "$($Row.plan)|$($Row.batch)|$($Row.base)|$($Row.rounds[0].start_commit)" }
+        'Executions'  { return "$($Row.worktree_id)|$($Row.series_id)|$($Row.plan)|$($Row.exec)" }
+    }
+}
+
+function Read-ObservationHistory($History) {
+    if (-not [IO.File]::Exists($History.File)) { return }
+    try {
+        # An atomic replacement may complete while this reader still holds the old file.
+        $stream = [IO.File]::Open($History.File, 'Open', 'Read', 'Read,Delete')
+        $reader = [IO.StreamReader]::new($stream, $encoding)
+        try { $stored = $History.Serializer.DeserializeObject($reader.ReadToEnd()) }
+        finally { $reader.Dispose() }
+        if ($stored.schema_version -ne 1 -or $stored.groups -isnot [array] -or
+            $stored.cleared_at -isnot [string] -or ($stored.cleared_at -and $stored.cleared_at -cnotmatch $historyTime)) {
+            throw 'invalid history'
+        }
+        $History.ClearedAt = $stored.cleared_at
+        if ($History.ClearedAt -cgt $History.Since) { $History.Since = $History.ClearedAt }
+        foreach ($group in $stored.groups) {
+            foreach ($kind in $historyKinds) {
+                foreach ($row in $group[$kind]) {
+                    Assert-ObservationBase $row
+                    if (-not $row.closed_at) { throw 'missing closure' }
+                    if ($row.closed_at -cle $History.Since) { $History.Changed = $true; continue }
+                    $key = Get-ObservationKey $kind $row
+                    if (-not $key -or $History[$kind].ContainsKey($key)) { throw 'invalid identity' }
+                    $History[$kind][$key] = $row
+                }
+            }
+        }
+    } catch { throw 'could not read local aggregate history' }
+}
+
+function Merge-ObservationHistory($History, $Data, [string] $FocusInvocation) {
+    $calls = @{}
+    foreach ($call in $Data.Invocations) { $calls[$call.invocation_id] = $call }
+    foreach ($kind in $historyKinds) {
+        foreach ($row in $Data[$kind]) {
+            $key = Get-ObservationKey $kind $row
+            $old = $History[$kind][$key]
+            if ($kind -eq 'Invocations') {
+                if ($FocusInvocation -and $key -cne $FocusInvocation) { continue }
+                if ($old) {
+                    # A native event may arrive asynchronously. Recheck ownership without losing
+                    # the original proof and worktree links when its sources have been retired.
+                    if (-not $FocusInvocation -and $row.closed_at -ceq $old.closed_at -and
+                        ($row.hooks.Count -or $Data.Coverage.ambiguous_call)) { $old.hooks = $row.hooks.ToArray() }
+                    continue
+                }
+            } elseif ($kind -eq 'Batches') {
+                # A resumption can reopen a blocked batch. Its base and first review persist across
+                # cycles. An old branch copy without a live worktree cannot supersede the close.
+                if ($old -and (-not $row.worktree_id -or $old.cycle -gt $row.cycle)) { continue }
+                if ($old -and $old.cycle -lt $row.cycle) {
+                    $History[$kind].Remove($key)
+                    $History.Changed = $true
+                    $old = $null
+                }
+            }
+            if (-not $row.closed_at) { continue }
+            if ($old) {
+                $row.closed_at = $old.closed_at
+                if (-not $row.invocation_id -and -not $row.conflict -and
+                    -not ($kind -eq 'Batches' -and $row.rounds[-1].conflict)) { continue }
+            }
+            if ($row.closed_at -cle $History.Since -or $row.closed_at -cgt $History.Until) { continue }
+            if ($kind -ne 'Invocations' -and $row.invocation_id) {
+                $owner = $calls[$row.invocation_id]
+                foreach ($field in 'skill','skill_sha256','toolkit_version','runtime') {
+                    if ($owner[$field]) { $row[$field] = $owner[$field] }
+                }
+            }
+            $History[$kind][$key] = $row
+            $History.Changed = $true
+        }
+    }
+}
+
+function Get-DailyObservationGroups($History) {
+    $groups = @{}
+    foreach ($kind in $historyKinds) {
+        foreach ($row in $History[$kind].Values) {
+            $day = $row.closed_at.Substring(0, 10)
+            $key = "$day|$($row.skill)|$($row.skill_sha256)|$($row.toolkit_version)|$($row.runtime)"
+            if (-not $groups[$key]) {
+                $group = @{ day = $day; skill = $row.skill; skill_sha256 = $row.skill_sha256
+                    toolkit_version = $row.toolkit_version; runtime = $row.runtime; outcomes = @{}
+                    activities = @{}; reasons = @{}; task_outcomes = @{}
+                    first_pass = 0; first_evaluable = 0; final_pass = 0; final_evaluable = 0 }
+                foreach ($name in $historyKinds) { $group[$name] = [Collections.Generic.List[object]]::new() }
+                $groups[$key] = $group
+            }
+            $group = $groups[$key]
+            $group[$kind].Add($row)
+            switch ($kind) {
+                'Invocations' {
+                    $group.outcomes[$row.outcome]++
+                    foreach ($item in $row.activities) { $group.activities[$item.activity]++ }
+                }
+                'Executions' { $group.task_outcomes[$row.outcome]++ }
+                'Batches' {
+                    if ($row.first_pass -is [bool]) { $group.first_evaluable++; $group.first_pass += [int]$row.first_pass }
+                    if ($row.final_pass -is [bool]) { $group.final_evaluable++; $group.final_pass += [int]$row.final_pass }
+                    foreach ($round in $row.rounds) {
+                        foreach ($finding in $round.findings) { $group.reasons[$finding.reason]++ }
+                    }
+                }
+            }
+        }
+    }
+    return $groups.Values
+}
+
+function Save-ObservationHistory($History) {
+    $stored = @{ schema_version = 1; cleared_at = $History.ClearedAt; groups = @(Get-DailyObservationGroups $History) }
+    # Git values can be wrapped PSObjects. Serialize their projected values, never PS metadata.
+    $bytes = $encoding.GetBytes(($stored | ConvertTo-Json -Compress -Depth 16))
+    $temp = Join-Path $History.Directory ("history.$([guid]::NewGuid().ToString('N')).tmp")
+    $stream = [IO.File]::Open($temp, 'CreateNew', 'Write', 'None')
+    try {
+        try {
+            $stream.Write($bytes, 0, $bytes.Length)
+            $stream.Flush($true)
+        } finally { $stream.Dispose() }
+        # Windows PowerShell otherwise coerces $null to an empty (invalid) backup path.
+        if ([IO.File]::Exists($History.File)) { [IO.File]::Replace($temp, $History.File, [NullString]::Value) }
+        else { [IO.File]::Move($temp, $History.File) }
+    } finally { if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) } }
+}
+
+function Update-ObservationHistory([string] $Repository, [string] $FocusInvocation, [switch] $Clear) {
+    # Git and the logs are read outside the clone-wide lock. Each concurrent closer merges only
+    # after loading the latest published snapshot, including any intervening clear.
+    if ($FocusInvocation) {
+        $data = Get-ObservationData -Repository $Repository -FocusInvocation $FocusInvocation
+        $call = $data.Invocations | Where-Object { $_.invocation_id -ceq $FocusInvocation }
+        if (-not $call.closed_at) { return }
+    }
+    $history = New-ObservationHistory $Repository
+    if (-not [IO.Directory]::Exists($history.Directory)) { return }
+    if (-not $Clear) {
+        if ($history.Directory -ne $PSScriptRoot -or $history.Config.enabled -isnot [bool] -or -not $history.Config.enabled) { return }
+        if ($FocusInvocation -and $history.Config.ContainsKey('runtimes') -and
+            $call.runtime -cnotin $history.Config.runtimes) { return }
+    }
+    $name = Get-ObservationHash $history.File.ToLowerInvariant()
+    $mutex = [Threading.Mutex]::new($false, "Global\AIsyObservability-History-$name")
+    try {
+        try { $locked = $mutex.WaitOne(10000) } catch [Threading.AbandonedMutexException] { $locked = $true }
+        if (-not $locked) { throw 'local aggregates are busy' }
+        try {
+            if ($Clear) {
+                $history.ClearedAt = [DateTime]::UtcNow.ToString('o')
+                $history.Changed = $true
+            } else {
+                Read-ObservationHistory $history
+                if ($FocusInvocation) { Merge-ObservationHistory $history $data $FocusInvocation }
+            }
+            if ($history.Changed) { Save-ObservationHistory $history }
+        } finally { $mutex.ReleaseMutex() }
+    } finally { $mutex.Dispose() }
+}
+
+# Read-only report input. The retained population includes unresolved starts (unknown outcome).
+# Active contains only work attached to a live worktree, never a fallback branch or main copy.
+function Get-ObservationSummary([string] $Repository = $root, [int] $TimeoutMinutes = 60) {
+    $data = Get-ObservationData -Repository $Repository -TimeoutMinutes $TimeoutMinutes
+    $history = New-ObservationHistory $Repository
+    Read-ObservationHistory $history
+    Merge-ObservationHistory $history $data
+    $summary = @{ Coverage = $data.Coverage; RetainedSince = $history.Since; Until = $history.Until
+        RetentionDays = $history.RetentionDays; Active = @{} }
+    $summary.Hooks = @($data.Hooks | Where-Object { $_.observed_at -cgt $history.Since -and $_.observed_at -cle $history.Until })
+    $summary.Tasks = @($data.Tasks | Where-Object { $_.source -eq 'worktree' })
+    $summary.Active.Tasks = $summary.Tasks
+    # A missing or invalid review on the authoritative live plan cannot be replaced by an old
+    # approval. This is a read-time exclusion only. Retiring the origin leaves the archive intact.
+    $livePlans = @{}
+    $liveBatches = @{}
+    foreach ($task in $summary.Tasks) { $livePlans["$($task.worktree_id)|$($task.plan)"] = $true }
+    foreach ($batch in $data.Batches) { $liveBatches[(Get-ObservationKey 'Batches' $batch)] = $true }
+    foreach ($key in @($history.Batches.Keys)) {
+        $batch = $history.Batches[$key]
+        if ($livePlans["$($batch.worktree_id)|$($batch.plan)"] -and -not $liveBatches[$key]) { $history.Batches.Remove($key) }
+    }
+    foreach ($kind in $historyKinds) {
+        $items = [Collections.Generic.List[object]]::new()
+        $active = [Collections.Generic.List[object]]::new()
+        foreach ($row in $history[$kind].Values) { if ($row.closed_at -cle $history.Until) { $items.Add($row) } }
+        foreach ($row in $data[$kind]) {
+            if ($row.closed_at -or $history[$kind].ContainsKey((Get-ObservationKey $kind $row))) { continue }
+            if ($kind -ne 'Batches' -and ($row.observed_at -cle $history.Since -or $row.observed_at -cgt $history.Until)) { continue }
+            $live = $row.worktree_id -and $data.Worktrees[$row.worktree_id]
+            if ($kind -ne 'Batches' -or $live) { $items.Add($row) }
+            if ($live -and ($kind -ne 'Executions' -or $row.rule -in @('D7','D8'))) { $active.Add($row) }
+        }
+        $summary[$kind] = $items.ToArray()
+        $summary.Active[$kind] = $active.ToArray()
+    }
+    return $summary
+}
+
 # --- Main -------------------------------------------------------------------------------------------
 
 $skipped = $false
@@ -2138,7 +2444,11 @@ if ($Worktree -and $Action -ne 'Disable') {
     Write-Output 'ERROR: -Worktree only goes with -Action Disable. Nothing was written.'
     exit 1
 }
-if (-not $Runtime -and $Action -notin @('Status', 'Repair')) {
+if ($Action -eq 'ClearHistory' -and $Runtime) {
+    Write-Output 'ERROR: ClearHistory applies to the whole clone. Omit -Runtime. Nothing was written.'
+    exit 1
+}
+if (-not $Runtime -and $Action -notin @('Status', 'Repair', 'ClearHistory', 'Consolidate')) {
     Write-Output "ERROR: -Action $Action needs -Runtime claude, codex or both. Nothing was written."
     exit 1
 }
@@ -2172,6 +2482,24 @@ try {
         'Remove' { Disable-Observability }
         'Status' { Show-Status }
         'Repair' { Invoke-Repair }
+        'Consolidate' {
+            if ($PSScriptRoot -ne $installDirectory) { return }
+            # Keep partial-clone lookups local and non-interactive, even in a foreground skill.
+            $lazy = $env:GIT_NO_LAZY_FETCH
+            $prompt = $env:GIT_TERMINAL_PROMPT
+            try {
+                $env:GIT_NO_LAZY_FETCH = '1'
+                $env:GIT_TERMINAL_PROMPT = '0'
+                Update-ObservationHistory -Repository $root -FocusInvocation $InvocationId
+            } finally {
+                $env:GIT_NO_LAZY_FETCH = $lazy
+                $env:GIT_TERMINAL_PROMPT = $prompt
+            }
+        }
+        'ClearHistory' {
+            Update-ObservationHistory -Repository $root -Clear
+            Write-Output 'Cleared local aggregates for this clone. Plans, reviews and source records were kept.'
+        }
     }
 } catch {
     if ($Action -eq 'Repair') {
