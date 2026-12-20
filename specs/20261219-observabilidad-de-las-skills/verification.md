@@ -24,3 +24,13 @@ $filter = 'if ($Name -notmatch "^(only the planner|planner |specification can|se
 ```
 
 Antes del cambio, seleccionar un plan y entregar otro produjo un `completed` indebido. Tras la corrección pasaron los 11 casos. El JSONL real acreditó la selección y entrega coincidentes con rotación y la regeneración parcial en carpeta histórica. Se rechazaron ambos cierres ante selecciones o entregas ausentes o contradictorias, rutas inválidas y planes sin cambios. Pasaron también la cobertura parcial y completa de requisitos y las dos huellas SHA-256 LF. Repetí estos dos últimos controles al añadir el intento de cierre parcial previo a la entrega de requisitos. Pasaron ambos.
+
+## T01 tras las dos correcciones de R2
+
+En `00dacc4`, con Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1, pasaron los cuatro casos de `.github/scripts/verify-observability.ps1` seleccionados con el bloque de R2 privacidad y el siguiente filtro. Comprueban identidades concurrentes, versiones de la copia efectiva, entrega parcial y cancelación, exclusiones y fallos silenciosos.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(two concurrent starts|the pinned version|a verified subset|disabled, excluded)") { return }'
+```
+
+Pasó también una prueba en memoria con `Invoke-Signal $repo 'claude'` en un directorio desechable de `New-Repo`, con `diagnostic` y `rotationBytes = 1`. El inicio coincidió con `Get-FileHash ai-toolkit/skills/plan-feature/SKILL.md`. El escritor descartó dos selecciones con credenciales sintéticas en `plan` o `session_id`. Tras `selection → baseline → delivery → artifact` rechazó tanto `completed` como `partial`. Una nueva `delivery` posterior al artefacto permitió un único cierre `completed`. Los siete registros JSONL quedaron libres de las credenciales y del contenido del plan. Las señales fueron sintéticas. La sesión real de Claude Code sigue pendiente en [#111](https://github.com/charlstown/my-aisy-toolkit/issues/111).

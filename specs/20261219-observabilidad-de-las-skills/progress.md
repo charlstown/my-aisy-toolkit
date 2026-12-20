@@ -6,8 +6,8 @@ Plan: 20261219-observabilidad-de-las-skills
 
 ### T01
 
-Estado: blocked
-Resumen: Lote 1, ciclo 1, ronda 2 (2db316c). Filtrar credenciales tras separadores en session_id y plan. Exigir que aisy-plan-feature vincule la pareja baseline/artifact con la selección registrada antes de aceptar completed o partial. Añadir regresiones para ambos casos.
+Estado: x
+Resumen: Se verificaron los eventos por invocación junto a la exclusión de credenciales en etiquetas y la correspondencia entre selección y entrega en el cierre de planes.
 Evidencia: [T01](plan.md)
 
 ### T02
