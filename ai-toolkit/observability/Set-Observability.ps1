@@ -1323,15 +1323,23 @@ function Test-ObservationDelivery($Call, $End) {
     if ($End.outcome -eq 'completed' -and (($End.evidence -eq 'goal_met') -ne
         ($Call.skill -in @('aisy-for-dummies','aisy-digest')))) { return $false }
     $kind = @{'aisy-plan-feature' = 'plan'; 'aisy-specify-feature' = 'requirements'}[$Call.skill]
-    if (-not $kind -and $Call.skill -eq 'aisy-implement-feature' -and $End.outcome -eq 'completed') {
-        $selected = @($Call.activities | Where-Object { $_.activity -eq 'selection' })
-        foreach ($selection in $selected) {
-            $delivered = @($Call.activities | Where-Object {
-                $_.activity -eq 'delivery' -and $_.plan -ceq $selection.plan -and $_.commit -and
-                    $_.observed_at -cgt $selection.observed_at
-            })
-            if (-not $delivered.Count) { return $false }
+    if ($Call.skill -eq 'aisy-implement-feature' -and $End.outcome -eq 'completed') {
+        # The coordinator can select a plan in another worktree. Only its writer can deliver it.
+        $selected = @{}
+        $delivered = @{}
+        foreach ($item in $Call.activities) {
+            if ($item.activity -notin @('selection','delivery')) { continue }
+            if (-not $item.plan -or $item.linked -eq $false) { return $false }
+            if ($item.activity -eq 'selection') {
+                $selected[$item.plan] = $item.observed_at
+                $delivered.Remove($item.plan)
+            } else {
+                if (-not $item.linked -or -not $item.commit -or -not $selected[$item.plan] -or
+                    $selected[$item.plan] -cge $item.observed_at) { return $false }
+                $delivered[$item.plan] = $true
+            }
         }
+        return $End.evidence -eq 'verified' -and $selected.Count -gt 0 -and $selected.Count -eq $delivered.Count
     }
     if (-not $kind) { return $true }
     $selected = @{}
@@ -1411,10 +1419,7 @@ function Read-ObservationLogs($Data, $Serializer, [string] $Directory) {
         if ($end) {
             $call.closed_at = $end.observed_at
             $call.duration_ms = ([DateTimeOffset]::Parse($call.closed_at) - [DateTimeOffset]::Parse($call.observed_at)).TotalMilliseconds
-            if (Test-ObservationDelivery $call $end) {
-                $call.outcome = $end.outcome
-                $call.evidence = $end.evidence
-            } else { $Data.Coverage.missing_proof++ }
+            $call.end = $end
         }
         $Data.Invocations.Add($call)
     }
@@ -1978,6 +1983,33 @@ function Read-PlanReviews($Data, $Plan) {
     }
 }
 
+# An ancestor may predate the work or its approvals. Check the delivered revision against the
+# effective files and the verdicts verified by Read-PlanReviews before accepting the link.
+function Test-ImplementationCommit($Plan, $Commit, $Batches) {
+    if (-not $Commit -or $Plan.invalid_review) { return $false }
+    foreach ($task in $Plan.tasks.Values) {
+        if ($task.state -notin @('x','-')) { return $false }
+    }
+    $copy = @{ head = $Commit; folder = $Plan.folder }
+    if ($Plan.text -cne (Read-PlanFile $copy 'plan') -or
+        $Plan.requirements -cne (Read-PlanFile $copy 'requirements')) { return $false }
+    if ($Plan.text -cnotmatch '(?m)^Batch review: required$') {
+        # Older plans can close without reviews only if the marker was never adopted.
+        $adoption = Invoke-Git @('-C', $root, '--no-replace-objects', '--literal-pathspecs', 'log',
+            '--no-ext-diff', '--no-textconv', '-1', '--format=%H', '-G^Batch review: required$', $Commit, '--', "$($Plan.folder)/plan.md")
+        return -not $adoption.Code -and -not $adoption.Lines.Count
+    }
+    if (-not $Plan.progress -or $Plan.progress -cne (Read-PlanFile $copy 'progress')) { return $false }
+    $approved = @{}
+    foreach ($batch in $Batches) {
+        if ($batch.plan -ceq $Plan.id -and $batch.final_pass) { $approved[$batch.batch] = $true }
+    }
+    foreach ($n in $Plan.batches.Keys) {
+        if ($Plan.batches[$n] -and -not $approved[$n]) { return $false }
+    }
+    return $true
+}
+
 # Join only explicit relationships. A batch belongs to the invocation that recorded its closing
 # verdict. Rounds retain their own origin across resumptions, independently of the causal skill.
 function Connect-ObservationEvidence($Data, $Plans) {
@@ -2042,6 +2074,8 @@ function Connect-ObservationEvidence($Data, $Plans) {
                         }
                     }
                 }
+                if ($item.activity -eq 'delivery' -and $call.skill -eq 'aisy-implement-feature' -and
+                    -not (Test-ImplementationCommit $plan $item.commit $Data.Batches)) { throw 'unverified delivery' }
                 $item.linked = $true
             } catch { $Data.Coverage.unlinked++; continue }
             if ($execution -or $item.activity -eq 'review') {
@@ -2136,11 +2170,19 @@ function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes
                 $data.Tasks.Add(@{ plan = $plan.id; task = $task.task; batch = $task.batch; state = $task.state
                     human = $task.human; worktree_id = $plan.worktree_id; source = $plan.source })
             }
-            try { Read-PlanReviews $data $plan } catch { $data.Coverage.invalid_review++ }
+            try { Read-PlanReviews $data $plan } catch { $plan.invalid_review = $true; $data.Coverage.invalid_review++ }
         }
         Read-ExecutionSeries $data $plans $trees $serializer $TimeoutMinutes
     }
     Connect-ObservationEvidence $data $plans
+    foreach ($call in $data.Invocations) {
+        if (-not $call.end) { continue }
+        if (Test-ObservationDelivery $call $call.end) {
+            $call.outcome = $call.end.outcome
+            $call.evidence = $call.end.evidence
+        } else { $data.Coverage.missing_proof++ }
+        $call.Remove('end')
+    }
     return $data
 }
 
@@ -2263,6 +2305,13 @@ function Read-ObservationHistory($History) {
                     Assert-ObservationBase $row
                     if (-not $row.closed_at) { throw 'missing closure' }
                     if ($row.closed_at -cle $History.Since) { $History.Changed = $true; continue }
+                    # Earlier readers could retain a completion with no selection or a failed Git link.
+                    if ($kind -eq 'Invocations' -and $row.skill -eq 'aisy-implement-feature' -and
+                        $row.outcome -eq 'completed' -and -not (Test-ObservationDelivery $row $row)) {
+                        $row.outcome = 'unknown'
+                        [void] $row.Remove('evidence')
+                        $History.Changed = $true
+                    }
                     $key = Get-ObservationKey $kind $row
                     if (-not $key -or $History[$kind].ContainsKey($key)) { throw 'invalid identity' }
                     $History[$kind][$key] = $row
@@ -2419,6 +2468,19 @@ function Get-ObservationSummary([string] $Repository = $root, [int] $TimeoutMinu
     $livePlans = @{}
     $liveBatches = @{}
     foreach ($task in $summary.Tasks) { $livePlans["$($task.worktree_id)|$($task.plan)"] = $true }
+    foreach ($call in $data.Invocations) {
+        $old = $history.Invocations[$call.invocation_id]
+        if ($old.skill -ne 'aisy-implement-feature' -or $old.outcome -ne 'completed' -or
+            $call.closed_at -cne $old.closed_at -or $call.outcome -ne 'unknown') { continue }
+        foreach ($item in $call.activities) {
+            if ($item.activity -eq 'delivery' -and $item.linked -eq $false -and
+                $livePlans["$($item.worktree_id)|$($item.plan)"]) {
+                $old.outcome = 'unknown'
+                [void] $old.Remove('evidence')
+                break
+            }
+        }
+    }
     foreach ($batch in $data.Batches) { $liveBatches[(Get-ObservationKey 'Batches' $batch)] = $true }
     foreach ($key in @($history.Batches.Keys)) {
         $batch = $history.Batches[$key]

@@ -108,3 +108,19 @@ Pasaron los cinco casos con `Enable`, el escritor instalado y `Set-Observability
 - Una edición pendiente de la memoria invalidó la aprobación anterior. `ClearHistory` mantuvo intactos los planes, revisiones, ejecuciones y JSONL. La consulta y el cierre posterior sobre el mismo plan respetaron el corte.
 
 Pasaron el parser y `git diff --check`. Las entradas de ambos runtimes fueron sintéticas. La suite completa queda para T10 y la sesión real de Codex para T11. Claude Code sigue pendiente en [#111](https://github.com/charlstown/my-aisy-toolkit/issues/111).
+
+## Lote 2 · Entrega
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 ejecuté el bloque de [R2 privacidad](#r2-privacidad) con filtros en memoria sobre `.github/scripts/verify-observability.ps1`. Este filtro reúne los siete controles distintos de los pases focalizados.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(Report requires each implementation|Report preserves both|Report respects live|Report distinguishes verified|Report keeps native|Report expires work|setup-observability)") { return }'
+```
+
+Antes de la corrección, `history.json` registró `completed` sin selección, con `delivery.linked = false` ante un commit inexistente y con un commit anterior a la resolución de la tarea. Tras la corrección pasaron los siete controles con scripts reales, señales sintéticas y repositorios Git desechables independientes.
+
+- El informe dejó esos tres cierres y una selección doble con una sola entrega en `unknown`, con `missing_proof / 4`. La entrega válida y la tarea parcial dieron 1/2 finalizaciones. Un histórico anterior con el vínculo fallido tampoco aportó una finalización.
+- Se mantuvo 1/1 tras retirar el worktree de dos lotes aprobados. Al cambiar una aprobación en un worktree activo, la consulta dejó el cierre sin acreditar. Pasaron también los controles de borrado, caducidad, versiones, métricas nativas y ambas huellas SHA-256 LF.
+- Con las funciones de `Set-Observability.ps1` cargadas hasta `# --- Main`, `Test-ObservationDelivery $call $end` comprobó dos planes con entregas en worktrees distintos, segundo vínculo fallido, orden inverso y cierre vacío. En otro Git desechable del verificador, `Test-ImplementationCommit $plan $head $data.Batches` aceptó el plan histórico resuelto sin adopción y rechazó tarea pendiente, revisión obligatoria ausente y marca retirada.
+
+La suite completa queda para T10.

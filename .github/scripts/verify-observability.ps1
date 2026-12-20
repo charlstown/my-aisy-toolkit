@@ -1674,6 +1674,58 @@ try {
     [void] (Invoke-Installer $main 'Report' -From '2026-03-02' -To '2026-03-01' -ExitCode 1)
   }
 
+  Test-Case 'Report requires each implementation selection and its verified Git delivery before completion' {
+    $main = New-CommittedRepo 'deliveries'
+    $plan = '20261219-sample'
+    [void] (Invoke-TestGit $main @('checkout', '-q', '-b', $plan))
+    [void] (Invoke-Installer $main 'Enable' 'codex')
+    $session = Get-SessionRepo $main $main
+    $file = Join-Path $main "specs\$plan\plan.md"
+    Write-Text (Join-Path $main "specs\$plan\requirements.md") "# $marker"
+    Write-TestPlan $file $plan
+    $pending = Save-TestRevision $main "chore: $plan plan"
+    Write-Text $file ([IO.File]::ReadAllText($file).Replace('[ ]', '[x]') + "`n  - Evidence: verified.")
+    $done = Save-TestRevision $main "feature: $plan T01 Update specs"
+
+    $ids = @{}
+    foreach ($case in 'unselected', 'missing', 'pending', 'subset', 'partial', 'complete') {
+      $id = Invoke-Signal $session 'codex' @{ event = 'start'; skill = 'aisy-implement-feature' } -ExpectId
+      $ids[$case] = $id
+      $activity = @{ invocation_id = $id; event = 'activity'; plan = $plan }
+      if ($case -ne 'unselected') { Invoke-Signal $session 'codex' ($activity + @{ activity = 'selection' }) }
+      if ($case -eq 'subset') {
+        Invoke-Signal $session 'codex' @{ invocation_id = $id; event = 'activity'; activity = 'selection'; plan = '20261219-other' }
+      }
+      if ($case -eq 'partial') {
+        Invoke-Signal $session 'codex' ($activity + @{ activity = 'task'; task = 'T01'; commit = $done })
+        Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = 'partial'; evidence = 'verified' }
+        continue
+      }
+      $commit = if ($case -eq 'missing') { 'f' * 40 } elseif ($case -eq 'pending') { $pending } else { $done }
+      Invoke-Signal $session 'codex' ($activity + @{ activity = 'delivery'; commit = $commit })
+      Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = 'completed'; evidence = 'verified' }
+    }
+
+    $report = Invoke-Installer $main 'Report'
+    foreach ($case in 'unselected', 'missing', 'pending', 'subset') {
+      Assert-True ($report.Contains("| $($ids[$case]) | unknown | sin datos |")) "unproven delivery: $case"
+    }
+    Assert-True ($report.Contains('missing_proof / 4')) 'one missing proof per unverified closure'
+    Assert-True ($report.Contains("| $($ids.partial) | partial | verified |")) 'verified task before final delivery'
+    Assert-True ($report.Contains("| $($ids.complete) | completed | verified |")) 'complete unmarked plan in Git'
+    Assert-ReportRate $report 'Finalizaci\xF3n' '1/2' 4
+
+    # Older archives could claim completion even though their recorded delivery link failed.
+    $history = Join-Path $main '.git\aisy\observability\history.json'
+    $archive = Read-JsonFile $history
+    $old = $archive.groups.Invocations | Where-Object { $_.invocation_id -ceq $ids.missing }
+    Assert-Equal 'unknown' $old.outcome 'unverified closure archived without credit'
+    $old.outcome = 'completed'
+    $old.evidence = 'verified'
+    Write-Text $history ($archive | ConvertTo-Json -Compress -Depth 16)
+    Assert-ReportRate (Invoke-Installer $main 'Report') 'Finalizaci\xF3n' '1/2' 4
+  }
+
   Test-Case 'Report keeps native token meanings, observed zeroes and missing counters separate across runtimes' {
     $main = New-CommittedRepo 'metrics'
     [void] (Invoke-Installer $main 'Enable' 'both')
@@ -1773,6 +1825,7 @@ try {
       }
     }
     Assert-Equal $id ($owned.Invocations.invocation_id -join ',') 'one archived invocation'
+    Assert-Equal 'completed' $owned.Invocations.outcome 'both lots approved at the delivered commit'
     Assert-Equal 2 @($owned.Batches).Count 'archived batches belong to the closer'
     Assert-Equal 2 @($groups.Executions.series_id | Sort-Object -Unique).Count 'independent execution series'
     foreach ($field in 'first_pass', 'first_evaluable', 'final_pass', 'final_evaluable') {
@@ -1784,6 +1837,7 @@ try {
 
     $before = Invoke-Installer $main 'Report' -Repository "$main|$tree"
     Assert-Equal 1 ([regex]::Matches($before, '(?m)^## Repositorio ')).Count 'one clone despite two checkouts'
+    Assert-ReportRate $before 'Finalizaci\xF3n' '1/1' 0
     Assert-ReportRate $before 'Aprobaci\xF3n inicial' '1/2' 0
     Assert-ReportRate $before 'Aprobaci\xF3n final' '2/2' 0
     foreach ($row in @(
@@ -1814,6 +1868,8 @@ try {
     Write-Text $sample.Progress $progress.Replace('Resultado: PASS', 'Resultado: in_progress')
     $unverified = Invoke-Installer $tree 'Report'
     Assert-ReportRate $unverified 'Aprobaci\xF3n final' 'no disponible' 0
+    Assert-ReportRate $unverified 'Finalizaci\xF3n' 'no disponible' 1
+    Assert-True ($unverified.Contains("| $($sample.Id) | unknown | sin datos |")) 'live review contradicts archived delivery'
     Assert-True ($unverified.Contains('invalid_review / 1')) 'an uncommitted verdict must not use a previous approval'
     Write-Text $sample.Progress $progress
     $sources = @((Join-Path $tree 'specs'), (Join-Path $tree '.aisy\execution'), $sample.Session.Logs)
