@@ -39,6 +39,21 @@ Se envió `$aisy-setup-ai actualiza a la última versión` en una sesión nueva 
 - En Windows, `workspace-write` permitió el bootstrap y el caso vacío. En repositorios con `.agents` existente, los dos perfiles se anunciaron antes de escribir y el parcial esperó la selección, pero el entorno denegó los cambios de skills. Se reprodujo el error «Acceso denegado» con `command/exec` y `Set-Content` en otra carpeta `.agents/skills` de prueba. Los resultados completos de esos tres casos corresponden a repositorios nuevos con `danger-full-access`.
 - El canal asíncrono de preguntas no respondió en la primera prueba del bootstrap. Se utilizó el diálogo previsto. Tras una reinstalación correcta, el controlador de prueba volvió a comprobar por error la condición previa al leer el resumen. Se verificaron los bytes por separado y se repitió la adopción en otro HOME desechable, con la comprobación limitada al momento anterior a la autorización. Esa segunda instalación también sirvió para repetir la actualización de `ui-ux`.
 
+### Ronda 1 · Hallazgo 1 · Anuncio previo a la escritura (T01 y T02)
+
+El 20 de diciembre de 2026 se repitieron los escenarios 1 y 2 con la plantilla que exige un mensaje visible al detectar el perfil. **En ambos casos Codex nombró el perfil antes de aplicar cambios y continuó sin mostrar el selector** (FR-002 y SC-001).
+
+Se usó la revisión `b5b0d3557eb5306557a4f6826c4b286a6ac9e070` y la copia de trabajo de `setup-ai.md` (blob `8372bae6473e98a8f1a0166424ced4cc13daa155`). El controlador de T02 extrajo la plantilla de Codex con finales LF, de 11 151 bytes y SHA-256 `6f2a4c53a4a70e4e39fa3aab8813c476a7248d594967acfad301e28888b8498b`. La colocó directamente en un directorio personal de ensayo nuevo por caso. Esta repetición no incluyó el paso 6.
+
+Se ejecutó `python -X utf8 -u controlador_t02.py HEAD <caso> --sandbox danger-full-access` en los casos `base` y `ampliado`. Cada sesión efímera de Codex CLI 0.179.0 con `gpt-6.3-astra` recibió la misma solicitud de actualización en un repositorio desechable. En cada evento `message commentary`, el controlador comparó las rutas, los SHA-256 y las fechas de modificación con el inventario inicial.
+
+| Caso | Mensaje visible y estado al anunciar | Comprobación posterior |
+|---|---|---|
+| `base` | A los 37 s, «Detecté el perfil **default**». Los 18 archivos seguían intactos (`unchanged True`), entre ellos la versión antigua de `aisy-implement-feature`, la utilidad `digest` y el archivo externo. | El primer comando que modificó archivos empezó a los 52 s. Se actualizó `aisy-implement-feature`. Coincidieron 21/21 archivos, los 20 destinos y el archivo externo intacto. |
+| `ampliado` | A los 27 s, «Detecté el perfil **ui-ux**». Los 18 archivos seguían intactos (`unchanged True`), incluida la versión antigua de `aisy-ui-spec`. | El primer comando que modificó archivos empezó a los 43 s. Se actualizó `aisy-ui-spec`. Coincidieron los 22/22 destinos. |
+
+Ambas ejecuciones salieron con código 0 y sin respuestas del operador (`replies 0`). El bloque nativo de la skill coincidió en ruta y contenido con la plantilla de ensayo (`native skill evidence True`). El lanzador conservó sus bytes y fecha de modificación (`candidate equality True`, `global launcher untouched True`).
+
 ## T03 · Alineación de las especificaciones
 
 El 20 de diciembre de 2026 se contrastó la plantilla de Codex de [setup-ai.md](../../setup-ai.md) con T02. `git diff --quiet d36e2c6..306736a -- setup-ai.md README.md README-ES.md catalog.yaml` salió con 0.
