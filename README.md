@@ -78,7 +78,13 @@ And the catalog keeps growing as new skills and agents are added.
 
 ## 🔁 How it works
 
-Point your agent at the setup URL once. `/aisy-constitution` bootstraps the specs (product-spec, tech-spec, roadmap). In the full workflow, `/aisy-specify-feature` scopes the feature, `/aisy-clarify` closes decision gaps, and `/aisy-plan-feature` breaks the work down. `/aisy-implement-feature` delivers the feature and aligned specifications in the same PR, keeps its worktree for review, and links the source issue for closure on merge when applicable. After merge, `/aisy-clean-feature` removes eligible plan folders in one maintenance PR and retires their eligible local execution worktrees.
+Point your agent at the setup URL once. `/aisy-constitution` sets up the product spec, tech spec, and roadmap.
+
+In the full workflow, `/aisy-specify-feature` writes the requirements and asks how to continue. You can clarify them with `/aisy-clarify` **(recommended)**, plan the first feature with `/aisy-plan-feature`, or specify another feature. Only your choice starts the next skill. You can also stop and keep the files.
+
+When several plans can run in isolated worktrees, `/aisy-implement-feature` lets you choose sequential or parallel execution. If you choose parallel, run all eligible plans at once or set a positive worker limit. Each worker handles one plan, subject to dependencies and available capacity.
+
+`/aisy-implement-feature` delivers the feature and aligned specifications in the same PR, keeps its worktree for review, and links the source issue for closure on merge when applicable. After merge, `/aisy-clean-feature` removes eligible plan folders in one maintenance PR and retires their eligible local execution worktrees.
 
 For a reproducible bug with a localized, verifiable fix, pass a description or existing issue to `/aisy-quick-fix` in Claude Code or `$aisy-quick-fix` in Codex CLI. The skill works on a branch and captures reproduction and verification evidence. If the fix reaches architecture, public contracts, data, or permissions, it preserves the work and hands it off to the full workflow.
 
@@ -132,7 +138,7 @@ Standalone skills that don't belong to any profile. Every `packs.utils` entry is
 
 | Skill | What it does |
 |-------|----------|
-| `/aisy-clarify` | Finds the gaps, inconsistencies, and open decisions in any file you point it to, asks you about them, and rewrites it with your answers. |
+| `/aisy-clarify` | Reviews open points in a file, starting with critical decisions. You can answer every question, delegate minor points the skill can justify, or leave them open. |
 | `/aisy-digest` | Turns a vague doubt into a short interrogation, a brief web research pass, and a recommendation with an alternative. |
 | `/aisy-for-dummies` | Explains one or more concepts from a prompt, link, or document like an expert teacher, with examples and optional resources. |
 

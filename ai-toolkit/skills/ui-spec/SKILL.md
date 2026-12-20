@@ -5,9 +5,9 @@ description: Interviews the user top-down (content structure → layout → inte
 
 ## Codex question fallback
 
-When running in Codex, use `ask_user_question` when it is available. Only when it is unavailable, ask conversationally: show each alternative in every multiple-choice or sequential question with an explicit index, and explicitly instruct the user to reply with that index or with free-form text.
+In Codex, use the native question tool available in the current mode (`ask_user_question`, `request_user_input` or an equivalent, including asynchronous tools). Only if unavailable or known to have failed before presenting the question, ask conversationally with an explicit index for each option and end the reply. In either channel, explicitly invite the person to choose an option (by index in chat) or reply in their own words.
 
-Present exactly one pending question at a time, with identifiable options and an explicit instruction that the user may choose an option or provide their own answer. Wait for and process that answer before asking another question or executing a dependent step. Treat free-form answers as valid. When the user says they do not know yet (or equivalent), record a gap and continue only with independent questions or steps.
+Keep exactly one question pending even where the instructions below group questions. Use one channel only. Never preview or repeat a pending question in a progress update. An asynchronous acknowledgement leaves it pending. Wait for and process the person's answer before any further question or dependent action. Accept free text. If the person is unsure, record the gap and continue only with independent questions or steps.
 
 Do not change Claude Code's existing question mechanism or behavior.
 
@@ -212,18 +212,14 @@ Update the `**Updated**` date and bump the version (`v0.x → v0.x+1`) when writ
 
 ### 9. Next step
 
-Show this block only when `specs/ui-spec.md` was actually written. If the run ended any other way, show nothing.
+Only after successfully writing `specs/ui-spec.md`, report its path and the screen and route just saved. Skip this closing if interrupted or suppressed.
 
-```
-✅ Done. Suggested next step, pick one:
+If neither option applies, stop. If only one applies, suggest it and stop without asking or starting it. If both apply, ask “How would you like to continue?” once in the person's language. Use a single choice with `AskUserQuestion` in Claude Code or the Codex question flow above. Present the options only in that question, using the invocation format in `## Language`.
 
-A) ❓ {invoke aisy-clarify} specs/ui-spec.md to close gaps and sharpen the definition.
-B) 🎯 {invoke aisy-specify-feature} to turn the designed screen into a feature spec.
-```
+- ❓ {invoke aisy-clarify} specs/ui-spec.md to clarify the UI specification.
+- 🎯 {invoke aisy-specify-feature} to specify this screen. Pass its name, route and saved section from `specs/ui-spec.md` as the feature description.
 
-Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
-
-This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
+Wait for one explicit choice. If unclear, keep the choice pending without starting anything. On cancellation or a request to finish, stop and preserve the result. Start only the chosen skill with the indicated context and follow its own checks, questions and authorization rules.
 
 ---
 

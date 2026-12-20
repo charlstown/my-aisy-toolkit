@@ -5,9 +5,9 @@ description: Creates or updates the ProductSpec for a project or module. Reads e
 
 # Codex question fallback
 
-When running in Codex, use `ask_user_question` when it is available. Only when it is unavailable, ask conversationally: show each alternative in every multiple-choice or sequential question with an explicit index, and explicitly instruct the user to reply with that index or with free-form text.
+In Codex, use the native question tool available in the current mode (`ask_user_question`, `request_user_input` or an equivalent, including asynchronous tools). Only if unavailable or known to have failed before presenting the question, ask conversationally with an explicit index for each option and end the reply. In either channel, explicitly invite the person to choose an option (by index in chat) or reply in their own words.
 
-Present exactly one pending question at a time, with identifiable options and an explicit instruction that the user may choose an option or provide their own answer. Wait for and process that answer before asking another question or executing a dependent step. Treat free-form answers as valid. When the user says they do not know yet (or equivalent), record a gap and continue only with independent questions or steps.
+Keep exactly one question pending even where the instructions below group questions. Use one channel only. Never preview or repeat a pending question in a progress update. An asynchronous acknowledgement leaves it pending. Wait for and process the person's answer before any further question or dependent action. Accept free text. If the person is unsure, record the gap and continue only with independent questions or steps.
 
 Do not change Claude Code's existing question mechanism or behavior.
 
@@ -164,22 +164,14 @@ Open product decisions as a checkbox list. Use `AskUserQuestion` with possible p
 
 ### 5. Next step
 
-Show this block only when the run finished successfully, meaning `specs/product-spec.md` was actually written. If the run ended any other way (the user aborted the interview or rejected the write), show nothing: no block, no next step line.
+Only after a successful write, report the saved `specs/product-spec.md`. Skip this closing entirely after an aborted interview or rejected or failed write. Under `aisy-constitution` or another caller that suppresses the closing, return the write result to the caller without a suggestion or question.
 
-Skip this block entirely when this skill was invoked as a step of `/aisy-constitution` rather than directly by the user. In that case `/aisy-constitution` prints the closing block for the whole run.
+If neither option applies, stop. If only one applies, suggest it and stop without asking or starting it. If both apply, ask “How would you like to continue?” once in the person's language. Use a single choice with `AskUserQuestion` in Claude Code or the Codex question flow above. Present the options only in that question, using the invocation format in `## Language`.
 
-Then close with:
+- ❓ {invoke aisy-clarify} specs/product-spec.md to clarify the product definition.
+- 🏗️ {invoke aisy-tech-spec} to write the technical specification using the saved ProductSpec in Phase 0.
 
-```
-✅ Done. Suggested next step, pick one:
-
-A) ❓ {invoke aisy-clarify} specs/product-spec.md to close gaps and sharpen the definition.
-B) 🏗️ {invoke aisy-tech-spec} to write the technical side: stack, architecture and decisions.
-```
-
-Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
-
-This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
+Wait for one explicit choice. If unclear, keep the choice pending without starting anything. On cancellation or a request to finish, stop and preserve the result. Start only the chosen skill with the indicated context and follow its own checks, questions and authorization rules.
 
 ---
 

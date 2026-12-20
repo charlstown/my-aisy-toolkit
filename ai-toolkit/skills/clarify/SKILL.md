@@ -1,13 +1,17 @@
 ---
 name: aisy-clarify
-description: Critical interrogation of any file the user points to (tech spec, product spec, requirements.md or any other document). Locates it, finds its gaps, inconsistencies, open decisions, assumptions and ambiguities, interrogates the user to resolve them, and rewrites the file with the answers. Trigger when the user says "clarify", "clarifica", "cierra los gaps", "resuelve los gaps", "grill me", "interrógame", "interrógate", "interrogatorio", "analiza gaps", "interrogate me", "analyze gaps", or invokes /aisy-clarify.
+description: Critical interrogation of any file the user points to (tech spec, product spec, requirements.md or any other document). Locates it, finds its gaps, inconsistencies, open decisions, assumptions and ambiguities, asks about all or only the critical points, and records the answers. It can resolve minor points when the user delegates them. Trigger when the user says "clarify", "clarifica", "cierra los gaps", "resuelve los gaps", "grill me", "interrógame", "interrógate", "interrogatorio", "analiza gaps", "interrogate me", "analyze gaps", or invokes /aisy-clarify.
 ---
 
 ## Codex question fallback
 
-When running in Codex, use `ask_user_question` when it is available. Only when it is unavailable, ask conversationally: show each alternative in every multiple-choice or sequential question with an explicit index, and explicitly instruct the user to reply with that index or with free-form text.
+For every question in Codex, use the native question tool that is callable in the current session and mode. Identify it by its capability, whether it is exposed as `request_user_input`, `ask_user_question`, or another native equivalent, including an asynchronous question tool. Pass the question and its options only to that tool. An accepted asynchronous request is still pending until the person answers. If the tool is unavailable in the current mode or definitively fails before presenting a question, use the conversational fallback.
 
-Present exactly one pending question at a time, with identifiable options and an explicit instruction that the user may choose an option or provide their own answer. Wait for and process that answer before asking another question or executing a dependent step. Treat free-form answers as valid. When the user says they do not know yet (or equivalent), record a gap and continue only with independent questions or steps.
+In the fallback, present the complete question once as the user-facing reply. Give each option an explicit index and invite the person to reply with an index or free-form text. End that reply and wait. Progress updates may report counts or completed decisions, but must not preview, repeat or rephrase the pending question or its options. Once a native or conversational question has been presented, do not send it again through another channel.
+
+Keep exactly one question pending at a time. In either channel, identify the options and explicitly invite the person to choose one or reply in their own words. Wait for and process its answer before asking another question or executing a dependent step. Treat free-form answers as valid. When the person says they do not know yet (or equivalent), record a gap and continue only with independent questions or steps.
+
+Respect the native tool's option limit. If the substantive choices fit but the explicit "decide later" choice does not, include the postponement in the same question as an accepted free-text answer when the tool supports it.
 
 Do not change Claude Code's existing question mechanism or behavior.
 
@@ -19,7 +23,7 @@ Detect the language of the user's initial (or most recent) message and conduct t
 
 ## Purpose
 
-`clarify` takes a file, finds what is still open in it, interrogates the user from the most critical point down, folds each decision into the right part of the document, and leaves everything unresolved written in the file.
+`clarify` asks about open points in descending order of criticality. The person can delegate minor points or leave them open. Record decisions and unresolved points in the target file.
 
 ## Instructions
 
@@ -32,7 +36,7 @@ A target file is mandatory: pasted text is not enough. The user may indicate it 
 - **Path to a file** → use it directly.
 - **Name, folder, or description** → search with `Glob` (inside the folder, if one was given) and match file and folder names.
   - **Exactly one candidate** → use it and tell the user which file was detected.
-  - **Several candidates** → list them and ask which one via `AskUserQuestion`.
+  - **Several candidates** → ask which file to use via `AskUserQuestion` in Claude Code or the Codex question flow above, with the candidate paths as options.
 - **Nothing indicated** (including pasted content with no file) → ask the user which file to clarify and wait. Do not pick one yourself.
 - **The file does not exist** (no candidate matches) → say so and stop.
 
@@ -62,7 +66,13 @@ For each file in **TARGETS**: if it is a v0 plan with pending tasks, run Step 1m
 
 #### 1a. Read the file and find the open points
 
-Read the whole file. Collect the gaps it already lists (every unresolved `- [ ]` bullet, not `- [x]`, under any `##` heading containing "gap", case-insensitively, e.g. `## DEFINITION GAP`; every `[NEEDS CLARIFICATION: ...]` marker; in a v1 plan, also every unresolved checkbox without `Txx`, such as `- [ ] Doubt: ...` under `## Dudas`) and analyze the content for more. Merge duplicates, classify each point, and order them by criticality as **OPEN_POINTS**:
+Read the whole file. Look for issues in the content and collect existing open points:
+
+- Unresolved `- [ ]` bullets under any `##` heading containing “gap” (case-insensitive).
+- Every `[NEEDS CLARIFICATION: ...]` marker.
+- In a v1 plan, unresolved checkboxes without `Txx`, such as `- [ ] Doubt: ...` under `## Dudas`. Never count task checkboxes as gaps.
+
+Group all mentions of the same decision into one point, retaining their locations. Classify each distinct point at its highest applicable criticality and sort **OPEN_POINTS** from high to low:
 
 | Criticality | Category | What it covers |
 |---|---|---|
@@ -72,53 +82,54 @@ Read the whole file. Collect the gaps it already lists (every unresolved `- [ ]`
 | Medium | **Implicit assumptions** | Things the author takes for granted that an outside reader could not infer. |
 | Low | **Ambiguities and details** | Unclear scope boundaries, vague wording, minor edge cases. |
 
-If there are no open points, tell the user, leave the file unchanged, and move on to the next target.
+For this file, **X** is the number of distinct open points and **Y** the number classified High (critical). The remaining Medium and Low points are minor. If X = 0, tell the user, leave the file unchanged and continue to the next target or Step 2.
 
 #### 1b. Choose the depth
 
-Tell the user how many open points you found, then use `AskUserQuestion` (single question, single-select): "How deep do you want the interrogation to be?"
+Report X and Y. If X ≤ 4 or Y = X, select all X points for consultation (**All**) and go directly to 1c without a depth question.
 
-| Option | Description |
-|---|---|
-| `4 questions` | Only the most critical. |
-| `6 questions` | Critical and important ones. |
-| `12 questions` | Exhaustive, down to edge cases. |
-| `All` | Every open point found. |
+Otherwise ask one single-select question about how to proceed. Use `AskUserQuestion` in Claude Code or the Codex question flow above. Present only the applicable column in the order shown. Substitute the counts and adapt the wording to the person's language and grammatical number.
 
-Take that many points from the top of **OPEN_POINTS**. If there are 4 or fewer, skip this question and ask them all.
+| Mode | Mixed criticality (0 < Y < X) | No critical points (Y = 0) |
+|---|---|---|
+| All | Resolver los X puntos abiertos | Resolver los X puntos abiertos |
+| Delegate | Resolver los Y más críticos y que la skill resuelva los menores | Que la skill resuelva los X puntos menores |
+| Defer | Resolver los Y más críticos y dejar los demás pendientes | Dejar los X puntos pendientes |
+
+Wait for a clear choice. Consult the person on all X points in **All**, or only on the Y critical points in **Delegate** and **Defer**. If there are no points to ask about, skip to 1e. Only **Delegate** authorizes the skill to resolve minor points for this file.
 
 #### 1c. Build the questions
 
-One question per selected point, unless two are so tightly coupled that answering one trivially answers the other (then merge them and note it covers both). For each question:
+Prepare one question per point selected for consultation, in **OPEN_POINTS** order. For each question:
 
 - Be direct: this is an interrogation, not a courtesy interview. Keep the document's wording; do not soften or generalize it.
 - For an inconsistency, name both sides explicitly: "In section A the document says X, but in section B it says Y. Which one holds?"
 - Propose 2-3 plausible, mutually exclusive options grounded in the document's context. The user can always answer via "Other".
-- **Always include an explicit "not sure yet / decide later" option.** If the user picks it, that point stays open.
+- Offer “not sure yet / decide later” explicitly, following the Codex option limit above. A postponement always leaves the point open.
 
 #### 1d. Launch the interrogation in rounds
 
-Before the first round, write a brief message: how many points of each category you found, how many you are going to ask (most critical first), and how many are left out.
+Before the first round, briefly report counts by category and how many points will be consulted, delegated or deferred. In Codex this update contains counts only.
 
-Split the questions into rounds of **at most 4 per `AskUserQuestion` call** and wait for each round's answers before launching the next. Accumulate as **ANSWERS**.
+In Claude Code, ask **at most 4 independent questions per `AskUserQuestion` call** and wait for each round's answers. In Codex, ask one question at a time through the flow above. Process each answer before any dependent question. If the person defers a point or is unsure, keep it and any points that depend on the missing answer open. Continue with independent points only.
 
 #### 1e. Fold the decisions into the document
 
-For each answered point:
+Give each distinct point one outcome, subject to Step 1p for v1 plans:
 
-1. Rewrite the part of the document it applies to with the decision made, removing any marker. A confirmed assumption becomes an explicit statement.
-2. If it doesn't map to an existing line, add the decision to the most fitting section.
-3. Do not invent extra detail beyond what the user answered.
+- **Person.** Apply the person's explicit answer without adding assumptions.
+- **Skill.** Only in **Delegate**, resolve minor points in this session when the evidence in the target or repository is sufficient and no reason below requires leaving them open. For each decision, cite the relevant section or repository path and explain how it supports the change.
+- **Open.** Keep all postponed points open in every mode, including all minor points in **Defer**. Leave a delegated point open if it needs a material choice by the person, specific permission, missing information or stronger evidence. Record the reason for each pending point for the summary.
 
-Every point left unresolved, whether answered "not sure yet" or not asked because of the chosen depth, must remain in the document. Keep an existing gap bullet or marker unchanged. Record a point that wasn't written down yet (in a v1 plan, as Step 1p defines) as a `- [ ]` bullet under the gap heading if there is one, or otherwise as a `[NEEDS CLARIFICATION: ...]` marker next to the affected text.
+Apply each resolution at all relevant editable locations, removing its markers. Make confirmed assumptions explicit. If needed, add the decision to the most fitting section. Briefly identify who made each decision in the document and include the justification for each skill decision. In a v1 plan put these notes in the preamble.
+
+Keep existing unresolved bullets or markers intact. Record any newly identified open point as a `- [ ]` bullet under the gap heading or, without one, a `[NEEDS CLARIFICATION: ...]` marker next to the affected text. For v1 plans use the open doubts rule in Step 1p instead.
 
 #### 1f. Update the gap section and save
 
-- **If every item in the gap section was resolved** → delete the entire gap heading and its bullets from the file.
-- **If some items remain open** → keep the heading with only the still-open bullets.
-- **v1 doubts without `Txx`** → remove each resolved doubt and keep the open ones; if its doubts section is left empty, delete that heading too. Never touch tasks with `Txx` this way.
+Remove resolved gap bullets and resolved v1 doubts without `Txx`. Remove a heading only if the section is empty. Never remove task blocks this way.
 
-Write the file with `Edit`/`Write`.
+Check that each point is accounted for once and that all pending points remain visible. Apply Step 1p before saving a v1 plan. Write only changed target files with `Edit`/`Write`.
 
 #### 1m. Migrate a pending v0 plan to v1
 
@@ -136,8 +147,9 @@ When the migration completes, report the new `id`, path and remaining conflicts.
 
 Applies to every v1 `plan.md`, on top of 1a-1f. Use the contract in `aisy-plan-feature` Step 5a; do not restate its patterns here. If the working copy cannot be established (Step 0), stop without writing and say so.
 
+- **Depth and authorization:** Step 1p takes precedence over 1a–1f. Delegation never authorizes choosing a plan alternative, simplifying a plan, adding or discarding tasks, or changing progress, evidence or reasons. Leave any such delegated or deferred choice as an open doubt and preserve the affected blocks. If a protected block prevents applying a decision, report it as pending.
 - **Editable:** the preamble, the content of `[ ]` and `[blocked]` tasks, and new tasks. Keep the plan `id`, every existing `Txx` and its order, and every `[x]` task untouched (line and sub-lines, including `Evidence`); the only permitted change in a completed block is normalizing `[X]` to `[x]`.
-- **Alternatives and simplification:** check `design.md`, the decision evidence and previously completed work. Ask for any missing choice. Document options and the confirmed choice in `design.md` when targeted, otherwise request its inclusion before updating it. Obtain separate explicit authorization for the proposed simplification of a started plan. Identify each task to discard and ask for express permission with the proposed reason. Keep only the selected branch executable. If the choice conflicts with completed work, stop for reconciliation. Leave unresolved conflicts visible and preserve the affected blocks until authorized.
+- **Alternatives and simplification:** check `design.md`, the decision evidence and previously completed work. Ask for any missing choice within the consultation selected in 1b. Document options and the confirmed choice in `design.md` when targeted, otherwise request its inclusion before updating it. Obtain separate explicit authorization for the proposed simplification of a started plan. Identify each task to discard and ask for express permission with the proposed reason. Keep only the selected branch executable. If the choice conflicts with completed work, stop for reconciliation. Leave unresolved conflicts visible and preserve the affected blocks until authorized.
 - **State changes:** clarifying a `[blocked]` task keeps it `[blocked]` and its `Reason`. Only on an explicit request from the person may a task change: an eligible task (`[ ]` or `[blocked]`) becomes `[-]` with a `Reason`, never deleted, or a `[blocked]` returns to `[ ]` (remove its `Reason`). Never infer either from an answer, and never touch a `[x]`.
 - **Open doubts:** record them as checkboxes without `Txx`, outside any batch (under the gap heading if one exists, otherwise in a doubts section such as `## Dudas` after the batches), written as `- [ ] Doubt: {text}`. They are not progress and must not look like a task line.
 - **New tasks:** each gets the highest existing `Txx` plus 1 within a batch (`[ ]`, no `Evidence` or `Reason`). If `T99` is already assigned, tell the person about the limit before adding anything and propose a separate plan for the new work, declaring the ID of this plan in its `depends_on` if it depends on it; keep all existing IDs unchanged.
@@ -152,16 +164,19 @@ When all targets are processed, show:
 ```
 ## Clarify summary
 
-| File | Points resolved | Still open | Of which not asked |
-|---|---|---|---|
-| {file} | {n}/{total} | {n} | {n} |
+| File | Open at start (X) | Resolved by person | Resolved by skill | Still open |
+|---|---|---|---|---|
+| {file} | {X} | {n} | {n} | {n} |
 ```
 
-Below the table, briefly list the points still open.
+For each file, list the decisions by the person, the skill's decisions with their supporting references and reasons, and each pending point with its reason. Count only saved resolutions. The three outcome counts must sum to X.
 
-### Step 3 — Suggest the next step
+### Step 3 — Next step
 
-Option A applies when a file still has open points: running `clarify` on it again. Option B is the next skill in the chain, according to the clarified document:
+Only after a successful Step 2 summary with at least one processed file, determine the applicable options. Skip this step if interrupted or if the caller suppressed the closing.
+
+- A applies only if points remain open. Offer ❓ {invoke aisy-clarify} again, listing and passing only files with open points in summary order.
+- B comes from the furthest applicable row down the table among processed files. Use the actual path and context of that file. For several matches in that row, identify the first in summary order as the destination in option B.
 
 | Clarified file | Option B line |
 |---|---|
@@ -172,22 +187,15 @@ Option A applies when a file still has open points: running `clarify` on it agai
 | `specs/{folder}/plan.md` | 🚀 {invoke aisy-implement-feature} to run the plan and open the PR. |
 | Any other file | None. |
 
-```
-✅ Done. Suggested next step, pick one:
+With neither option, stop. With just one, show “✅ Done. Suggested next step” and that suggestion without a letter or “pick one”, then stop without asking or starting it.
 
-A) ❓ {invoke aisy-clarify} {file} to resolve the points still open.
-B) {option B line}
-```
+With both, ask “How would you like to continue?” once as a single choice in the person's language, using `AskUserQuestion` in Claude Code or the Codex question flow above. Present A and B only in that question. Use `## Language` for both suggestions and questions.
 
-If only one option applies, show it alone, without its letter and without "pick one". If neither applies, or the run stopped before processing any file, show no block. With several files, list in A every file with open points and take B from the one furthest down the table.
-
-Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
-
-This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
+Wait for one explicit choice. If unclear, keep the choice pending without starting anything. On cancellation or a request to finish, stop and preserve the result. Start only the chosen skill with the indicated context and follow its own checks, questions and authorization rules. For implementation, identify the plan as context and preserve plan discovery and selection. For a new clarification, determine depth afresh.
 
 ## Constraints
 
-- **Never invent answers.** Every resolved point must trace back to an explicit user answer in this session.
+- **Never invent answers.** Require an explicit answer from the person or a justified minor decision under an explicit delegation in Step 1b. Never infer permission from silence or postponement.
 - **Only the target files.** Other files may be read for context, but never edited. Exception: during an authorized Step 1m migration, `clarify` may create or extend `design.md` in the plan's folder, only with the rewrites shown in the authorized proposal, and replace the plan.
-- **Sequential only.** Do not dispatch parallel subagents for this skill; the interrogation requires the user's live input file by file.
-- **Minimal diffs.** Only touch the gap section and the lines where a decision is folded in or an open point is recorded — do not rewrite unrelated parts of the document. Step 1m is exempt: it replaces the plan as authorized.
+- **Sequential only.** Process one file at a time. Resolve delegated points yourself in this session.
+- **Minimal diffs.** Limit edits to affected lines, attribution and justification, and gap or doubt entries. Step 1m is exempt: it replaces the plan as authorized.

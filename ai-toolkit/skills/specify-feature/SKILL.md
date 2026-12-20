@@ -5,9 +5,9 @@ description: Detects features from a file, a URL, a repo's roadmap.md together w
 
 ## Codex question fallback
 
-When running in Codex, use `ask_user_question` when it is available. Only when it is unavailable, ask conversationally: show each alternative in every multiple-choice or sequential question with an explicit index, and explicitly instruct the user to reply with that index or with free-form text.
+In Codex, use the native question tool available in the current mode (`ask_user_question`, `request_user_input` or an equivalent, including asynchronous tools). Only if unavailable or known to have failed before presenting the question, ask conversationally with an explicit index for each option and end the reply. In either channel, explicitly invite the person to choose an option (by index in chat) or reply in their own words.
 
-Present exactly one pending question at a time, with identifiable options and an explicit instruction that the user may choose an option or provide their own answer. Wait for and process that answer before asking another question or executing a dependent step. Treat free-form answers as valid. When the user says they do not know yet (or equivalent), record a gap and continue only with independent questions or steps.
+Keep exactly one question pending even where the instructions below group questions. Use one channel only. Never preview or repeat a pending question in a progress update. An asynchronous acknowledgement leaves it pending. Wait for and process the person's answer before any further question or dependent action. Accept free text. If the person is unsure, record the gap and continue only with independent questions or steps.
 
 Do not change Claude Code's existing question mechanism or behavior.
 
@@ -280,11 +280,13 @@ Re-read the file right before editing and resolve each feature against this curr
 - Leave everything else byte for byte. If anything changed, set `Updated` in the metadata to today.
 - After editing, count the rows in the active phase table. If there are more than 15, warn the user and suggest replanning with `{invoke aisy-roadmap}`. This warning does not block or undo anything.
 
-### Step 5 — Summary
+### Step 5 — Summary and next step
 
-After Step 4a, show the user:
+After Step 4a, report success only if at least one `requirements.md` was generated. If the person aborted or no file was generated, preserve any skip or failure reports and stop without a success summary or continuation.
 
-- The folders created (`specs/{id}/requirements.md`), one per feature.
+Include the following details in the summary.
+
+- The actual paths of the new files (`specs/{id}/requirements.md`), one per feature in selection order.
 - Any candidates skipped because they already had a folder, including `Specified` rows already backed by a folder.
 - The roadmap changes: rows moved to `📝 Specified`, rows added (ID and phase), and whether a phase was promoted or created. Say so if nothing changed, and why (no `specs/roadmap.md`, older model, failed generation, row already `Specified`, `Done` or `Dropped`). If there is no roadmap, suggest `{invoke aisy-roadmap}`.
 - The warning when the active phase has more than 15 rows.
@@ -292,21 +294,14 @@ After Step 4a, show the user:
 - Whether GitHub was unavailable and only roadmap rows were used.
 - For each generated `requirements.md`: the number of `DEFINITION GAP` bullets (or "no gaps detected").
 
-Show this block only when the run finished successfully, meaning at least one `requirements.md` was generated. If the run ended any other way (every candidate was skipped, or the user aborted the Step 2 confirmation), show nothing: no block, no next step line.
+If the caller suppressed the closing or no continuation applies, stop here. If only one applies, suggest it and stop without asking or starting it. Otherwise ask “How would you like to continue?” once in the person's language. Use a single choice with `AskUserQuestion` in Claude Code or the Codex question flow above. Present the applicable options only in that question, in this order, using the invocation format in `## Language`.
 
-Then close with:
+1. ❓ {invoke aisy-clarify} **(recommended)** — Clarify all the requirements files listed above, in summary order. Keep the recommendation visible in the option label (“recomendado” in Spanish).
+2. 📋 {invoke aisy-plan-feature} — Plan the first feature. Show its actual `specs/{id}/requirements.md` path in this option before the person chooses.
+3. Specify another feature (“Especificar otra feature” in Spanish).
 
-```
-✅ Done. Suggested next step, pick one:
+Wait for one explicit choice. Never default to the recommendation. If the answer is ambiguous, ask for clarification of that choice without starting anything. On cancellation or a request to finish, stop and preserve the result. Start only the chosen skill and follow its own checks, questions and authorization rules.
 
-A) ❓ {invoke aisy-clarify} specs/{id}/requirements.md to close gaps and sharpen the definition.
-B) 📋 {invoke aisy-plan-feature} specs/{id}/requirements.md to break the feature into an ordered plan of tasks.
-```
-
-Replace the placeholders with the real paths generated in this run. With several features, list every path in A and the first one in B.
-
-Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
-
-This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
-
-Do not invoke `/aisy-clarify` or `/aisy-plan-feature` automatically: `specify-feature` always stops after generating the `requirements.md` files.
+- **Clarify** — Pass all the new paths together in summary order. Only `aisy-clarify` evaluates whether to ask about depth, after receiving the files.
+- **Plan** — Pass only the path shown in the planning option to `aisy-plan-feature`.
+- **Specify another feature** — Start exactly one fresh `aisy-specify-feature` run at Step 1. Use only the new input supplied with the choice, or start normal discovery at Step 1b if none was supplied. Never reuse the previous prompt, selection or the option label as input. Preserve the earlier files and apply the usual selection and duplicate checks against them. Any further run requires a new explicit choice.

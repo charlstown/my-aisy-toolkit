@@ -87,7 +87,11 @@ Los detalles menos urgentes (reinstalar/actualizar, tabla de parámetros `profil
 
 #### How it works — flujo completo y vía rápida
 
-La sección presenta dos recorridos. En el flujo completo, tras `/aisy-constitution`, cada feature pasa por `/aisy-specify-feature`, `/aisy-clarify`, `/aisy-plan-feature`, `/aisy-implement-feature` y `/aisy-clean-feature`. Para un fallo reproducible con una corrección localizada y verificable, el usuario pasa una descripción o un issue existente a `/aisy-quick-fix` (Claude Code) o `$aisy-quick-fix` (Codex CLI), que trabaja en una rama y registra la reproducción y la verificación. Si el fix afecta a la arquitectura, los contratos públicos, los datos o los permisos, la skill conserva el trabajo y lo deriva al flujo completo.
+La sección presenta dos recorridos. En el flujo completo, tras `/aisy-constitution`, `/aisy-specify-feature` muestra las rutas generadas y pregunta cómo continuar. Las opciones, en orden, son aclarar todos los requisitos con `/aisy-clarify` **(recomendado)**, planificar la primera feature con `/aisy-plan-feature` o especificar otra feature. La recomendación se ve en la opción. Solo se inicia la acción elegida. Cancelar conserva los archivos.
+
+Al aclarar, se muestran los recuentos por documento. Cuando procede elegir la profundidad, la persona puede responder a todo o centrarse en las decisiones críticas y delegar o aplazar las menores. Si varios planes pueden ejecutarse en paralelo, `/aisy-implement-feature` ofrece paralelo o secuencial. Solo tras elegir paralelo se pregunta si ejecutar todos los planes elegibles a la vez o limitar el número de workers. Una vez integrada la PR, `/aisy-clean-feature` retira los planes y worktrees que cumplan las condiciones de limpieza.
+
+En la vía rápida, para un fallo reproducible con una corrección localizada y verificable, el usuario pasa una descripción o un issue existente a `/aisy-quick-fix` (Claude Code) o `$aisy-quick-fix` (Codex CLI), que trabaja en una rama y registra la reproducción y la verificación. Si el fix afecta a la arquitectura, los contratos públicos, los datos o los permisos, la skill conserva el trabajo y lo deriva al flujo completo.
 
 ---
 

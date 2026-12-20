@@ -32,10 +32,14 @@ This profile covers the full spec-driven development workflow and localized fixe
 | `aisy-roadmap` | Turns the ProductSpec and TechSpec into phases, dependencies, and completion criteria in `specs/roadmap.md`. |
 | `aisy-new-issue` | Investigates a bug or feature request and opens a well-documented GitHub issue. |
 | [`aisy-quick-fix`](skills/quick-fix/SKILL.md) | Reproduces and verifies a localized bug fix from a description or existing issue, on a working branch. |
-| `aisy-specify-feature` | Turns an idea, issue, URL, document, or roadmap into a numbered folder with `requirements.md`. |
+| `aisy-specify-feature` | Writes `specs/<YYYYMMDD-slug>/requirements.md` for each new feature from an idea, issue, URL, document, or roadmap. |
 | `aisy-plan-feature` | Generates a numbered `plan.md`, assigns tasks to agents, and schedules specification alignment last. |
 | `aisy-implement-feature` | Executes and reviews plans, aligns specifications before publication, and retains the worktree through feature PR review. |
 | `aisy-clean-feature` | Reads integrated plan states and removes eligible plan folders in one maintenance PR, retiring eligible local execution worktrees. |
+
+After `aisy-specify-feature` lists the files it wrote, choose whether to clarify all of them in order **(recommended)**, plan just the first file shown, or specify another feature. The new specification starts from fresh input or discovery and keeps the earlier files. When a skill offers multiple next steps, only an explicit choice starts one. Cancelling keeps the result.
+
+With at least two runnable plans in isolated worktrees and support for parallel execution, `aisy-implement-feature` offers parallel or sequential execution. The parallel option flags shared paths that could cause merge conflicts. Only parallel execution prompts you to run all eligible plans at once or limit simultaneous workers. Option `2` means you want a limit. The skill then asks for a positive integer unless you already gave one, for example “limit to 3 workers”. The coordinator explains the effective capacity, assigns one worker per plan and fills free slots as dependencies allow.
 
 Use `/aisy-quick-fix` in Claude Code or `$aisy-quick-fix` in Codex CLI. When the correction affects architecture, public contracts, data, or permissions, the skill preserves the work and hands it off to the full workflow.
 
@@ -54,7 +58,7 @@ This pack belongs to neither profile. When `catalog.yaml` declares `packs.utils`
 
 | Skill | What it does |
 |---|---|
-| `aisy-clarify` | Finds the *gaps*, inconsistencies, and open decisions in any document, resolves them with you, and consolidates the decisions in the file. |
+| `aisy-clarify` | Counts distinct open points per file and asks about the most critical first. You can answer all, delegate minor points with supporting evidence, or defer them. The summary distinguishes your decisions, the skill’s decisions, and open points. |
 | `aisy-digest` | Researches an uncertain question or decision, asks only the necessary questions, and concludes with a reasoned recommendation and alternative. |
 | `aisy-for-dummies` | Explains concepts, links, or documents in a teaching-oriented way, with examples and optional resources. |
 

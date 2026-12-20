@@ -5,9 +5,9 @@ description: Bootstraps a project's foundational specs in one motion — runs `p
 
 ## Codex question fallback
 
-When running in Codex, use `ask_user_question` when it is available. Only when it is unavailable, ask conversationally: show each alternative in every multiple-choice or sequential question with an explicit index, and explicitly instruct the user to reply with that index or with free-form text.
+In Codex, use the native question tool available in the current mode (`ask_user_question`, `request_user_input` or an equivalent, including asynchronous tools). Only if unavailable or known to have failed before presenting the question, ask conversationally with an explicit index for each option and end the reply. In either channel, explicitly invite the person to choose an option (by index in chat) or reply in their own words.
 
-Present exactly one pending question at a time, with identifiable options and an explicit instruction that the user may choose an option or provide their own answer. Wait for and process that answer before asking another question or executing a dependent step. Treat free-form answers as valid. When the user says they do not know yet (or equivalent), record a gap and continue only with independent questions or steps.
+Keep exactly one question pending even where the instructions below group questions. Use one channel only. Never preview or repeat a pending question in a progress update. An asynchronous acknowledgement leaves it pending. Wait for and process the person's answer before any further question or dependent action. Accept free text. If the person is unsure, record the gap and continue only with independent questions or steps.
 
 Do not change Claude Code's existing question mechanism or behavior.
 
@@ -52,6 +52,8 @@ If **only what's missing** was chosen and all three files already exist, tell th
 
 When **only what's missing** is chosen and at least one file is missing, run only the Steps whose corresponding file is absent, in strict order (Step 1 → product-spec, Step 2 → tech-spec, Step 3 → roadmap), skipping any Step whose file already exists. For example, if only `specs/roadmap.md` is missing, skip straight to Step 3 without re-running Steps 1 or 2.
 
+In each step that runs, tell the skill it is part of `aisy-constitution`. Keep its interview and write checks, but suppress its next-step suggestions and question. Wait for confirmation of each required write. If a step fails or is cancelled, stop without the Step 4 closing.
+
 ### Step 1 — Run `product-spec`
 
 Unless Step 0 determined `specs/product-spec.md` already exists and should be kept as-is, run the `product-spec` skill now, in full — its own interview, its own file write. Wait for it to completely finish and confirm `specs/product-spec.md` was written before moving on.
@@ -67,39 +69,31 @@ Unless Step 0 determined `specs/roadmap.md` already exists and should be kept as
 - If `specs/roadmap.md` does not exist, run it in creation mode — its own interview (its 3 questions), its own file write.
 - If `specs/roadmap.md` already exists (the user chose `Regenerate all`), explicitly request `roadmap`'s update mode (`## Update mode` in its skill). Never recreate the file from scratch and do not run the creation-mode interview; the lifecycle question and the file edit belong to `roadmap`'s update mode, which keeps the history and IDs.
 
-Do not present any `AskUserQuestion` of your own (`constitution`'s) before or after invoking `roadmap` — the entire interview belongs to `roadmap`. Its Phase 0 will read the `specs/product-spec.md` and `specs/tech-spec.md` written (or already present) from Steps 1-2 on its own — do not pass them manually, and do not summarize their content into the roadmap prompt yourself. Wait for it to completely finish and confirm `specs/roadmap.md` was written before moving on.
-
-`roadmap`'s own Phase 4 ends with its own closing block and its own suggested next step. Do not show that block here — suppress it. `constitution`'s Step 4 below prints the single closing block for the entire run, and showing both would duplicate it.
+Leave the entire roadmap interview to `roadmap`. Its Phase 0 reads both specs directly. Do not pass them manually or summarize their content. In both creation and update modes, wait for the confirmed write and suppress the Phase 4 closing. Only Step 4 below offers a continuation.
 
 If the `roadmap` skill fails, is cancelled, or otherwise does not end up writing `specs/roadmap.md`, stop here: inform the user of the failure and do not continue to the summary.
 
 ### Step 4 — Summary
 
-Show this block only when every Step that was due to run (per Step 0's decision) ran and each corresponding file — including `specs/roadmap.md` from Step 3 — was confirmed written. If the run ended any other way (the user picked `Cancel` in Step 0, Step 0 ended with nothing to bootstrap, or Step 3 failed), show nothing: no block, no next step line.
-
-Then close with:
+Once every step required by Step 0 has finished and each required write is confirmed, report the three paths below. Distinguish files written in this run from files kept unchanged. Skip this entire step after cancellation, failure, a suppressed closing or a run with nothing to bootstrap.
 
 ```
 ✓ specs/product-spec.md
 ✓ specs/tech-spec.md
 ✓ specs/roadmap.md
-
-✅ Done. Suggested next step, pick one:
-
-A) ❓ {invoke aisy-clarify} specs/product-spec.md specs/tech-spec.md specs/roadmap.md to close gaps and sharpen the definition.
-B) 🎯 {invoke aisy-specify-feature} to turn what you want to build next into a feature spec.
 ```
 
-In option A, list only the files this run wrote.
+If neither option applies, stop. If only one applies, suggest it and stop without asking or starting it. If both apply, ask “How would you like to continue?” once in the person's language. Use a single choice with `AskUserQuestion` in Claude Code or the Codex question flow above. Present the options only in that question, using the invocation format in `## Language`.
 
-Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
+- ❓ {invoke aisy-clarify} to clarify only the files written this run. List and pass their actual paths in step order.
+- 🎯 {invoke aisy-specify-feature} to specify the next feature using normal discovery with the completed specs and roadmap.
 
-This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
+Wait for one explicit choice. If unclear, keep the choice pending without starting anything. On cancellation or a request to finish, stop and preserve the result. Start only the chosen skill with the indicated context and follow its own checks, questions and authorization rules.
 
 ## Constraints
 
 - **Strictly sequential.** Never run `product-spec`, `tech-spec`, and `roadmap` in parallel — `tech-spec` depends on reading the finished `product-spec.md`, and `roadmap` depends on reading both finished `product-spec.md` and `tech-spec.md`.
-- **No interview of its own.** All questions come from within `product-spec`, `tech-spec`, and `roadmap`; this skill only decides whether to run them and in what order.
+- **No interview of its own.** Only ask about existing files in Step 0 and how to continue in Step 4. Each child skill conducts its own interview.
 - **Do not skip Step 0's check.** Silently overwriting an existing product-spec.md, tech-spec.md, or roadmap.md without asking risks discarding decisions already recorded in them.
 - **Never recreate an existing roadmap.** If `specs/roadmap.md` exists, `roadmap` runs only in update mode (on `Regenerate all`) or not at all (on `Only run what's missing`).
 - **Stop on Step 3 failure.** If `roadmap` fails to write `specs/roadmap.md`, stop with an error, do not show the Step 4 summary, and do not retry `roadmap` automatically.

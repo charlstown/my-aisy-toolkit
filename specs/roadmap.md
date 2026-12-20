@@ -21,6 +21,8 @@
 | F3.3 | Ejecutar planes sin Git o sin worktrees a petición | — | ✅ Done 2026-12-17 | [#81](https://github.com/charlstown/my-aisy-toolkit/issues/81) |
 | F3.4 | Recuperar fallos de staging y correcciones pendientes | — | ✅ Done 2026-12-17 | [#88](https://github.com/charlstown/my-aisy-toolkit/issues/88) |
 | F3.5 | Alinear especificaciones al entregar y limpiar planes y worktrees completados | — | ✅ Done 2026-12-17 | [#98](https://github.com/charlstown/my-aisy-toolkit/issues/98) |
+| F3.12 | Profundidad de aclaración y elección del siguiente paso | — | ✅ Done 2026-12-20 | — |
+| F3.13 | Elección del siguiente paso (integrada en F3.12) | — | 🚫 Dropped | — |
 
 **Gate**
 
