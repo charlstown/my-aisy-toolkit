@@ -29,7 +29,7 @@ Evidencia: [Alineación de las especificaciones](verification.md)
 Tareas: T01, T02, T03
 Base: 7ca6bed8246bba086c8ba9f220805ea8fd9e0337
 Ciclo: 1
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
@@ -46,4 +46,4 @@ Actualizar la evidencia y la justificación de F3.10 tras repetir las pruebas co
 
 Punta: f9f655b5d3a7598687145338914004c124b8d1e7
 Requisitos: f881f0ba083a905c7bae89c906150b720eedef4c
-Resultado: in_progress
+Resultado: PASS
