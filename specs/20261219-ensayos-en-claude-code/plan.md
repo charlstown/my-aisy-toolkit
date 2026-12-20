@@ -12,6 +12,7 @@ depends_on: []
 # Plan · f05-Ensayos del registro y del juez en Claude Code
 
 Spec alignment: required
+Batch review: required
 
 ### Alcance de validación
 
