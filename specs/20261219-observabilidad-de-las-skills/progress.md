@@ -28,6 +28,12 @@ Estado: x
 Resumen: Se añadieron seis casos con el escritor real en directorios aislados para concurrencia, versiones, desenlaces, privacidad y captura fallida.
 Evidencia: [T04](plan.md)
 
+### T05
+
+Estado: x
+Resumen: El lector contrasta eventos y series de tareas con la copia efectiva y las revisiones en Git. Separa la causa acreditada de la tarea afectada.
+Evidencia: [T05](plan.md)
+
 ## Lotes
 
 ### Lote 1

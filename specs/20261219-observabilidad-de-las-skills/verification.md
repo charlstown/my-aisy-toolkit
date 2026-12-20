@@ -54,3 +54,16 @@ $filter = 'if ($Name -notmatch "^(only the planner|planner |specification |setup
 ```
 
 La entrega mixta ya no acredita `completed` ni `partial`. Pasaron las creaciones parciales y completas, la regeneración de un plan en carpeta histórica y ambas huellas SHA-256 LF. Con `Invoke-Signal $repo 'claude'` en dos directorios desechables (`diagnostic`, `rotationBytes = 1`), la modificación de un único archivo también rechazó ambos cierres para requisitos y permitió `completed` para el plan regenerado. Las señales fueron sintéticas.
+
+## T05 · Lectura de actividad y retrabajo
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 se cargaron las funciones de `Set-Observability.ps1` en memoria hasta `# --- Main`. Se ejecutó `Get-ObservationData -Repository $repo` con Git desechable y el escritor real de `Observe.ps1`, con señales sintéticas y rotación de un byte. Se comprobó lo siguiente.
+
+- D1–D8, dos series con la misma clave, caducidad de una serie al renombrar y recrear su directorio, y espera superior a 60 minutos. El resultado actual de la tarea se leyó del plan.
+- Un lote con dos rondas y otro con una. Una aprobación inicial de dos y dos finales de dos. Se comprobaron ordinal, commit y motivo del hallazgo. La causa quedó sin atribuir al desaparecer la serie de origen.
+- Petición de modelo sin atribución pese a compartir turno, cero de tokens observado, herramienta vinculada por ID, propietario ambiguo de llamada y revisión, línea truncada y ausencia de etiquetas y contenido sintéticos en la proyección.
+- Rechazo de una memoria de revisión sin commit y de la última aprobación tras introducir un cambio posterior sin revisar.
+
+Con `Get-ObservationData -Repository $root` sobre el historial de esta rama hasta `760cfd7` se obtuvo un solo lote en dos ciclos con cuatro rondas y seis correcciones. Se comprobó `Test-ObservationDelivery` para un plan regenerado, un plan sin cambios, dos worktrees distintos y un cierre conversacional. Pasaron el parser de PowerShell y `git diff --check`.
+
+Se usó historial lineal para verificar la secuencia completa. Una historia de revisión con merges dentro del intervalo comprobado queda fuera de los lotes evaluables por ambigüedad de procedencia. La suite completa queda para T10.
