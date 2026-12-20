@@ -28,4 +28,10 @@ Estado: x
 Resumen: Tras elegir paralelo se pregunta por todos los elegibles o un límite positivo. La cola respeta dependencias, plazas reales y exclusividad de escritura.
 Evidencia: [T06](plan.md)
 
+### T04
+
+Estado: x
+Resumen: Pasaron la matriz y los prefijos. En 15 sesiones de Codex se observaron SC-001 a SC-008. Pendientes las interacciones en Claude Code de SC-003 y SC-005.
+Evidencia: [T04](plan.md)
+
 ## Lotes
