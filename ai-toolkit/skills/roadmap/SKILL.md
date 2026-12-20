@@ -6,9 +6,9 @@ when_to_use: "When the user says 'roadmap', 'genera roadmap', 'create roadmap', 
 
 ## Codex question fallback
 
-When running in Codex, use `ask_user_question` when it is available. Only when it is unavailable, ask conversationally: show each alternative in every multiple-choice or sequential question with an explicit index, and explicitly instruct the user to reply with that index or with free-form text.
+In Codex, use the native question tool available in the current mode (`ask_user_question`, `request_user_input` or an equivalent, including asynchronous tools). Only if unavailable or known to have failed before presenting the question, ask conversationally with an explicit index for each option and end the reply. In either channel, explicitly invite the person to choose an option (by index in chat) or reply in their own words.
 
-Present exactly one pending question at a time, with identifiable options and an explicit instruction that the user may choose an option or provide their own answer. Wait for and process that answer before asking another question or executing a dependent step. Treat free-form answers as valid. When the user says they do not know yet (or equivalent), record a gap and continue only with independent questions or steps.
+Keep exactly one question pending even where the instructions below group questions. Use one channel only. Never preview or repeat a pending question in a progress update. An asynchronous acknowledgement leaves it pending. Wait for and process the person's answer before any further question or dependent action. Accept free text. If the person is unsure, record the gap and continue only with independent questions or steps.
 
 Do not change Claude Code's existing question mechanism or behavior.
 
@@ -294,20 +294,16 @@ One row per closed phase, in phase order. Closed phases keep no item table, Goal
 
 ### Phase 4 — Next step
 
-Show this block only when the run finished successfully, meaning `specs/roadmap.md` was actually written and the Phase 2 confirmation (or, in update mode, the update confirmation) was accepted. If the run ended any other way (the confirmation was rejected or there was nothing to plan), show nothing: no block, no next step line.
+Require the accepted Phase 2 confirmation (or Step 4 confirmation in update mode) and a successful write of `specs/roadmap.md`. Skip this closing on rejection, interruption or when there was nothing to plan. In either mode, if `aisy-constitution` or another caller suppresses the closing, return the write result to it without suggestions or a question.
 
-Then close with:
+Report the created or updated `specs/roadmap.md`.
 
-```
-✅ Done. Suggested next step, pick one:
+If neither option applies, stop. If only one applies, suggest it and stop without asking or starting it. If both apply, ask “How would you like to continue?” once in the person's language. Use a single choice with `AskUserQuestion` in Claude Code or the Codex question flow above. Present the options only in that question, using the invocation format in `## Language`.
 
-A) ❓ {invoke aisy-clarify} specs/roadmap.md to close gaps and sharpen the definition.
-B) 🎯 {invoke aisy-specify-feature} to turn what you want to build next into a feature spec.
-```
+- ❓ {invoke aisy-clarify} specs/roadmap.md to clarify the roadmap.
+- 🎯 {invoke aisy-specify-feature} to specify the next feature using normal discovery with the saved roadmap.
 
-Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
-
-This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
+Wait for one explicit choice. If unclear, keep the choice pending without starting anything. On cancellation or a request to finish, stop and preserve the result. Start only the chosen skill with the indicated context and follow its own checks, questions and authorization rules.
 
 ---
 
@@ -338,7 +334,7 @@ Update mode keeps everything it does not touch byte for byte: the metadata (exce
    Offer only the options that apply. If there is no active phase, `Close the active phase` is not offered. If the active phase still has unfinished items, mention it in the option description.
 3. **Apply the chosen action** as described below.
 4. **Show the proposed change** as a short table or diff summary (rows added, moved, dropped, status changes, phase changes) and confirm with the user before writing. If the user rejects it, write nothing.
-5. **Write** `specs/roadmap.md`, set `Updated` to today and keep the section order of the template. Then show the Phase 4 next step.
+5. **Write** `specs/roadmap.md`, set `Updated` to today and keep the section order of the template. Then apply Phase 4, including its suppression rule.
 
 ### Open the next phase
 

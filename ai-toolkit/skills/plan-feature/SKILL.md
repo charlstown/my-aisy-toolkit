@@ -5,9 +5,9 @@ description: Uses the requirements.md path or discovers the requirements, asks u
 
 ## Codex question fallback
 
-When running in Codex, use `ask_user_question` when it is available. Only when it is unavailable, ask conversationally: show each alternative in every multiple-choice or sequential question with an explicit index, and explicitly instruct the user to reply with that index or with free-form text.
+In Codex, use the native question tool available in the current mode (`ask_user_question`, `request_user_input` or an equivalent, including asynchronous tools). Only if unavailable or known to have failed before presenting the question, ask conversationally with an explicit index for each option and end the reply. In either channel, explicitly invite the person to choose an option (by index in chat) or reply in their own words.
 
-Present exactly one pending question at a time, with identifiable options and an explicit instruction that the user may choose an option or provide their own answer. Wait for and process that answer before asking another question or executing a dependent step. Treat free-form answers as valid. When the user says they do not know yet (or equivalent), record a gap and continue only with independent questions or steps.
+Keep exactly one question pending even where the instructions below group questions. Use one channel only. Never preview or repeat a pending question in a progress update. An asynchronous acknowledgement leaves it pending. Wait for and process the person's answer before any further question or dependent action. Accept free text. If the person is unsure, record the gap and continue only with independent questions or steps.
 
 Do not change Claude Code's existing question mechanism or behavior.
 
@@ -277,26 +277,21 @@ If the plan fails these checks, correct it or return concrete corrections to the
 
 ### Step 6 — Confirm to the user
 
-When the planner finishes, inform the user of:
+Only when the planner has finished, `plan.md` is written and Step 5a passes, report the following. On an earlier stop, a preserved plan with progress or a failed validation, skip the success summary and continuation entirely.
+
 - The path of the generated `plan.md`
 - The number of batches and tasks created
 - If the plan attributes agents: the agents used and how many tasks it assigned to each; if no agent was available for attribution, note that
 - If there were clarifications incorporated into the plan, mention them briefly
 - Summarize which coverage is reused, which tests need extending/adding and why, and the execution scope (including any required broader suite or unverified coverage). Zero new tests is a valid outcome; do not invent counts that were not established.
 
-Show this block only when the run finished successfully, meaning the planner finished and `plan.md` was written. If the run ended any other way (no `requirements.md` exists under `specs/`, or an existing plan with progress was kept and the skill stopped at Step 1), show nothing: no block, no next step line.
+After the summary, skip any continuation if the caller suppressed the closing.
 
-Then close with:
+If neither option applies, stop. If only one applies, suggest it and stop without asking or starting it. If both apply, ask “How would you like to continue?” once in the person's language. Use a single choice with `AskUserQuestion` in Claude Code or the Codex question flow above. Present the options only in that question, using the invocation format in `## Language`.
 
-```
-✅ Done. Suggested next step, pick one:
+- ❓ {invoke aisy-clarify} specs/{folder}/plan.md to clarify the generated plan under its protected editing rules.
+- 🚀 {invoke aisy-implement-feature} to execute the generated plan, align specifications and open the feature PR.
 
-A) ❓ {invoke aisy-clarify} specs/{folder}/plan.md to close gaps and sharpen the definition.
-B) 🚀 {invoke aisy-implement-feature} to run the plan, align the specifications, and open the feature PR.
-```
+Use the actual plan path for both options. For implementation, pass the path and ID as context and retain environment checks, plan selection and dependency resolution.
 
-Replace `specs/{folder}/plan.md` with the real path of the generated plan.
-
-Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
-
-This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
+Wait for one explicit choice. If unclear, keep the choice pending without starting anything. On cancellation or a request to finish, stop and preserve the result. Start only the chosen skill with the indicated context and follow its own checks, questions and authorization rules.

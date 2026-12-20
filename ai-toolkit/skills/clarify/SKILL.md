@@ -171,9 +171,12 @@ When all targets are processed, show:
 
 For each file, list the decisions by the person, the skill's decisions with their supporting references and reasons, and each pending point with its reason. Count only saved resolutions. The three outcome counts must sum to X.
 
-### Step 3 — Suggest the next step
+### Step 3 — Next step
 
-Option A applies when a file still has open points: running `clarify` on it again. Option B is the next skill in the chain, according to the clarified document:
+Only after a successful Step 2 summary with at least one processed file, determine the applicable options. Skip this step if interrupted or if the caller suppressed the closing.
+
+- A applies only if points remain open. Offer ❓ {invoke aisy-clarify} again, listing and passing only files with open points in summary order.
+- B comes from the furthest applicable row down the table among processed files. Use the actual path and context of that file. For several matches in that row, identify the first in summary order as the destination in option B.
 
 | Clarified file | Option B line |
 |---|---|
@@ -184,18 +187,11 @@ Option A applies when a file still has open points: running `clarify` on it agai
 | `specs/{folder}/plan.md` | 🚀 {invoke aisy-implement-feature} to run the plan and open the PR. |
 | Any other file | None. |
 
-```
-✅ Done. Suggested next step, pick one:
+With neither option, stop. With just one, show “✅ Done. Suggested next step” and that suggestion without a letter or “pick one”, then stop without asking or starting it.
 
-A) ❓ {invoke aisy-clarify} {file} to resolve the points still open.
-B) {option B line}
-```
+With both, ask “How would you like to continue?” once as a single choice in the person's language, using `AskUserQuestion` in Claude Code or the Codex question flow above. Present A and B only in that question. Use `## Language` for both suggestions and questions.
 
-If only one option applies, show it alone, without its letter and without "pick one". If neither applies, or the run stopped before processing any file, show no block. With several files, list in A every file with open points and take B from the one furthest down the table.
-
-Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
-
-This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
+Wait for one explicit choice. If unclear, keep the choice pending without starting anything. On cancellation or a request to finish, stop and preserve the result. Start only the chosen skill with the indicated context and follow its own checks, questions and authorization rules. For implementation, identify the plan as context and preserve plan discovery and selection. For a new clarification, determine depth afresh.
 
 ## Constraints
 

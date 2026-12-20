@@ -5,9 +5,9 @@ description: The UI/UX-focused counterpart to `clarify`. Instead of looking for 
 
 ## Codex question fallback
 
-When running in Codex, use `ask_user_question` when it is available. Only when it is unavailable, ask conversationally: show each alternative in every multiple-choice or sequential question with an explicit index, and explicitly instruct the user to reply with that index or with free-form text.
+In Codex, use the native question tool available in the current mode (`ask_user_question`, `request_user_input` or an equivalent, including asynchronous tools). Only if unavailable or known to have failed before presenting the question, ask conversationally with an explicit index for each option and end the reply. In either channel, explicitly invite the person to choose an option (by index in chat) or reply in their own words.
 
-Present exactly one pending question at a time, with identifiable options and an explicit instruction that the user may choose an option or provide their own answer. Wait for and process that answer before asking another question or executing a dependent step. Treat free-form answers as valid. When the user says they do not know yet (or equivalent), record a gap and continue only with independent questions or steps.
+Keep exactly one question pending even where the instructions below group questions. Use one channel only. Never preview or repeat a pending question in a progress update. An asynchronous acknowledgement leaves it pending. Wait for and process the person's answer before any further question or dependent action. Accept free text. If the person is unsure, record the gap and continue only with independent questions or steps.
 
 Do not change Claude Code's existing question mechanism or behavior.
 
@@ -148,22 +148,16 @@ When all targets are processed, show:
 | {folder} | {N} | {resolved} | {open} |
 ```
 
-If any feature still has items left open ("not sure yet"), remind the user they can run {invoke aisy-clarify-uix} again on that feature once they have an answer.
+If any feature has items left open, mention in the summary that {invoke aisy-clarify-uix} can revisit that feature later. This reminder is separate from the two choices below.
 
-When at least one target was processed, close with:
+Offer a continuation only after completing the run and reporting at least one processed target. Skip it on interruption or if the caller suppressed the closing. This choice is outside each feature's N interview questions.
 
-```
-✅ Done. Suggested next step, pick one:
+If neither option applies, stop. If only one applies, suggest it and stop without asking or starting it. If both apply, ask “How would you like to continue?” once in the person's language. Use a single choice with `AskUserQuestion` in Claude Code or the Codex question flow above. Present the options only in that question, using the invocation format in `## Language`.
 
-A) ❓ {invoke aisy-clarify} specs/{folder}/requirements.md to close gaps and sharpen the definition.
-B) 📋 {invoke aisy-plan-feature} specs/{folder}/requirements.md to break the feature into an ordered plan of tasks.
-```
+- ❓ {invoke aisy-clarify} to clarify the requirements. List and pass all processed `requirements.md` paths in summary order.
+- 📋 {invoke aisy-plan-feature} to plan the first feature. Show and pass only its actual `requirements.md` path.
 
-Replace the placeholders with the real paths processed in this run. With several features, list every path in A and the first one in B.
-
-Write the block in the user's language, using the invocation format in `## Language`. Keep the emojis and skill names.
-
-This block only suggests. Do not run the suggested skill yourself and do not chain into it: stop here and wait for the user to invoke it.
+Wait for one explicit choice. If unclear, keep the choice pending without starting anything. On cancellation or a request to finish, stop and preserve the result. Start only the chosen skill with the indicated context and follow its own checks, questions and authorization rules.
 
 ## Constraints
 

@@ -10,4 +10,10 @@ Estado: x
 Resumen: Se deduplican los puntos por decisión y se elige entre consulta completa, delegación justificada de menores y aplazamiento, con protección de planes v1.
 Evidencia: [T01](plan.md)
 
+### T02
+
+Estado: x
+Resumen: Ocho cierres ofrecen una pregunta al haber varias opciones. Conservan los controles de cada destino y omiten la pregunta en pasos subordinados de constitution.
+Evidencia: [T02](plan.md)
+
 ## Lotes
