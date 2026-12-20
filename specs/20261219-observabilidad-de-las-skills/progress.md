@@ -93,3 +93,9 @@ Resultado: CHANGES_REQUESTED
 2. T06 · Observe.ps1:606–619 y Set-Observability.ps1:2375–2399,2407–2412 · FR-007, FR-009 y SC-004. Un lote y una ejecución cerrados se pierden al retirar sus fuentes si falta end de la invocación. Consolidar trabajo cerrado antes de la retirada independientemente del cierre de la invocación, respetando captura voluntaria, corte y fecha. Probar en T08 una retirada sin end tras el dictamen.
 3. T06 · Set-Observability.ps1:2308–2314,2324–2347,2663–2668 y verify-observability.ps1:1782–1783 · FR-004 y FR-007. El histórico atribuye todos los motivos a la skill que cerró el lote. Mantener las dimensiones causales acreditadas para los motivos y un grupo sin atribuir, separados del cierre. Corregir la aserción de T08 que exige lo contrario.
 4. T07 · Set-Observability.ps1:2431–2436,2635–2639,2655–2668,2736–2745 · FR-004 y FR-005. El filtro omite las rondas y hallazgos de lotes pendientes sin fecha propia. Mostrar los del periodo por sus fechas, distinguir primera ronda evaluable de resultado final pendiente y evitar duplicación al cerrar. Añadir caso intermedio en T08.
+
+#### Ronda 2
+
+Punta: f48ec26a4fac2c696aec82e9469b926ad3afb800
+Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
+Resultado: in_progress
