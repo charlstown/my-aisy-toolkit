@@ -90,3 +90,21 @@ En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 se lanzaron proceso
 - La muestra separó huellas, versiones sin identificar, hallazgos con y sin origen, intervenciones, reanudaciones y correcciones. Se distinguieron ceros de contadores ausentes en un resultado sintético de Claude. El filtro no resolvió una colisión de ID de herramienta. El contador `unreadable` simulado produjo un aviso sobre orígenes omitidos y `ReparsePoint`.
 
 Pasaron el parser de ambos scripts y el cotejo SHA-256 LF con la guía. Las pruebas completas se reservan para T10. Las entradas de Claude fueron sintéticas.
+
+## T08 · Informe y ciclo de los agregados
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 se ejecutó el bloque de [R2 privacidad](#r2-privacidad) con este filtro de `.github/scripts/verify-observability.ps1`.
+
+```powershell
+$filter = 'if ($Name -notmatch "^Report ") { return }'
+```
+
+Pasaron los cinco casos con `Enable`, el escritor instalado y `Set-Observability.ps1 -Action Report` en procesos reales de repositorios Git desechables.
+
+- SC-003 y SC-006. Una entrega de plan verificada y un cierre conversacional dieron 2/2 finalizaciones y un caso sin datos. El inicio interrumpido quedó fuera de la comparación por huella y sin tasa evaluable. Se comprobaron un clon vacío, dos clones en la misma consulta, ambos límites UTC inclusivos y el rechazo de un intervalo invertido.
+- Se distinguieron los ceros de duración y tokens de los contadores ausentes. La petición satisfactoria de Codex no cambió el bloqueo funcional ni aportó tokens a la invocación. Un hook v1 sin vínculo quedó separado. Se excluyó un evento con esquema desconocido.
+- SC-002 y SC-004. Dos lotes en tres rondas con dictámenes y correcciones en Git dieron 1/2 aprobaciones iniciales y 2/2 finales. Dos series compartían plan, tarea y ordinal. El informe separó la espera y la reanudación, un hallazgo con origen acreditado y otro sin atribución. Tras `git worktree remove` desaparecieron las tareas vigentes. Dos lecturas mantuvieron los mismos datos y los mismos bytes de `history.json`.
+- Con registros v1 de seis y ocho días, el plazo predeterminado conservó solo el primero. Con `retentionDays = 1` quedó fuera de la consulta y `SessionStart` lo retiró del histórico. Se conservó una invocación reciente tras caducar su segmento.
+- Una edición pendiente de la memoria invalidó la aprobación anterior. `ClearHistory` mantuvo intactos los planes, revisiones, ejecuciones y JSONL. La consulta y el cierre posterior sobre el mismo plan respetaron el corte.
+
+Pasaron el parser y `git diff --check`. Las entradas de ambos runtimes fueron sintéticas. La suite completa queda para T10 y la sesión real de Codex para T11. Claude Code sigue pendiente en [#111](https://github.com/charlstown/my-aisy-toolkit/issues/111).

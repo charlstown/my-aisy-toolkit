@@ -195,12 +195,17 @@ function Write-TestPlan([string] $File, [string] $Plan) {
 }
 
 # Runs Set-Observability.ps1 in a repository and checks its exit code. Returns its output.
-function Invoke-Installer([string] $Directory, [string] $Action, [string] $Runtime, [int] $ExitCode = 0, [switch] $Worktree) {
+function Invoke-Installer([string] $Directory, [string] $Action, [string] $Runtime, [int] $ExitCode = 0,
+    [switch] $Worktree, [string] $Repository, [string] $From, [string] $To) {
   $info = [Diagnostics.ProcessStartInfo]::new()
   $info.FileName = $powershell
   $info.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$installer`" -Action $Action"
   if ($Runtime) { $info.Arguments += " -Runtime $Runtime" }
   if ($Worktree) { $info.Arguments += ' -Worktree' }
+  if ($Action -eq 'Report') { $info.StandardOutputEncoding = $utf8 }
+  if ($Repository) { $info.Arguments += " -Repository `"$Repository`"" }
+  if ($From) { $info.Arguments += " -From $From" }
+  if ($To) { $info.Arguments += " -To $To" }
   $info.WorkingDirectory = $Directory
   $info.CreateNoWindow = $true
   $run = Start-Hook $info
@@ -335,6 +340,116 @@ function Get-Snapshot([string[]] $Directories) {
 # Long lines of a redirected Windows PowerShell can be wrapped.
 function Join-Output([string] $Text) {
   return $Text -replace "`r?`n", ''
+}
+
+# --- Report and history helpers ---
+
+# The first row for each indicator is the repository total, followed by one per group.
+function Assert-ReportRate([string] $Markdown, [string] $Indicator, [string] $Rate, [int] $Missing) {
+  $row = [regex]::Match($Markdown, "(?m)^\| $Indicator \| ([^|]+) \| (\d+) \|")
+  Assert-Equal $Rate $row.Groups[1].Value "$Indicator rate"
+  Assert-Equal "$Missing" $row.Groups[2].Value "$Indicator missing cases"
+}
+
+function Save-TestRevision([string] $Tree, [string] $Subject) {
+  [void] (Invoke-TestGit $Tree @('add', '--', 'specs'))
+  [void] (Invoke-TestGit $Tree @('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', $Subject))
+  return Invoke-TestGit $Tree @('rev-parse', 'HEAD')
+}
+
+function Write-TestExecution($Tree, $Plan, [int] $Number, $Fields) {
+  $directory = Join-Path $Tree '.aisy\execution'
+  Write-Text (Join-Path $directory '.gitignore') "*`n"
+  $event = if ($Fields.baseline) { 'start' } else { 'end' }
+  $record = @{ aisy_execution = 1; kind = 'task'; plan = $Plan; task = 'T01'; exec = $Number; event = $event } + $Fields
+  $file = Join-Path $directory ("{0}\{1:0000}-{2}.json" -f $Plan, $Number, $event)
+  Write-Text $file ($record | ConvertTo-Json -Compress)
+}
+
+# Real branch, task commits, review tips, requirements blobs and verdict commits. No precomputed report input.
+function New-ReviewedReport([string] $Name, [switch] $WithCorrections) {
+  $main = New-CommittedRepo $Name
+  $tree = New-LinkedWorktree $main "$Name-linked"
+  $plan = '20261219-sample'
+  [void] (Invoke-TestGit $tree @('checkout', '-q', '-b', $plan))
+  [void] (Invoke-Installer $main 'Enable' 'codex')
+  $session = Get-SessionRepo $main $tree
+  $file = Join-Path $tree "specs\$plan\plan.md"
+  $progress = Join-Path $tree "specs\$plan\progress.md"
+  Write-Text (Join-Path $tree "specs\$plan\requirements.md") "# $marker"
+  Write-TestPlan $file $plan
+  $text = [IO.File]::ReadAllText($file).Replace('## Batch 1', "Batch review: required`n`n## Batch 1")
+  $dot = [char]0xB7
+  if ($WithCorrections) { $text += "`n`n## Batch 2 $dot Check`n- [ ] T02 $dot Verify: check the sample." }
+  Write-Text $file $text
+  $base = Save-TestRevision $tree "chore: $plan plan"
+  $blob = Invoke-TestGit $tree @('rev-parse', "HEAD:specs/$plan/requirements.md")
+  $id = Invoke-Signal $session 'codex' @{ event = 'start'; skill = 'aisy-implement-feature'
+    skill_file = Join-Path $root 'ai-toolkit/skills/implement-feature/SKILL.md' } -ExpectId
+  $activity = @{ invocation_id = $id; event = 'activity'; plan = $plan }
+  Invoke-Signal $session 'codex' ($activity + @{ activity = 'selection' })
+  Write-TestExecution $tree $plan 1 @{ baseline = $base }
+  if ($WithCorrections) {
+    # Same plan, task and ordinal, different series. The other worktree has only v1 execution files.
+    Write-TestExecution $main $plan 1 @{ baseline = $base }
+    Write-TestExecution $main $plan 1 @{ outcome = 'stopped'; cause = 'review_required' }
+    foreach ($event in 'intervention', 'decision', 'resume') {
+      Invoke-Signal $session 'codex' ($activity + @{ activity = $event; task = 'T01'; decision = 1 })
+    }
+  }
+  $memory = "# Progreso`n`nPlan: $plan`n`n## Tareas`n`n## Lotes"
+  $corrections = @()
+  $titles = @('Update specs')
+  if ($WithCorrections) { $titles += 'Verify' }
+  for ($batch = 1; $batch -le $titles.Count; $batch++) {
+    $task = "T0$batch"
+    $text = $text.Replace("- [ ] $task", "- [x] $task")
+    $text = $text -replace "(?m)^(- \[x\] $task .+)$", "`$1`n  - Evidence: verified."
+    $memory = $memory.Replace('## Lotes', "### $task`n`nEstado: x`nResumen: done`nEvidencia: [plan](plan.md)`n`n## Lotes")
+    Write-Text $file $text
+    Write-Text $progress $memory
+    $tip = Save-TestRevision $tree "feature: $plan $task $($titles[$batch - 1])"
+    $taskSignal = $activity + @{ activity = 'task'; task = $task; commit = $tip }
+    if ($batch -eq 1) {
+      Write-TestExecution $tree $plan 1 @{ outcome = 'completed'; commit = $tip }
+      $taskSignal.exec = 1
+    }
+    Invoke-Signal $session 'codex' $taskSignal
+
+    $memory += "`n`n### Lote $batch`n`nTareas: $task`nBase: $base`nCiclo: 1`nEstado: pending"
+    $rounds = if ($batch -eq 1) { @('PASS') } else { @('CHANGES_REQUESTED', 'PASS') }
+    $round = 0
+    foreach ($result in $rounds) {
+      $round++
+      $review = $activity + @{ batch = $batch; cycle = 1; round = $round }
+      $memory += "`n`n#### Ronda $round`n`nPunta: $tip`nRequisitos: $blob`nResultado: in_progress"
+      Write-Text $progress $memory
+      [void] (Save-TestRevision $tree "chore: $plan batch $batch round $round start")
+      if ($result -eq 'CHANGES_REQUESTED') {
+        $memory = $memory.Replace('in_progress', "CHANGES_REQUESTED`n`n1. T02 reason: verification $marker`n2. T02 $marker")
+      } else {
+        $memory = $memory.Replace('in_progress', 'PASS').Replace('Estado: pending', 'Estado: approved')
+      }
+      Write-Text $progress $memory
+      $verdict = Save-TestRevision $tree "chore: $plan batch $batch round $round result"
+      Invoke-Signal $session 'codex' ($review + @{ activity = 'review'; commit = $verdict })
+      if ($result -eq 'CHANGES_REQUESTED') {
+        # Only the first finding identifies the author. A task alone is not a causal link.
+        Invoke-Signal $session 'codex' ($review + @{ activity = 'finding'; task = $task; finding = 1
+          commit = $verdict; source_invocation_id = $id })
+        foreach ($n in 1, 2) {
+          Write-Text (Join-Path $tree "specs\$plan\check.txt") "fix $n"
+          $tip = Save-TestRevision $tree "fix: $plan batch 2 cycle 1 round 1 finding $n"
+          $corrections += $tip
+        }
+      }
+    }
+    $base = $tip
+  }
+  Invoke-Signal $session 'codex' ($activity + @{ activity = 'delivery'; commit = $verdict })
+  Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = 'completed'; evidence = 'verified' }
+  return @{ Main = $main; Session = $session; Plan = $plan; Id = $id; Corrections = $corrections
+    History = Join-Path $main '.git\aisy\observability\history.json'; Progress = $progress }
 }
 
 $gitConfigGlobal = $env:GIT_CONFIG_GLOBAL
@@ -1503,6 +1618,234 @@ try {
     [void] (Invoke-TestGit $main @('worktree', 'remove', $linked))
     Assert-True (-not (Test-Path -LiteralPath $linked)) 'worktree removed'
     Assert-Equal $logs (Get-LogText $session) 'logs kept'
+  }
+
+  # --- Local reports and daily history ---
+
+  Test-Case 'Report distinguishes verified, conversational and interrupted calls and filters by UTC and clone' {
+    $main = New-CommittedRepo 'first report'
+    $empty = New-GitRepo 'empty report'
+    [void] (Invoke-Installer $main 'Enable' 'codex')
+    $session = Get-SessionRepo $main $main
+    $plan = '20261219-sample'
+    $file = Join-Path $main "specs\$plan\plan.md"
+    Write-Text (Join-Path $main "specs\$plan\requirements.md") "# $marker"
+    $planner = Invoke-Signal $session 'codex' @{ event = 'start'; skill = 'aisy-plan-feature'
+      skill_file = Join-Path $root 'ai-toolkit/skills/plan-feature/SKILL.md' } -ExpectId
+    $activity = @{ invocation_id = $planner; event = 'activity'; plan = $plan }
+    $document = $activity + @{ artifact = 'plan'; artifact_file = $file }
+    Invoke-Signal $session 'codex' ($activity + @{ activity = 'selection' })
+    Invoke-Signal $session 'codex' ($document + @{ activity = 'baseline' })
+    Write-TestPlan $file $plan
+    Invoke-Signal $session 'codex' ($document + @{ activity = 'artifact' })
+    Invoke-Signal $session 'codex' ($activity + @{ activity = 'delivery' })
+    Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $planner; outcome = 'completed'; evidence = 'verified' }
+    $digest = Join-Path $root 'ai-toolkit/skills/digest/SKILL.md'
+    $sha = (Get-FileHash -LiteralPath $digest -Algorithm SHA256).Hash.ToLowerInvariant()
+    $start = @{ event = 'start'; skill = 'aisy-digest'; session_id = 's-report'; execution_id = 't-report' }
+    $met = Invoke-Signal $session 'codex' ($start + @{ skill_file = $digest }) -ExpectId
+    Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $met; outcome = 'completed'; evidence = 'goal_met' }
+    $open = Invoke-Signal $session 'codex' ($start + @{ skill_sha256 = $sha; toolkit_version = 'v9.9.9' }) -ExpectId
+    Invoke-Observer $session 'codex' @{ hook_event_name = 'PostModelRequest'; session_id = 's-report'; turn_id = 't-report'
+      status = 'completed'; token_usage = @{ total_tokens = 817263548190 } }
+
+    $report = Invoke-Installer $tempRoot 'Report' -Repository "$main|$empty"
+    $sections = $report -csplit '(?m)^## Repositorio \d+\r?$'
+    Assert-Equal 3 $sections.Count 'preamble and both clones'
+    Assert-ReportRate $sections[1] 'Finalizaci\xF3n' '2/2' 1
+    Assert-ReportRate $sections[2] 'Finalizaci\xF3n' 'no disponible' 0
+    Assert-True ($sections[1].Contains("| $planner | completed | verified |")) 'delivery evidence'
+    $versions = @(($sections[1] -csplit '(?m)^### ') -cmatch '^aisy-digest / codex / ')
+    Assert-Equal 2 $versions.Count 'unknown copies stay out of fingerprint comparisons'
+    $known = @($versions -cmatch "SHA-256 $sha")
+    $unknown = @($versions -cnotmatch 'SHA-256')
+    Assert-True ($known[0].Contains("| $met | completed | goal_met |")) 'explicit goal evidence under verified bytes'
+    Assert-True ($unknown[0].Contains("| $open | unknown | sin datos | sin datos | sin datos |")) 'unproven outcome and duration'
+    Assert-ReportRate $unknown[0] 'Finalizaci\xF3n' 'no disponible' 1
+    Assert-True ($report.Contains('codex / PostModelRequest / completed / 1')) 'model completion remains separate'
+    Assert-True ($report -cnotmatch '817263548190|v9\.9\.9' -and -not $report.Contains($tempRoot)) 'no model usage, claimed release or path'
+
+    $end = Get-LogRecords $session | Where-Object { $_.invocation_id -ceq $met -and $_.event -ceq 'end' }
+    $at = $end.observed_at
+    $filtered = Invoke-Installer $main 'Report' -From $at -To $at
+    Assert-ReportRate $filtered 'Finalizaci\xF3n' '1/1' 0
+    Assert-True ($filtered.Contains("| $met | completed |") -and -not $filtered.Contains($open) -and
+      -not $filtered.Contains($planner)) 'both boundaries include the exact closure and exclude other calls'
+    [void] (Invoke-Installer $main 'Report' -From '2026-03-02' -To '2026-03-01' -ExitCode 1)
+  }
+
+  Test-Case 'Report keeps native token meanings, observed zeroes and missing counters separate across runtimes' {
+    $main = New-CommittedRepo 'metrics'
+    [void] (Invoke-Installer $main 'Enable' 'both')
+    $session = Get-SessionRepo $main $main
+    $start = @{ event = 'start'; skill = 'aisy-digest'; session_id = 's-shared'; execution_id = 't-1'
+      skill_file = Join-Path $root 'ai-toolkit/skills/digest/SKILL.md' }
+    $claude = Invoke-Signal $session 'claude' $start -ExpectId
+    Invoke-Signal $session 'claude' @{ event = 'activity'; invocation_id = $claude; activity = 'agent'; agent_id = 'a-1' }
+    Invoke-Observer $session 'claude' @{ hook_event_name = 'PostToolUse'; session_id = 's-shared'; tool_name = 'Agent'
+      duration_ms = 0; tool_response = @{ agentId = 'a-1'; usage = @{ input_tokens = 23; output_tokens = 0 } } }
+    Invoke-Signal $session 'claude' @{ event = 'end'; invocation_id = $claude; outcome = 'completed'; evidence = 'goal_met' }
+    $codex = Invoke-Signal $session 'codex' $start -ExpectId
+    Invoke-Observer $session 'codex' @{ hook_event_name = 'PostModelRequest'; session_id = 's-shared'; turn_id = 't-1'
+      status = 'completed'; token_usage = @{ input_tokens = 713257648190; output_tokens = 5 } }
+    Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $codex; outcome = 'blocked'; evidence = 'intervention' }
+    Invoke-Observer $session 'claude' @{ hook_event_name = 'PostToolUse'; session_id = 'old'; tool_name = 'Skill'
+      tool_input = @{ skill = 'aisy-digest' }; tool_response = @{ success = $true } }
+    $future = Get-LogRecords $session | Where-Object { $_.invocation_id -ceq $codex -and $_.event -ceq 'start' }
+    $future.schema_version = 9999
+    $future.invocation_id = [guid]::NewGuid().ToString('N')
+    Write-Text (Join-Path $session.Logs "$(New-WriterKey).current.jsonl") ($future | ConvertTo-Json -Compress)
+    $report = Invoke-Installer $main 'Report'
+    Assert-ReportRate $report 'Finalizaci\xF3n' '1/2' 0
+    $groups = $report -csplit '(?m)^### '
+    $agent = @($groups -cmatch '^aisy-digest / claude / SHA-256 ')
+    $model = @($groups -cmatch '^aisy-digest / codex / SHA-256 ')
+    Assert-ReportRate $agent[0] 'Finalizaci\xF3n' '1/1' 0
+    Assert-ReportRate $model[0] 'Finalizaci\xF3n' '0/1' 0
+    Assert-True ($agent[0].Contains("| $claude | Agent | 0 | 23 | 0 | sin datos | sin datos |")) 'zero duration, native counts and absent caches'
+    Assert-True ($model[0].Contains("| $codex | blocked | intervention |")) 'successful request before a functional block'
+    Assert-True ($report -cnotmatch '713257648190' -and -not $model[0].Contains('input_tokens')) 'no cross-runtime usage'
+    Assert-True ($report.Contains('claude / PostToolUse / completed / aisy-digest / 1')) 'v1 skill hook is evidence only of its own call'
+    Assert-True ($report.Contains('invalid_event / 1') -and -not $report.Contains($future.invocation_id)) 'unsupported schema excluded'
+  }
+
+  Test-Case 'Report expires work from its original closure even with fresh files and retained sources' {
+    $main = New-CommittedRepo 'retention'
+    $plan = '20261219-sample'
+    [void] (Invoke-TestGit $main @('checkout', '-q', '-b', $plan))
+    Write-TestPlan (Join-Path $main "specs\$plan\plan.md") $plan
+    Write-Text (Join-Path $main "specs\$plan\requirements.md") '# Sample'
+    $base = Save-TestRevision $main "chore: $plan plan"
+    [void] (Invoke-Installer $main 'Enable' 'codex')
+    $session = Get-SessionRepo $main $main
+    $directory = Split-Path -Parent $session.Script
+    $config = Join-Path $directory 'config.local.json'
+    $history = Join-Path $directory 'history.json'
+    Write-Text $config '{"enabled":true}'
+    # v1 takes its timestamps from the files. Both stops are well away from the default seven-day cutoff.
+    $now = [DateTime]::UtcNow
+    foreach ($n in 1, 2) {
+      Write-TestExecution $main $plan $n @{ baseline = $base }
+      Write-TestExecution $main $plan $n @{ outcome = 'stopped'; cause = 'permission_denied' }
+      $at = if ($n -eq 1) { $now.AddDays(-8) } else { $now.AddDays(-6) }
+      $prefix = Join-Path $main ".aisy\execution\$plan\000$n"
+      [IO.File]::SetLastWriteTimeUtc("$prefix-start.json", $at.AddMinutes(-1))
+      [IO.File]::SetLastWriteTimeUtc("$prefix-end.json", $at)
+    }
+    $id = Invoke-Signal $session 'codex' @{ event = 'start'; skill = 'aisy-implement-feature' } -ExpectId
+    Invoke-Signal $session 'codex' @{ event = 'activity'; invocation_id = $id; activity = 'selection'; plan = $plan }
+    Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = 'blocked'; evidence = 'intervention' }
+    $groups = ([IO.File]::ReadAllText($history) | ConvertFrom-Json).groups
+    Assert-Equal '2' ($groups.Executions.exec -join ',') 'only the six-day-old stop retained'
+    $day = $at.ToString('yyyy-MM-dd')
+    $filtered = Invoke-Installer $main 'Report' -From $day -To $day
+    Assert-True ($filtered.Contains(' / 2 | D1 | stopped | permission_denied |')) 'UTC closure day includes attempt 2'
+    Assert-True (-not $filtered.Contains($id)) 'the later invocation is outside that day'
+
+    # Make the original invocation log eligible for segment cleanup, independently of its closure.
+    foreach ($log in Get-LogFiles $session) { [IO.File]::SetLastWriteTimeUtc($log.FullName, $now.AddDays(-9)) }
+    Write-Text $config '{"enabled":true,"retentionDays":1}'
+    $report = Invoke-Installer $main 'Report'
+    Assert-True (-not $report.Contains("| $plan T01 |")) 'shorter retention excludes old stops before purge'
+    Invoke-Observer $session 'codex' @{ hook_event_name = 'SessionStart'; session_id = 's-purge' }
+    Assert-True (-not (Get-LogText $session).Contains($id)) 'source invocation segment expired'
+    $retained = ([IO.File]::ReadAllText($history) | ConvertFrom-Json).groups
+    Assert-Equal 0 @($retained | ForEach-Object { $_.Executions }).Count 'expired bases physically removed'
+    $after = Invoke-Installer $main 'Report'
+    Assert-True ($after.Contains("| $id | blocked | intervention |")) 'recent invocation survives loss of its source'
+    Assert-True (-not $after.Contains("| $plan T01 |") -and [IO.File]::Exists("$prefix-end.json")) 'expired task source cannot replay'
+  }
+
+  Test-Case 'Report preserves both series, the three review rounds and the same rates after worktree removal' {
+    $sample = New-ReviewedReport 'reviewed' -WithCorrections
+    $plan = $sample.Plan
+    $id = $sample.Id
+    $main = $sample.Main
+    $tree = $sample.Session.Root
+    # Inspect before the first read. A report that recomputes missing history would otherwise hide a failed close.
+    $history = Get-Bytes $sample.History
+    $groups = ([IO.File]::ReadAllText($sample.History) | ConvertFrom-Json).groups
+    $owned = @($groups | Where-Object { $_.skill -ceq 'aisy-implement-feature' -and $_.runtime -ceq 'codex' })
+    # The task and the last verdict may close on opposite sides of UTC midnight.
+    foreach ($group in $groups) {
+      foreach ($row in ($group.Invocations + $group.Batches + $group.Executions)) {
+        Assert-Equal $row.closed_at.Substring(0, 10) $group.day 'UTC day of closure'
+      }
+    }
+    Assert-Equal $id ($owned.Invocations.invocation_id -join ',') 'one archived invocation'
+    Assert-Equal 2 @($owned.Batches).Count 'archived batches belong to the closer'
+    Assert-Equal 2 @($groups.Executions.series_id | Sort-Object -Unique).Count 'independent execution series'
+    foreach ($field in 'first_pass', 'first_evaluable', 'final_pass', 'final_evaluable') {
+      $expected = if ($field -eq 'first_pass') { 1 } else { 2 }
+      Assert-Equal $expected ($owned | Measure-Object -Property $field -Sum).Sum "daily $field"
+    }
+    Assert-Equal 1 ($owned.reasons | Measure-Object -Property verification -Sum).Sum 'verified reason'
+    Assert-Equal 1 ($owned.reasons | Measure-Object -Property unknown -Sum).Sum 'missing reason'
+
+    $before = Invoke-Installer $main 'Report' -Repository "$main|$tree"
+    Assert-Equal 1 ([regex]::Matches($before, '(?m)^## Repositorio ')).Count 'one clone despite two checkouts'
+    Assert-ReportRate $before 'Aprobaci\xF3n inicial' '1/2' 0
+    Assert-ReportRate $before 'Aprobaci\xF3n final' '2/2' 0
+    foreach ($row in @(
+      "$plan L1 | 1 | 1 | PASS | 0 | $id", "$plan L2 | 1 | 1 | CHANGES_REQUESTED | 2 | $id",
+      "$plan L2 | 1 | 2 | PASS | 0 | $id", "$plan L2 C1 R1 H1 | T02 | verification | $id | $($sample.Corrections[0])",
+      "$plan L2 C1 R1 H2 | T02 | unknown | sin atribuir | $($sample.Corrections[1])",
+      'D1 | stopped | review_required | sin datos', "D1 | completed | sin datos | $id"
+    )) { Assert-True ($before.Contains("| $row |")) "missing review or execution: $row" }
+    Assert-True ($before.Contains("intervention D1 $plan T01 > decision D1 $plan T01 > resume D1 $plan T01 > task $plan T01")) 'wait, decision, resumption and result'
+    Assert-True (-not $before.Contains($marker)) 'private finding text'
+    $active = "(?m)^- $plan L\d T\d\d / "
+    Assert-Equal 2 ([regex]::Matches($before, $active)).Count 'live tasks'
+    $dataRows = "^\| ($plan |$id |Finalizaci|Aprobaci)"
+    $rows = (($before -split '\r?\n') -cmatch $dataRows) -join "`n"
+    [void] (Invoke-TestGit $main @('worktree', 'remove', $tree))
+    foreach ($read in 1, 2) {
+      $after = Invoke-Installer $main 'Report'
+      Assert-True ($after -cnotmatch $active) 'retired plan has no current tasks'
+      Assert-Equal $rows ((($after -split '\r?\n') -cmatch $dataRows) -join "`n") "retained data, read $read"
+      Assert-Equal $history (Get-Bytes $sample.History) 'reports cannot renew or change the archive'
+    }
+  }
+
+  Test-Case 'Report respects live review edits and ClearHistory prevents replay without deleting sources' {
+    $sample = New-ReviewedReport 'cleared'
+    $tree = $sample.Session.Root
+    $progress = [IO.File]::ReadAllText($sample.Progress)
+    Write-Text $sample.Progress $progress.Replace('Resultado: PASS', 'Resultado: in_progress')
+    $unverified = Invoke-Installer $tree 'Report'
+    Assert-ReportRate $unverified 'Aprobaci\xF3n final' 'no disponible' 0
+    Assert-True ($unverified.Contains('invalid_review / 1')) 'an uncommitted verdict must not use a previous approval'
+    Write-Text $sample.Progress $progress
+    $sources = @((Join-Path $tree 'specs'), (Join-Path $tree '.aisy\execution'), $sample.Session.Logs)
+    $snapshot = Get-Snapshot $sources
+    $archive = [IO.File]::ReadAllText($sample.History) | ConvertFrom-Json
+    foreach ($name in 'Invocations', 'Batches', 'Executions') {
+      Assert-Equal 1 @($archive.groups | ForEach-Object { $_.$name }).Count "precondition: one archived $name"
+    }
+    [void] (Invoke-Installer $tree 'ClearHistory')
+    $cleared = Read-JsonFile $sample.History
+    Assert-Equal 0 $cleared.groups.Count 'physical clear'
+    Assert-True ($cleared.cleared_at -cgt $archive.groups.Invocations.closed_at) 'new cutoff after closure'
+    Assert-Equal $snapshot (Get-Snapshot $sources) 'plans, reviews, executions and logs survive byte for byte'
+    $empty = Invoke-Installer $sample.Main 'Report'
+    Assert-ReportRate $empty 'Finalizaci\xF3n' 'no disponible' 0
+    Assert-ReportRate $empty 'Aprobaci\xF3n final' 'no disponible' 0
+    Assert-True ($empty.Contains("- $($sample.Plan) L1 T01 / ")) 'current plan survives clear'
+
+    # Close again against the very same plan, so all cleared sources are reread at consolidation too.
+    $fresh = Invoke-Signal $sample.Session 'codex' @{ event = 'start'; skill = 'aisy-implement-feature' } -ExpectId
+    Invoke-Signal $sample.Session 'codex' @{ event = 'activity'; invocation_id = $fresh; activity = 'selection'; plan = $sample.Plan }
+    Invoke-Signal $sample.Session 'codex' @{ event = 'end'; invocation_id = $fresh; outcome = 'blocked'; evidence = 'stop' }
+    $after = Invoke-Installer $tree 'Report'
+    Assert-ReportRate $after 'Finalizaci\xF3n' '0/1' 0
+    Assert-True ($after.Contains("| $fresh | blocked | stop |")) 'new closure survives cutoff'
+    foreach ($report in $empty, $after) {
+      Assert-True (-not $report.Contains($sample.Id) -and -not $report.Contains("| $($sample.Plan) ")) 'cleared work stays absent'
+    }
+    $retained = ([IO.File]::ReadAllText($sample.History) | ConvertFrom-Json).groups
+    Assert-Equal $fresh ($retained.Invocations.invocation_id -join ',') 'only the newer closure'
+    Assert-Equal 0 @($retained | ForEach-Object { $_.Batches }).Count 'no replay of previous reviews'
+    Assert-Equal 0 @($retained | ForEach-Object { $_.Executions }).Count 'no replay of previous executions'
   }
 
   Test-Case 'setup-observability.md publishes the SHA-256 of both scripts' {

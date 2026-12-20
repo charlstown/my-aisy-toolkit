@@ -46,6 +46,12 @@ Estado: x
 Resumen: Report genera Markdown con tasas y cobertura por repositorio, skill, runtime y huella. Admite filtros de fecha UTC y varias rutas.
 Evidencia: [T07](plan.md)
 
+### T08
+
+Estado: x
+Resumen: Se añadieron cinco escenarios con el escritor, lector, histórico e informe reales en Git desechable y entradas sintéticas de ambos runtimes.
+Evidencia: [T08](plan.md)
+
 ## Lotes
 
 ### Lote 1
