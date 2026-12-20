@@ -35,4 +35,9 @@ Estado: pending
 
 Punta: e33c460576a3515ee32d31cf556ec03040ccabe2
 Requisitos: f881f0ba083a905c7bae89c906150b720eedef4c
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+1. T01 y T02 — `setup-ai.md:196` y `specs/20261219-actualizar-perfil-codex/verification.md:26`. En una ejecución, Codex escribió la actualización de `ui-ux` y solo identificó el perfil en el resumen final. El escenario 1 y FR-002 requieren anunciarlo al detectar la coincidencia y continuar con la actualización. Exigir un mensaje visible con el nombre del perfil antes de empezar a aplicar cambios, sin esperar al informe final. Repetir ambos casos positivos con la plantilla corregida y registrar el estado de los archivos cuando se emite el anuncio.
+2. T01 a T03 — `setup-ai.md:190,197`, `specs/tech-spec.md:104` y `verification.md:38`. El selector exige un número, mientras que la instrucción general invita a responder con palabras propias. En ambos controles faltó esa invitación. Hacerla explícita en la pregunta y en cada reintento, aceptar una respuesta libre que identifique inequívocamente una opción mostrada y volver a preguntar si falta o resulta ambigua. Conservar la espera sin escrituras. Alinear la especificación técnica y verificar una elección por nombre y otra numérica tras una respuesta inválida.
+
+Actualizar la evidencia y la justificación de F3.10 tras repetir las pruebas corregidas.
