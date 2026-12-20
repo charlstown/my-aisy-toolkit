@@ -367,7 +367,7 @@ function Write-TestExecution($Tree, $Plan, [int] $Number, $Fields) {
 }
 
 # Real branch, task commits, review tips, requirements blobs and verdict commits. No precomputed report input.
-function New-ReviewedReport([string] $Name, [switch] $WithCorrections) {
+function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] $InterruptAfterReview) {
   $main = New-CommittedRepo $Name
   $tree = New-LinkedWorktree $main "$Name-linked"
   $plan = '20261219-sample'
@@ -389,6 +389,11 @@ function New-ReviewedReport([string] $Name, [switch] $WithCorrections) {
   $activity = @{ invocation_id = $id; event = 'activity'; plan = $plan }
   Invoke-Signal $session 'codex' ($activity + @{ activity = 'selection' })
   Write-TestExecution $tree $plan 1 @{ baseline = $base }
+  $history = Join-Path $main '.git\aisy\observability\history.json'
+  if ($InterruptAfterReview) {
+    Invoke-Signal $session 'codex' ($activity + @{ activity = 'task'; task = 'T01'; exec = 1 })
+    Assert-True (-not [IO.File]::Exists($history)) 'dispatch alone closes nothing'
+  }
   if ($WithCorrections) {
     # Same plan, task and ordinal, different series. The other worktree has only v1 execution files.
     Write-TestExecution $main $plan 1 @{ baseline = $base }
@@ -414,7 +419,16 @@ function New-ReviewedReport([string] $Name, [switch] $WithCorrections) {
       Write-TestExecution $tree $plan 1 @{ outcome = 'completed'; commit = $tip }
       $taskSignal.exec = 1
     }
+    if ($InterruptAfterReview) {
+      $taskSignal.activity = 'artifact'
+      $taskSignal.artifact = 'plan'
+      $taskSignal.artifact_file = $file
+    }
     Invoke-Signal $session 'codex' $taskSignal
+    if ($InterruptAfterReview -and $batch -eq 1) {
+      $groups = ([IO.File]::ReadAllText($history) | ConvertFrom-Json).groups
+      Assert-Equal $tip ($groups.Executions.commit -join ',') 'verified task archived before review'
+    }
 
     $memory += "`n`n### Lote $batch`n`nTareas: $task`nBase: $base`nCiclo: 1`nEstado: pending"
     $rounds = if ($batch -eq 1) { @('PASS') } else { @('CHANGES_REQUESTED', 'PASS') }
@@ -446,10 +460,12 @@ function New-ReviewedReport([string] $Name, [switch] $WithCorrections) {
     }
     $base = $tip
   }
-  Invoke-Signal $session 'codex' ($activity + @{ activity = 'delivery'; commit = $verdict })
-  Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = 'completed'; evidence = 'verified' }
+  if (-not $InterruptAfterReview) {
+    Invoke-Signal $session 'codex' ($activity + @{ activity = 'delivery'; commit = $verdict })
+    Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = 'completed'; evidence = 'verified' }
+  }
   return @{ Main = $main; Session = $session; Plan = $plan; Id = $id; Corrections = $corrections
-    History = Join-Path $main '.git\aisy\observability\history.json'; Progress = $progress }
+    History = $history; Progress = $progress }
 }
 
 $gitConfigGlobal = $env:GIT_CONFIG_GLOBAL
@@ -1859,6 +1875,71 @@ try {
       Assert-Equal $rows ((($after -split '\r?\n') -cmatch $dataRows) -join "`n") "retained data, read $read"
       Assert-Equal $history (Get-Bytes $sample.History) 'reports cannot renew or change the archive'
     }
+  }
+
+  Test-Case 'Report retains a verified task and verdict after retirement without an invocation end' {
+    $sample = New-ReviewedReport 'interrupted' -InterruptAfterReview
+    $tree = $sample.Session.Root
+    $id = $sample.Id
+    $history = Get-Bytes $sample.History
+    $groups = ([IO.File]::ReadAllText($sample.History) | ConvertFrom-Json).groups
+    Assert-Equal 0 @($groups | ForEach-Object { $_.Invocations }).Count 'open invocation stays out of closed bases'
+    Assert-Equal $id ($groups.Batches.invocation_id -join ',') 'one verdict before first read'
+    Assert-Equal $id ($groups.Executions.invocation_id -join ',') 'one task before first read'
+    $end = Join-Path $tree ".aisy\execution\$($sample.Plan)\0001-end.json"
+    Assert-Equal ([IO.File]::GetLastWriteTimeUtc($end).ToString('o')) $groups.Executions.closed_at 'original task time'
+    $seconds = Invoke-TestGit $tree @('log', '-1', '--format=%ct')
+    Assert-Equal ([DateTimeOffset]::FromUnixTimeSeconds($seconds).UtcDateTime.ToString('o')) $groups.Batches.closed_at 'verdict time'
+    $before = Invoke-Installer $sample.Main 'Report'
+    Assert-True ($before.Contains("| $id | unknown | sin datos |")) 'missing invocation outcome'
+    Assert-True ($before.Contains("D1 | completed | sin datos | $id |")) 'closed execution'
+    Assert-True ($before.Contains("L1 | 1 | 1 | PASS | 0 | $id |")) 'closed review'
+    $rows = "^\| ($($sample.Plan) |$id |Finalizaci|Aprobaci)"
+    $expected = (($before -split '\r?\n') -cmatch $rows) -join "`n"
+    [void] (Invoke-TestGit $sample.Main @('worktree', 'remove', $tree))
+    foreach ($read in 1, 2) {
+      $after = Invoke-Installer $sample.Main 'Report'
+      Assert-ReportRate $after 'Finalizaci\xF3n' 'no disponible' 1
+      Assert-ReportRate $after 'Aprobaci\xF3n final' '1/1' 0
+      Assert-Equal $expected ((($after -split '\r?\n') -cmatch $rows) -join "`n") "interrupted history, read $read"
+      Assert-True (-not $after.Contains("- $($sample.Plan) L1 T01 / ")) 'no current task after retirement'
+      Assert-Equal $history (Get-Bytes $sample.History) 'archive unchanged by reports'
+    }
+  }
+
+  Test-Case 'Cleanup selection saves older v1 work only with capture enabled and respects ClearHistory' {
+    $main = New-CommittedRepo 'cleanup'
+    $tree = New-LinkedWorktree $main 'cleanup-linked'
+    $plan = '20261219-sample'
+    [void] (Invoke-TestGit $tree @('checkout', '-q', '-b', $plan))
+    Write-TestPlan (Join-Path $tree "specs\$plan\plan.md") $plan
+    Write-Text (Join-Path $tree "specs\$plan\requirements.md") '# Sample'
+    $base = Save-TestRevision $tree "chore: $plan plan"
+    Write-TestExecution $tree $plan 1 @{ baseline = $base }
+    Write-TestExecution $tree $plan 1 @{ outcome = 'stopped'; cause = 'review_required' }
+    $end = Join-Path $tree ".aisy\execution\$plan\0001-end.json"
+    $closed = [IO.File]::GetLastWriteTimeUtc($end).ToString('o')
+    [void] (Invoke-Installer $main 'Enable' 'codex')
+    $session = Get-SessionRepo $main $tree
+    $history = Join-Path $main '.git\aisy\observability\history.json'
+    $id = Invoke-Signal (Get-SessionRepo $main $main) 'codex' @{ event = 'start'; skill = 'aisy-clean-feature' } -ExpectId
+    $signal = @{ event = 'activity'; invocation_id = $id; activity = 'selection'; plan = $plan }
+    Set-CaptureEnabled $main $false
+    Invoke-Signal $session 'codex' $signal
+    Set-CaptureEnabled $main $true
+    [void] (Invoke-Installer $tree 'Disable' 'codex' -Worktree)
+    Invoke-Signal $session 'codex' $signal
+    Invoke-Signal (Get-SessionRepo $main $main) 'codex' $signal
+    Assert-True (-not [IO.File]::Exists($history)) 'paused and excluded sources stay out of history'
+    [void] (Invoke-Installer $tree 'Enable' 'codex')
+    Invoke-Signal $session 'codex' $signal
+    $groups = ([IO.File]::ReadAllText($history) | ConvertFrom-Json).groups
+    Assert-Equal $closed ($groups.Executions.closed_at -join ',') 'preserve the v1 timestamp on cleanup'
+    Assert-True (-not $groups.Executions.invocation_id) 'cleanup cannot claim the execution'
+    [void] (Invoke-Installer $main 'ClearHistory')
+    Invoke-Signal $session 'codex' $signal
+    Assert-Equal 0 (Read-JsonFile $history).groups.Count 'cleanup cannot restore cleared work'
+    Assert-True ([IO.File]::Exists($end)) 'v1 source stays independent'
   }
 
   Test-Case 'Report respects live review edits and ClearHistory prevents replay without deleting sources' {

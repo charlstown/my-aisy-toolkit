@@ -13,7 +13,7 @@
 # Report   prints local Markdown for the current clone, or -Repository "C:\one|D:\two" in argument order.
 #          -From and -To are inclusive UTC dates (yyyy-MM-dd) or timestamps (yyyy-MM-ddTHH:mm:ss[.fffffff]Z).
 # ClearHistory erases this clone's aggregates, retaining only a cutoff for existing sources.
-# Consolidate is called by the installed writer on close or, without an ID, for retention only.
+# Consolidate archives verified plan work and invocation closures, or runs retention only without an ID.
 # Repair   run by the Git hook (or by hand): adds the hooks of the recorded runtimes to the current worktree
 #          only. Ignores -Runtime and always exits 0.
 #
@@ -2126,13 +2126,13 @@ function Connect-ObservationEvidence($Data, $Plans) {
     }
 }
 
-# Public reader for both close-time aggregation and on-demand reports. FocusInvocation limits
-# expensive plan/history lookups at close to plans signalled by that invocation. Logs remain
+# Public reader for both consolidation and on-demand reports. FocusInvocation limits
+# expensive plan/history lookups to plans signalled by that invocation. Logs remain
 # clone-wide so ambiguity and verified causal links are checked against all retained invocations.
 function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes = 60, [string] $FocusInvocation) {
     $root = [IO.Path]::GetFullPath((Invoke-Git @('-C', $Repository, 'rev-parse', '--show-toplevel')).Lines[0])
     $commonDirectory = [IO.Path]::GetFullPath((Invoke-Git @('-C', $root, 'rev-parse', '--path-format=absolute', '--git-common-dir')).Lines[0])
-    $data = @{ Coverage = @{}; Worktrees = @{} }
+    $data = @{ Coverage = @{}; Worktrees = @{}; Excluded = @{} }
     foreach ($name in 'Invocations','Batches','Tasks','Executions','Hooks') { $data[$name] = [Collections.Generic.List[object]]::new() }
     Add-Type -AssemblyName System.Web.Extensions
     $serializer = [Web.Script.Serialization.JavaScriptSerializer]::new()
@@ -2143,10 +2143,12 @@ function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes
     }
     Read-ObservationLogs $data $serializer $directory
     $focus = $null
+    $focusRuntime = $null
     if ($FocusInvocation) {
         $focus = @{}
         foreach ($call in $data.Invocations) {
             if ($call.invocation_id -cne $FocusInvocation) { continue }
+            $focusRuntime = $call.runtime
             foreach ($item in $call.activities) { if ($item.plan) { $focus[$item.plan] = $true } }
         }
     }
@@ -2161,6 +2163,12 @@ function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes
                 }
                 $tree.Id = Get-ObservationDirectoryId $git
                 $data.Worktrees[$tree.Id] = $true
+                # Another checkout can select the same plan. Keep its authoritative branch
+                # for validation, but never archive an excluded source through that selection.
+                if ($focusRuntime -and (-not (Test-PlainState $tree.State "off.$focusRuntime") -or
+                    [IO.File]::Exists((Join-Path $tree.State "off.$focusRuntime")))) {
+                    $data.Excluded[$tree.Id] = $true
+                }
                 $tree
             } catch { $data.Coverage.unreadable++ }
         })
@@ -2326,6 +2334,7 @@ function Merge-ObservationHistory($History, $Data, [string] $FocusInvocation) {
     foreach ($call in $Data.Invocations) { $calls[$call.invocation_id] = $call }
     foreach ($kind in $historyKinds) {
         foreach ($row in $Data[$kind]) {
+            if ($FocusInvocation -and $Data.Excluded[[string]$row.worktree_id]) { continue }
             $key = Get-ObservationKey $kind $row
             $old = $History[$kind][$key]
             if ($kind -eq 'Invocations') {
@@ -2424,7 +2433,9 @@ function Update-ObservationHistory([string] $Repository, [string] $FocusInvocati
     if ($FocusInvocation) {
         $data = Get-ObservationData -Repository $Repository -FocusInvocation $FocusInvocation
         $call = $data.Invocations | Where-Object { $_.invocation_id -ceq $FocusInvocation }
-        if (-not $call.closed_at) { return }
+        # A task or verdict may close before the invocation. Merge checks each row's own
+        # closed_at and cutoff, so an open call never enters the archive.
+        if (-not $call) { return }
     }
     $history = New-ObservationHistory $Repository
     if (-not [IO.Directory]::Exists($history.Directory)) { return }

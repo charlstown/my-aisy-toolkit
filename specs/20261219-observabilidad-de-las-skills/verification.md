@@ -124,3 +124,22 @@ Antes de la corrección, `history.json` registró `completed` sin selección, co
 - Con las funciones de `Set-Observability.ps1` cargadas hasta `# --- Main`, `Test-ObservationDelivery $call $end` comprobó dos planes con entregas en worktrees distintos, segundo vínculo fallido, orden inverso y cierre vacío. En otro Git desechable del verificador, `Test-ImplementationCommit $plan $head $data.Batches` aceptó el plan histórico resuelto sin adopción y rechazó tarea pendiente, revisión obligatoria ausente y marca retirada.
 
 La suite completa queda para T10.
+
+## Lote 2 · Consolidación
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 ejecuté el bloque de [R2 privacidad](#r2-privacidad) con dos filtros en memoria sobre `.github/scripts/verify-observability.ps1`. Cada pase usó los scripts reales, señales sintéticas y repositorios Git desechables independientes.
+
+```powershell
+# Regresiones y huellas
+$filter = 'if ($Name -notmatch "^(Report retains|Cleanup selection|setup-observability)") { return }'
+# Controles afectados y huellas
+$filter = 'if ($Name -notmatch "^(Report expires|Report preserves both|Report respects live|Report requires each implementation|disabled, excluded|Disable -Worktree excludes|setup-observability)") { return }'
+```
+
+Antes del cambio, ambas regresiones fallaron por ausencia de `history.json`. Después pasaron 3/3 y 7/7 controles, nueve distintos.
+
+- `New-ReviewedReport 'interrupted' -InterruptAfterReview` archivó la ejecución al verificar la tarea y el lote al recibir el dictamen, con la fecha del registro v1 y la del commit de revisión respectivamente. Tras `git worktree remove`, dos lecturas de `Report` mantuvieron una ejecución, 1/1 aprobaciones y una invocación desconocida sin cierre. La tarea salió de la vista vigente. Los bytes del histórico permanecieron idénticos.
+- La selección previa a la retirada conservó la fecha de un registro v1 anterior sin atribuirlo a la limpieza. La pausa y la exclusión del worktree impidieron su archivo, incluso desde otro checkout. Tras `ClearHistory`, otra selección dejó intacta la fuente y el histórico vacío. Pasaron también la caducidad, la validación de entregas, las dos series independientes, la revisión modificada y ambas huellas SHA-256 LF.
+- En una variante en memoria de `New-ReviewedReport 'resumed' -InterruptAfterReview`, dos rondas `invalid` dejaron el ciclo 1 bloqueado. Una nueva selección con el ciclo 2 abierto retiró ese cierre. Tras el nuevo `PASS` y la retirada del worktree, `Invoke-Installer $sample.Main 'Report'` contó 1/1 aprobaciones finales, con tres rondas conservadas y dos invocaciones sin desenlace.
+
+La suite completa queda para T10.
