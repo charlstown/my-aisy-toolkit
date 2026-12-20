@@ -16,4 +16,10 @@ Estado: x
 Resumen: Las 15 fuentes del catálogo conservan el ID por invocación y exigen criterios de cumplimiento propios en ambos runtimes.
 Evidencia: [T02](plan.md)
 
+### T03
+
+Estado: x
+Resumen: La captura opcional enlaza decisiones, delegaciones, documentos, tareas y revisiones con su invocación cuando hay evidencia. Se separan intervenciones humanas y correcciones.
+Evidencia: [T03](plan.md)
+
 ## Lotes

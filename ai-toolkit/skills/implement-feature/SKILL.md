@@ -28,6 +28,14 @@ Send each UTF-8 JSON object via stdin to `powershell.exe -NoProfile -NonInteract
 - End once from the original worktree. Only after verifying full delivery send `{"event":"end","invocation_id":"<id>","outcome":"completed","evidence":"verified"}`. Prior output, turn end and successful model, tool or agent calls alone are insufficient.
 - Otherwise use `partial` with `verified` for a verified subset, `blocked` with `stop` for an impediment or `intervention` for required human action, `abandoned` with `cancelled` only on explicit cancellation, or `unknown` without `evidence` if unresolved. Leave interrupted starts open.
 
+If available directly from the runtime, include `session_id` and `execution_id` (Codex turn ID or Claude prompt ID) on `start` and each related activity. Add `parent_id` on a nested start only for a verified calling invocation. Never infer ownership from a shared turn, timing or name.
+
+Send `{"event":"activity","invocation_id":"<id>","activity":"<category>"}` with the indicated fields per activity. For each direct call use `tool` with `tool_call_id` or `agent` with `agent_id`. Require native IDs tied to this invocation. Skip capture calls and leave uncertain links unattributed.
+
+Use each verified v1 `plan` ID, numeric `batch` and `task` (`Txx`) as applicable. Use positive integers for ordinals and full verified Git IDs for `commit`. Omit missing fields. Only the plan writer sends execution, review and delivery activities, from its own `<W>`. Workers use the supplied invocation ID for activities only. Never relay an excluded worktree's activity through another checkout. Capture never gates work or changes permissions, retry budgets, records, prompts to the user or output formats.
+
+For questions use `clarification`, for a required human handoff `intervention`, for a confirmed choice `decision`, and for work actually resumed after that input `resume`. Assign a distinct positive integer `decision` to each exchange in this invocation. Reuse it across its signals. After a stop use a fresh invocation ID and link resumption only by verified plan, task or review evidence. None of these signals implies a defect.
+
 ## Instructions
 
 As the **orchestrator**, select the environment before discovering plans, select the plans, resolve their declared dependencies, dispatch subagents per task, persist each result and manage retries and blocks.
@@ -42,7 +50,9 @@ Use this mode only when the invocation explicitly asks for unattended mode and g
 
 **No interaction.** Ask no questions and never wait for a reply. Whenever a step would ask, pause for confirmation, stop for review or report `NEEDS_REVIEW` or `PENDING_HUMAN`, preserve the current state and end with `blocked`. Do the same if task agents or the native judge cannot be dispatched, or a required permission is denied. For an `@human` task, leave it unchanged and put its exact pending steps in the reason.
 
-**Registro de ejecución.** La línea exacta `Registro de ejecución: activado` en el prompt del runner habilita las comprobaciones del registro de Step 4 en esta sesión. Sin esa línea, omite también las comprobaciones del registro. Solo en Claude Code desatendido, esa señal fija la suscripción para toda la sesión. Usa la misma activación para el inicio y el cierre. El runner aplica la baja al iniciar la siguiente sesión. La sesión es el único emisor en desatendido. Las tareas `@human` en este modo no generan eventos. Todas las comprobaciones y escrituras del registro son opcionales ante la regla de permisos requeridos. Aplica la regla de silencio de Step 4 también al campo `reason`.
+**Registro de ejecución.** La línea exacta `Registro de ejecución: activado` en el prompt del runner habilita las comprobaciones del registro de Step 4 en esta sesión. Sin esa línea, omite también las comprobaciones del registro. Solo en Claude Code desatendido, esa señal fija la suscripción para toda la sesión. Usa la misma activación para el inicio y el cierre. El runner aplica la baja al iniciar la siguiente sesión. La sesión es el único emisor en desatendido. Las tareas `@human` en este modo no generan eventos v1. Todas las comprobaciones y escrituras del registro son opcionales ante la regla de permisos requeridos. Aplica la regla de silencio de Step 4 también al campo `reason`.
+
+For optional invocation capture use only already permitted commands and stdin. If unavailable, omit capture silently. When the following setup verifies the supplied plan, send `selection` with `plan`. Before the final answer send `delivery` with `plan` and the checked `commit` only for `done`.
 
 **Setup.** The given path must be `<W>/specs/<folder>/plan.md`, a valid v1 plan in a linked worktree `<W>` (not `<R>`) that has its declared `branch` checked out; otherwise end with `blocked`. Run Step 0a, check `depends_on` with the table in Step 1 (any dependency that is not complete means `blocked`), and run Step 2b as the sequential writer, treating `HEAD` at session start as the selected branch commit. Skip plan discovery and selection, the mode question and Steps 0d, 2 and 2a: never create, switch or remove a worktree.
 
@@ -155,6 +165,8 @@ echo ".worktrees/" >> <R>/.gitignore
 - Options: one option per selectable plan, with `label` = the plan folder name (e.g. `20261210-contrato-plan`) and `description` = `"{N} pending tasks ({B} blocked) — {relative path} — source: {worktree|branch|main|local}"`. Indicate when recovery or finalization only is needed. Always add an extra option `"All"` with `description` = `"Run all listed plans"`.
 
 If the user selects none (empty response), inform them: `"You didn't select any plan. You can run {invoke aisy-implement-feature} again whenever you want."` and stop.
+
+With capture active the coordinator sends `selection` per selected `plan` with the selection's `decision` number if applicable and any verified `issue` (positive integer) and `roadmap` ID. Include `commit` only for an exact match to the selected revision. Omit plans merely discovered or consulted as dependencies.
 
 **2. Resolve dependencies**, also when only one plan was selected. Dependencies between plans come only from `depends_on` in the frontmatter, a list of plan IDs; do not infer them from file paths, prose or batch names.
 
@@ -333,10 +345,12 @@ Only use parallel mode when the active runtime exposes background plan workers a
 
 For up to two eligible plans at a time:
 
-1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Use an available general-purpose worker of the active runtime that can dispatch task agents and the native judge. Antes de iniciar cada worker de ejecución, el coordinador comprueba si existe el directorio de suscripción con las reglas de Step 4 y comunica el resultado como `activado` o `desactivado`. Si omite la comprobación o no puede verificar el directorio, comunica `desactivado`. El coordinador no emite eventos.
+1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Use an available general-purpose worker of the active runtime that can dispatch task agents and the native judge. Antes de iniciar cada worker de ejecución, el coordinador comprueba si existe el directorio de suscripción con las reglas de Step 4 y comunica el resultado como `activado` o `desactivado`. Si omite la comprobación o no puede verificar el directorio, comunica `desactivado`. El coordinador no emite eventos del registro de ejecución v1.
 2. The worker is the sole writer for its plan. Pass the explicit mode and recorded completed commit when applicable. It applies Steps 2b, 4 and 5 for execution, or verifies Step 2a and goes directly to Step 5 for finalization only. Each execution-mode worker dispatches one task agent at a time.
 3. Wait for the workers to finish. The coordinator reads the reports and, when needed, the plan's persisted state. It never uses the reports to rewrite `plan.md` or `progress.md`, stage or commit a worker's changes, or publish a worker's branch.
 4. Re-evaluate dependencies before launching another worker. If a worker reports that task-agent dispatch is unavailable, wait until the worker has ended before transferring ownership. Finish waiting for other active workers, explain the fallback and use sequential mode. Read the persisted plan in the existing worktree before resuming.
+
+With capture active the coordinator links each worker dispatch via `agent` and its `plan`. Include the invocation ID and the Optional local observability section in the worker prompt only when available. Do not copy them into task or judge prompts.
 
 **Worker prompt** (one per plan in parallel mode):
 
@@ -353,6 +367,7 @@ Main working tree (read-only source): {main_root}
 Branch created in this run: {yes_or_no}
 Discovery source and branch commit, if applicable: {plan_source_and_commit}
 Registro de ejecución: {activado_o_desactivado}
+{optional invocation ID and observability instructions for activities only}
 
 Use the explicit mode. For finalize_only, verify Step 2a first and go straight to Step 5. Stop with NEEDS_REVIEW if the selected commit, plan, branch or worktree state differs. For execute, apply Steps 2b, 4 and 5 in order. When a step requires a decision from the person, stop and report NEEDS_REVIEW, or PENDING_HUMAN for an @human task. Leave the task for the person. If an execution-mode session cannot dispatch task agents, stop with NEEDS_REVIEW and the reason "task-agent dispatch is unavailable".
 
@@ -412,6 +427,14 @@ Cada fichero de evento contiene una sola línea JSON con `aisy_execution: 1`, `k
 - Para cualquiera de los cierres, usa la identidad guardada en la sesión, aplica las comprobaciones del registro de nuevo y verifica por nombre que existe su fichero de inicio y que la ruta de cierre está libre. Crea `NNNN-end.json` con `event: "end"` solo si se confirmó el inicio en esa sesión. No recrees un inicio desaparecido ni vuelvas a intentar un cierre omitido o fallido.
 
 Los reintentos comparten el inicio de la primera ejecución. La recuperación de resultados, la revisión de lotes y sus correcciones, las tareas `[-]`, la adopción, la importación, la finalización y la limpieza carecen de eventos propios. Una interrupción abrupta puede dejar un inicio abierto.
+
+#### Optional invocation activity in Git
+
+The following signals go only to `Observe.ps1`. The two subscriptions are independent. Never inspect, create or change execution records for capture. Capture failures never affect v1. Include `exec` only from a v1 start this writer confirmed for that task in this session. Otherwise omit `exec` and keep sending verified activities. Recovery does not replay prior calls or results.
+
+- At the first Step 4b dispatch or interactive sequential Step 4a-bis handoff send one `task`, for example `{"event":"activity","invocation_id":"<id>","activity":"task","plan":"<v1 ID>","batch":1,"task":"T01","exec":3}`. Use the actual IDs. For a pending `@human` task in parallel or unattended mode send only `intervention`.
+- Send `retry` for an actual Step 4c retry, keeping the task identity. Link each agent call separately. A verified Step 2b staging retry is a distinct `retry` with its own `tool_call_id` when known. Neither consumes a review round.
+- After Step 4d verifies the result commit, send `artifact` with `artifact` set to `plan`, absolute `artifact_file`, `plan`, `batch`, `task`, verified `commit` and eligible `exec`. The committed task block determines its result. Count only newly verified work towards a partial delivery.
 
 #### Recover a pending correction or task result before dispatch
 
@@ -507,7 +530,7 @@ If you cannot finish, use STATUS: BLOCKED: {specific reason}. Give any evidence 
 **Before dispatching anything**, look at the task's tag. If it is `· @human` (write/migration/deletion on PROD or its hosting/database dashboard, the merge that triggers the deploy, go/no-go decisions, or reads only possible from a web dashboard):
 
 - Leave the task to the person.
-- In parallel mode, stop without processing or changing the task and return `FINAL_STATUS: PENDING_HUMAN` with its exact steps. The coordinator reports the pending action without updating the worktree. El worker no emite eventos para esa tarea.
+- In parallel mode, stop without processing or changing the task and return `FINAL_STATUS: PENDING_HUMAN` with its exact steps. The coordinator reports the pending action without updating the worktree. El worker no emite eventos v1 para esa tarea.
 - In sequential mode:
   - En modo interactivo con Git, emite el inicio del registro justo antes de presentar la acción a la persona, siguiendo las comprobaciones del registro opcional.
   - **Present the exact steps to the user** (the plan itself details them) and **pause**, waiting for their confirmation.
@@ -627,6 +650,8 @@ Count the committed starts in the active cycle before dispatching. Only start ro
 3. Accept exactly one explicit `VERDICT: PASS` or `VERDICT: CHANGES_REQUESTED` on the first line of the native final report. Allow the Markdown emphasis used in the native contract. A `PASS` can include non-blocking observations. An error, missing final response, contradictory report or `CHANGES_REQUESTED` without actionable blocking findings is `invalid`. Before recording the verdict, confirm the round-start commit is still present, the branch and clean worktree match the invocation, and any commits since round start affect only `<P>/progress.md` and preserve the exact round identity. If another change or unverified state intervened, preserve the worktree and stop. The persisted start counts on resumption and its stale verdict cannot authorize the new diff.
 4. Commit the outcome for the same round and references. Set `Estado: approved` only for `PASS`. On any other outcome keep `Estado: pending` if a round remains, otherwise set `Estado: blocked` and record the reason. Count rounds by persisted starts. An invalid result consumes its round. Before round 2 for `CHANGES_REQUESTED`, route corrections as below. The next invocation reviews the entire interval from the same base with its new candidate tip and requirements blob. A verified `PASS` advances the scheduler to the next lot.
 
+For capture, link the judge's `agent` activity to `plan`, `batch`, `cycle` and `round` from the committed start. Carry those fields through every signal for this round. After verifying the verdict commit, send one `review` with that `commit` and one `finding` per committed blocker with that `commit` and its positive `finding` ordinal in the report. The committed `progress.md` determines the verdict. Re-reading a round creates no new review.
+
 **Route corrections and record exhausted reviews**
 
 Attribute a finding to a `Txx` only when its requested behavior, the task scope and the committed changes identify one owner. For an attributable finding, give that task's agent the finding and the context in Step 4a for the actual task. For a lot-level finding, route it to the agent responsible for the affected files or requirement and give it the lot context. Choose an available implementation agent when the responsible profile is read-only. Leave `@human` changes for the person, with the same handoff as Step 4a-bis. Require the status and evidence from Step 4c. On re-entry, use a verified correction commit for the same finding and current history, or its committed `Corrección: sin cambios.` note from unattended mode, to avoid redispatch. Where a correction attempt leaves no change, continue to the remaining review if the worktree is clean and the report gives a concrete reason.
@@ -634,6 +659,8 @@ Attribute a finding to a `Txx` only when its requested behavior, the task scope 
 Verify the changes against the finding. Use `fix: {id} batch {N} cycle {C} round {R} finding {i}` with the finding's ordinal in the committed report. Require `<P>/plan.md` and `<P>/progress.md` unchanged in files, index and commit. In unattended mode use **Unattended commits** and stop on uncommitted changes at re-entry.
 
 In interactive Git runs, after verification and before staging, atomically create the **Interactive staging for Step 4d** record in the directory returned by `git -C <W> rev-parse --absolute-git-dir`. Alongside the plan, branch, correction baseline HEAD, approved changes, prior index and command, save the lot, cycle, round, finding ordinal and exact finding, verdict commit and `<P>/progress.md` blob at that commit, expected subject and initially empty add and commit attempts. Apply **Reconcile a correction** immediately and on resume.
+
+For capture, retain each finding's identity through routing. Send `correction` only for a verified fix, with its own `commit` and the original `finding` ordinal. Use `iteration` for a verified no-change attempt. On `finding` and `correction` include the affected `task` only for a verified owner. Set `reason` from documented evidence to `requirements`, `planning`, `implementation`, `verification`, `environment` or `unknown`. Include `source_invocation_id` only when the finding or fix proves the exact causal invocation. The affected task, file or reviewer alone cannot establish cause. Never send report text.
 
 **Reconcile a correction** (interactive Git only)
 
@@ -701,6 +728,8 @@ When `issue` is non-null, read the canonical `Source Issue:` URL from the commit
    ```
 
 4. For both newly created and reused PRs, verify the URL, repository, head, base, head commit and body. Confirm that GitHub reports the canonical issue in `closingIssuesReferences` when one is expected and that this delivery creates no unexpected closing links. Use the same repository and issue number for all comparisons. Report the PR URL and the issue that will close on merge, when applicable. If push, PR lookup, update, creation or verification fails, stop before the next operation. Report the exact failure and leave the worktree available.
+
+With capture active, after Step 5 verifies a new, reused or already merged PR, send `delivery` once for that `plan` with the verified head `commit` and numeric `pr`. Never claim delivery from a push alone. The orchestrator evaluates all selections after workers finish, including plans that could not start.
 
 #### 5c. Keep the execution worktree for PR review
 
