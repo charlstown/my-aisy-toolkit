@@ -1,0 +1,40 @@
+# Verificación
+
+## T02 · Actualización y reinstalación en Codex
+
+**Resultado del 20 de diciembre de 2026.** Ambos perfiles completos se aplicaron sin selector. Los inventarios vacío y parcial esperaron un número válido. Una sesión nueva cargó el lanzador reinstalado desde la revisión candidata. **El momento del anuncio varió en `ui-ux`**. En una actualización correcta, el primer mensaje que identificó el perfil fue el resumen final. En la repetición lo anunció antes de escribir.
+
+### Revisión y entorno
+
+- Candidata `d36e2c6b6eeea88212bd28a3495910519df1babd`. `git ls-remote origin refs/heads/main` devolvió `77929ceb80019e44928e7aae1f9751e17ae49cc9`. `git diff --quiet 77929ce d36e2c6 -- catalog.yaml ai-toolkit` salió con 0. El bootstrap fue el local candidato. Se descargaron el catálogo y los artefactos de `main`.
+- Windows PowerShell 5.1.26100.10248, Git 2.52.0.windows.1, Python 3.14.2 y Codex CLI 0.179.0 con `gpt-6.2-sol`. Se ejecutó una vez `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-install-matrix.ps1`. Salió con 0 y comunicó 59 instalaciones verificadas entre Claude y Codex, ambos perfiles y `utils`, además de la fuente y los pasos de instalación de instrucciones.
+- Repositorios independientes de `git init` bajo un directorio temporal. Se usó `codex app-server --stdio` con hilos efímeros y respuestas programadas por el canal conversacional. El cliente conservó su autenticación habitual. Las herramientas de las sesiones recibieron `HOME`, `USERPROFILE` y `CODEX_HOME` de ensayo. Se deshabilitó la skill personal solo en esos procesos y se registró la raíz de skills de ensayo con `skills/extraRoots/set`. No se copiaron ni enlazaron credenciales.
+
+### Adopción del lanzador
+
+1. Se extrajo con `git cat-file blob` el contenido literal de la plantilla de Codex de `77929ce:setup-ai.md` y se instaló como punto de partida en `~/.codex/skills/aisy-setup-ai/SKILL.md` del HOME de ensayo. En un repositorio de instalación separado se ejecutó el `setup-ai.md` de `d36e2c6` sin descargar otro bootstrap.
+2. El operador de prueba respondió `2` para Codex CLI y `1` para `default`. Al llegar al paso 6, comprobó la ruta de ensayo y que el archivo anterior conservaba sus bytes y fecha de modificación. Entonces autorizó expresamente la reinstalación. Los 20 destinos del proyecto coincidieron con sus fuentes y el lanzador pasó de 10 052 a 11 002 bytes, idénticos a la plantilla candidata sin las vallas Markdown.
+3. En cada actualización, `skills/list` con recarga forzada mostró la ruta de ensayo como única copia habilitada de `aisy-setup-ai` en ámbito `user`. El bloque nativo `<skill>` de `rawResponseItem/completed` incluyó esa ruta y el texto literal candidato. El lanzador mantuvo bytes y fecha de modificación durante las actualizaciones.
+
+### Pruebas de actualización
+
+Se envió `$aisy-setup-ai actualiza a la última versión` en una sesión nueva por repositorio. Se cotejaron las rutas y SHA-256 de todos los archivos de trabajo, excluyendo `.git`, contra los blobs de `git cat-file --batch`. Los recuentos finales incluyen tres utilidades, seis agentes y `AGENTS.md`.
+
+| Inventario inicial | Decisión observada | Resultado cotejado |
+|---|---|---|
+| 10 skills base y 6 agentes, `implement-feature` de `3091534`, utilidad `digest` y `.agents/skills/terceros/extra.txt` | Anunció `default` antes de escribir y continuó sin preguntar. | 20/20 destinos. Actualizó `aisy-implement-feature`, creó dos utilidades y `AGENTS.md`. El archivo externo conservó su contenido. |
+| 12 skills y 6 agentes, `ui-spec` de `f1f3e2e` | Aplicó `ui-ux` sin preguntar. En una ejecución solo lo nombró al final. En otra anunció «El inventario coincide exactamente con el perfil `ui-ux`» mientras seguían presentes los 18 archivos originales y la versión antigua. | 22/22 destinos en ambas ejecuciones. Actualizó `aisy-ui-spec`, creó tres utilidades y `AGENTS.md`. |
+| Vacío | Mostró los dos perfiles con sus rutas. Rechazó `9`, volvió a preguntar y esperó `1`. | 0 archivos antes de cada respuesta. Después creó 20/20 destinos de `default`. |
+| 10 skills base, 6 agentes y solo `aisy-ui-spec` de las dos exclusivas | Mostró los dos perfiles con sus rutas. Rechazó `9`, volvió a preguntar y esperó `2`. | Las 17 rutas, hashes y fechas de modificación seguían iguales antes de cada respuesta. Después completó 22/22 destinos de `ui-ux`, incluida `aisy-clarify-uix`. |
+
+| Archivo | SHA-256 anterior | SHA-256 final |
+|---|---|---|
+| Lanzador de Codex | `1101fe775db40e37093ae181ed38d294243590fbefa48aaf3f2798d99d551fa3` | `8e4892612eb6c7e1bfbc7f2f99d9d48ab119a721b052f644269738c204805d95` |
+| `aisy-implement-feature/SKILL.md` | `78b40b77da6e53e1c735577c2566bf1452b7be7a52929cd0302d14b72ca418e0` | `953affc67013cbb71098b0202ed610915a01fc301c9ee4edbedda4c95f886471` |
+| `aisy-ui-spec/SKILL.md` | `d2e801d4e37df6a514af3fcad6ebcfdc2cf16a48f13b006dd138878e86ac7a48` | `00fa90adea63f62ae3b7720672a8d8e0c0025472914269a15fe6d69ec472ccd7` |
+
+### Límites del ensayo
+
+- Las preguntas de los controles solicitaron únicamente el número. No incluyeron la invitación a responder con palabras propias. Se probaron respuestas numéricas válidas e inválidas.
+- En Windows, `workspace-write` permitió el bootstrap y el caso vacío. En repositorios con `.agents` existente, los dos perfiles se anunciaron antes de escribir y el parcial esperó la selección, pero el entorno denegó los cambios de skills. Se reprodujo el error «Acceso denegado» con `command/exec` y `Set-Content` en otra carpeta `.agents/skills` de prueba. Los resultados completos de esos tres casos corresponden a repositorios nuevos con `danger-full-access`.
+- El canal asíncrono de preguntas no respondió en la primera prueba del bootstrap. Se utilizó el diálogo previsto. Tras una reinstalación correcta, el controlador de prueba volvió a comprobar por error la condición previa al leer el resumen. Se verificaron los bytes por separado y se repitió la adopción en otro HOME desechable, con la comprobación limitada al momento anterior a la autorización. Esa segunda instalación también sirvió para repetir la actualización de `ui-ux`.
