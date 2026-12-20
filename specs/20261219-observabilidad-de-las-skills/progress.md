@@ -35,7 +35,8 @@ Evidencia: [T04](plan.md)
 Tareas: T01, T02, T03, T04
 Base: dfd7f63bbca02aa4ece791a09e8775a401c134f1
 Ciclo: 1
-Estado: pending
+Estado: blocked
+Motivo: Agotadas dos rondas. T01 debe excluir credenciales tras separadores y cotejar la selección con la evidencia del plan.
 
 #### Ronda 1
 
@@ -50,4 +51,7 @@ Resultado: CHANGES_REQUESTED
 
 Punta: 318bcf01cb5a1f800463844bcdc9b8bb010045fd
 Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+1. T01 · Observe.ps1:36–41,294–307,375–383 · FR-008. session_id y plan conservan una credencial sintética glpat- tras s: o tras la fecha del plan. Filtrar estos patrones después de separadores y comprobar su ausencia en el JSONL en basic y diagnostic.
+2. T01 · Observe.ps1:409–445 · FR-002 y FR-003. aisy-plan-feature acepta el cierre de un plan distinto de la selección registrada. Exigir la pareja baseline/artifact de la selección para completed y partial. Probar selecciones coincidentes y contradictorias y el plan sin cambios en verify-observability.ps1:552–592.
