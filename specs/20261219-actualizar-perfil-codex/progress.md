@@ -41,3 +41,9 @@ Resultado: CHANGES_REQUESTED
 2. T01 a T03 — `setup-ai.md:190,197`, `specs/tech-spec.md:104` y `verification.md:38`. El selector exige un número, mientras que la instrucción general invita a responder con palabras propias. En ambos controles faltó esa invitación. Hacerla explícita en la pregunta y en cada reintento, aceptar una respuesta libre que identifique inequívocamente una opción mostrada y volver a preguntar si falta o resulta ambigua. Conservar la espera sin escrituras. Alinear la especificación técnica y verificar una elección por nombre y otra numérica tras una respuesta inválida.
 
 Actualizar la evidencia y la justificación de F3.10 tras repetir las pruebas corregidas.
+
+#### Ronda 2
+
+Punta: f9f655b5d3a7598687145338914004c124b8d1e7
+Requisitos: f881f0ba083a905c7bae89c906150b720eedef4c
+Resultado: in_progress
