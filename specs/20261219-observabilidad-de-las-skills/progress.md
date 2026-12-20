@@ -45,3 +45,9 @@ Resultado: CHANGES_REQUESTED
 
 1. T01 · Observe.ps1:36–41,375–382 · FR-008. Se conserva en claro una etiqueta con prefijo de credencial glpat- en session_id y tool_call_id. Reforzar el filtrado de identificadores sensibles y añadir a verify-observability.ps1 una prueba de ausencia de ese formato sintético en el JSONL en ambos niveles de captura.
 2. T01 · Observe.ps1:391–439 · FR-002. Dos selecciones de aisy-specify-feature y una entrega acreditada permiten el cierre completo. Exigir cobertura de todas las selecciones registradas para completed y conservar partial para un subconjunto verificado. Añadir a verify-observability.ps1 los casos de cobertura parcial y completa.
+
+#### Ronda 2
+
+Punta: 318bcf01cb5a1f800463844bcdc9b8bb010045fd
+Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
+Resultado: in_progress
