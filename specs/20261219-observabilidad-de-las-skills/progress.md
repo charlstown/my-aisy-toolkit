@@ -29,3 +29,16 @@ Resumen: Se añadieron seis casos con el escritor real en directorios aislados p
 Evidencia: [T04](plan.md)
 
 ## Lotes
+
+### Lote 1
+
+Tareas: T01, T02, T03, T04
+Base: dfd7f63bbca02aa4ece791a09e8775a401c134f1
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: b887ccb4bbc4a9e626900d153b4e7f23d9ddcee5
+Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
+Resultado: in_progress
