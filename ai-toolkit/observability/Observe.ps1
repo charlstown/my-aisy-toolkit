@@ -253,8 +253,10 @@ function Add-ArtifactEvidence($Record, $File, [string] $Root) {
     $relative = $path.Substring($prefix.Length).ToLowerInvariant()
     $kind = $Record.artifact
     if ($kind -in @('plan', 'requirements')) {
-        if (-not $Record.plan -or $relative -notmatch "^specs\\[^\\]+\\$kind\.md\z") { throw 'wrong artifact' }
-        if ($kind -eq 'requirements' -and $relative -ne "specs\$($Record.plan)\requirements.md") {
+        if (-not $Record.plan -or $relative -notmatch "^specs\\([^\\]+)\\$kind\.md\z") { throw 'wrong artifact' }
+        $folder = $Matches[1]
+        # Only a migrated plan may live under an older numbered folder instead of its v1 ID.
+        if ($folder -ne $Record.plan -and ($kind -ne 'plan' -or $folder -notmatch '^(?![0-9]{8}-)[0-9]+-.+\z')) {
             throw 'wrong feature'
         }
     } elseif ($kind -ne 'document' -and [IO.Path]::GetFileName($path) -ne "$kind.md") {
@@ -274,8 +276,11 @@ function Add-ArtifactEvidence($Record, $File, [string] $Root) {
         if (-not $bytes.Length) { throw 'empty artifact' }
         if ($kind -eq 'plan') {
             $header = $encoding.GetString($bytes).TrimStart([char] 0xFEFF) -split '(?m)^---\r?$', 3
-            if ($header.Length -ne 3 -or $header[0] -cne '' -or
-                $header[1] -cnotmatch "(?m)^id: $($Record.plan)\r?$") { throw 'wrong plan' }
+            if ($header.Length -ne 3 -or $header[0] -cne '' -or $header[1] -cnotmatch '(?m)^aisy_plan: 1\r?$' -or
+                $header[1] -cnotmatch "(?m)^id: $($Record.plan)\r?$" -or
+                $header[1] -notmatch "(?m)^requirements: specs/$([regex]::Escape($folder))/requirements\.md\r?$") {
+                throw 'wrong plan'
+            }
         }
     }
     $Record['artifact_sha256'] = Get-Sha256 $bytes
@@ -393,7 +398,8 @@ function New-InvocationRecord($Event, $Config, [string] $Root, [string] $GitDire
 # admits updates. A worker may send activity from another worktree, only the origin can close.
 function Test-InvocationTransition($Record, [string] $Directory, [string] $Key) {
     $start = $null
-    $pendingPlans = [Collections.Generic.HashSet[string]]::new()
+    $selections = @{}
+    $deliveries = @{}
     $baselines = @{}
     $artifacts = @{}
     $checkFiles = $Record.outcome -in @('completed', 'partial')
@@ -409,10 +415,18 @@ function Test-InvocationTransition($Record, [string] $Directory, [string] $Key) 
                 if ($start) { return $false }
                 $start = $item
             }
-            if ($checkFiles -and $item.event -ceq 'activity' -and $item.activity -ceq 'selection') {
-                [void] $pendingPlans.Add($item.plan)
+            if (-not $checkFiles -or $item.event -cne 'activity') { continue }
+            # Rotated segments can be read in any order. Keep the first selection and last delivery per ID.
+            $plan = [string] $item.plan
+            if ($item.activity -ceq 'selection' -and
+                (-not $selections[$plan] -or $item.observed_at -clt $selections[$plan])) {
+                $selections[$plan] = $item.observed_at
             }
-            if ($checkFiles -and $item.event -ceq 'activity' -and $item.artifact_id) {
+            if ($item.activity -ceq 'delivery' -and
+                (-not $deliveries[$plan] -or $item.observed_at -cgt $deliveries[$plan])) {
+                $deliveries[$plan] = $item.observed_at
+            }
+            if ($item.artifact_id) {
                 $id = "$($item.worktree_id)|$($item.plan)|$($item.artifact)|$($item.artifact_id)"
                 if ($item.activity -ceq 'baseline' -and
                     (-not $baselines[$id] -or $item.observed_at -clt $baselines[$id].observed_at)) {
@@ -436,16 +450,19 @@ function Test-InvocationTransition($Record, [string] $Directory, [string] $Key) 
     # a before/after pair for this invocation and file, so an old document cannot prove completion.
     $kind = @{'aisy-plan-feature' = 'plan'; 'aisy-specify-feature' = 'requirements'}[$start.skill]
     if (-not $kind) { return $true }
+    # Planning selects one plan. Specification can deliver a subset, but every claimed delivery
+    # must match a selected feature and follow its own verified change.
+    if ($kind -eq 'plan' -and $selections.Count -ne 1) { return $false }
+    if ($Record.outcome -eq 'completed' -and $selections.Count -ne $deliveries.Count) { return $false }
     foreach ($id in $artifacts.Keys) {
         $item = $artifacts[$id]
-        if ($item.artifact -cne $kind) { continue }
+        if ($item.artifact -cne $kind -or -not $selections[$item.plan] -or -not $deliveries[$item.plan]) { continue }
         $before = $baselines[$id]
-        if ($before -and $before.observed_at -clt $item.observed_at -and
+        if ($before -and $selections[$item.plan] -clt $before.observed_at -and
+            $before.observed_at -clt $item.observed_at -and $item.observed_at -clt $deliveries[$item.plan] -and
             ($before.absent -or $before.artifact_sha256 -cne $item.artifact_sha256)) {
-            if ($kind -eq 'plan') { return $true }
-            # Each selected feature needs its own verified requirements. Unrelated files do not count.
-            if (-not $pendingPlans.Remove($item.plan)) { continue }
-            if ($Record.outcome -eq 'partial' -or $pendingPlans.Count -eq 0) { return $true }
+            $deliveries.Remove($item.plan)
+            if ($deliveries.Count -eq 0) { return $true }
         }
     }
     return $false

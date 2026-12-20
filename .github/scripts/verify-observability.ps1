@@ -186,6 +186,14 @@ function Write-Text([string] $Path, [string] $Text) {
   [IO.File]::WriteAllText($Path, $Text, $utf8)
 }
 
+function Write-TestPlan([string] $File, [string] $Plan) {
+  $folder = Split-Path -Leaf (Split-Path -Parent $File)
+  $dot = [char] 0x00B7
+  Write-Text $File (@('---', 'aisy_plan: 1', "id: $Plan", "title: 'f01-Sample'", "requirements: specs/$folder/requirements.md",
+    'issue: null', 'roadmap: null', "branch: $Plan", 'depends_on: []', '---', "# Plan $dot f01-Sample",
+    "## Batch 1 $dot Sample", "- [ ] T01 $dot Update specs: document the $marker change.") -join "`n")
+}
+
 # Runs Set-Observability.ps1 in a repository and checks its exit code. Returns its output.
 function Invoke-Installer([string] $Directory, [string] $Action, [string] $Runtime, [int] $ExitCode = 0, [switch] $Worktree) {
   $info = [Diagnostics.ProcessStartInfo]::new()
@@ -557,19 +565,21 @@ try {
     $document = @{ event = 'activity'; plan = $plan; artifact = 'plan'; artifact_file = $file }
     $end = @{ event = 'end'; outcome = 'completed'; evidence = 'verified' }
     $author = Invoke-Signal $repo 'codex' $start -ExpectId
+    Invoke-Signal $repo 'codex' @{ event = 'activity'; invocation_id = $author; activity = 'selection'; plan = $plan }
     Invoke-Signal $repo 'codex' ($document + @{ invocation_id = $author; activity = 'baseline' })
-    $dot = [char] 0x00B7
-    Write-Text $file (@('---', 'aisy_plan: 1', "id: $plan", "title: 'f01-Sample'", "requirements: specs/$plan/requirements.md",
-      'issue: null', 'roadmap: null', "branch: $plan", 'depends_on: []', '---', "# Plan $dot f01-Sample",
-      "## Batch 1 $dot Sample", "- [ ] T01 $dot Update specs: document the $marker change.") -join "`n")
+    Write-TestPlan $file $plan
     Invoke-Signal $repo 'codex' ($document + @{ invocation_id = $author; activity = 'artifact' })
+    Invoke-Signal $repo 'codex' @{ event = 'activity'; invocation_id = $author; activity = 'delivery'; plan = $plan }
     Invoke-Signal $repo 'codex' ($end + @{ invocation_id = $author })
 
     # A later invocation sees the same file before and after. The first baseline belongs to the author.
     $later = Invoke-Signal $repo 'codex' $start -ExpectId
+    Invoke-Signal $repo 'codex' @{ event = 'activity'; invocation_id = $later; activity = 'selection'; plan = $plan }
     Invoke-Signal $repo 'codex' ($document + @{ invocation_id = $later; activity = 'baseline' })
     Invoke-Signal $repo 'codex' ($document + @{ invocation_id = $later; activity = 'artifact' })
+    Invoke-Signal $repo 'codex' @{ event = 'activity'; invocation_id = $later; activity = 'delivery'; plan = $plan }
     Invoke-Signal $repo 'codex' ($end + @{ invocation_id = $later })
+    Invoke-Signal $repo 'codex' @{ event = 'end'; invocation_id = $later; outcome = 'partial'; evidence = 'verified' }
 
     $records = @(Get-LogRecords $repo)
     $before = @($records | Where-Object { $_.activity -eq 'baseline' -and $_.invocation_id -ceq $author })[0]
@@ -591,6 +601,70 @@ try {
     Assert-True (-not (Get-LogText $repo).Contains($marker)) 'no document contents'
   }
 
+  $plan = '20261219-sample'
+  $other = '20261219-other'
+  foreach ($scenario in @(
+    @{ name = 'different selection'; selected = $other; delivered = $plan }
+    @{ name = 'missing selection'; delivered = $plan }
+    @{ name = 'conflicting selections'; selected = @($plan, $other); delivered = $plan }
+    @{ name = 'different delivery'; selected = $plan; delivered = $other }
+    @{ name = 'missing delivery'; selected = $plan }
+    @{ name = 'another dated folder'; selected = $plan; delivered = $plan; folder = $other }
+    @{ name = 'unrelated folder'; selected = $plan; delivered = $plan; folder = 'other' }
+  )) {
+    Test-Case "planner refuses completed and partial with $($scenario.name)" {
+      $repo = New-Repo
+      $id = Invoke-Signal $repo 'codex' @{ event = 'start'; skill = 'aisy-plan-feature' } -ExpectId
+      $activity = @{ event = 'activity'; invocation_id = $id }
+      foreach ($selected in $scenario.selected) {
+        Invoke-Signal $repo 'codex' ($activity + @{ activity = 'selection'; plan = $selected })
+      }
+      $folder = if ($scenario.folder) { $scenario.folder } else { $plan }
+      $file = Join-Path $repo.Root "specs\$folder\plan.md"
+      $document = $activity + @{ plan = $plan; artifact = 'plan'; artifact_file = $file }
+      Invoke-Signal $repo 'codex' ($document + @{ activity = 'baseline' })
+      Write-TestPlan $file $plan
+      Invoke-Signal $repo 'codex' ($document + @{ activity = 'artifact' })
+      if ($scenario.delivered) {
+        Invoke-Signal $repo 'codex' ($activity + @{ activity = 'delivery'; plan = $scenario.delivered })
+      }
+      foreach ($outcome in 'completed', 'partial') {
+        Invoke-Signal $repo 'codex' @{ event = 'end'; invocation_id = $id; evidence = 'verified'; outcome = $outcome }
+        $records = @(Get-LogRecords $repo)
+        Assert-Equal 0 @($records | Where-Object { $_.event -eq 'end' }).Count "unproved $outcome"
+      }
+      $selections = @($records | Where-Object { $_.activity -eq 'selection' })
+      $deliveries = @($records | Where-Object { $_.activity -eq 'delivery' })
+      $pair = @($records | Where-Object { $_.artifact_id })
+      Assert-Equal ($scenario.selected -join ',') ($selections.plan -join ',') 'recorded selection'
+      Assert-Equal ($scenario.delivered -join ',') ($deliveries.plan -join ',') 'recorded delivery'
+      if ($scenario.folder) {
+        Assert-Equal 0 $pair.Count 'wrong plan folder excluded'
+      } else {
+        Assert-Equal 'baseline,artifact' ($pair.activity -join ',') 'valid pair present'
+        Assert-Equal "$plan,$plan" ($pair.plan -join ',') 'document identity'
+      }
+    }
+  }
+
+  Test-Case 'planner can close partial after changing the selected v1 plan in its historical folder' {
+    $repo = New-Repo
+    $file = Join-Path $repo.Root 'specs\005-legacy\plan.md'
+    Write-TestPlan $file $plan
+    $id = Invoke-Signal $repo 'codex' @{ event = 'start'; skill = 'aisy-plan-feature' } -ExpectId
+    $activity = @{ event = 'activity'; invocation_id = $id; plan = $plan }
+    Invoke-Signal $repo 'codex' ($activity + @{ activity = 'selection' })
+    $document = $activity + @{ artifact = 'plan'; artifact_file = $file }
+    Invoke-Signal $repo 'codex' ($document + @{ activity = 'baseline' })
+    [IO.File]::AppendAllText($file, "`n  - Check: Verify the new behavior.", $utf8)
+    Invoke-Signal $repo 'codex' ($document + @{ activity = 'artifact' })
+    Invoke-Signal $repo 'codex' ($activity + @{ activity = 'delivery' })
+    Invoke-Signal $repo 'codex' @{ event = 'end'; invocation_id = $id; outcome = 'partial'; evidence = 'verified' }
+    $records = @(Get-LogRecords $repo)
+    Assert-Equal 'selection,baseline,artifact,delivery' (@($records | Where-Object { $_.activity }).activity -join ',') 'plan evidence'
+    Assert-Equal 'partial' $records[-1].outcome 'changed historical plan'
+  }
+
   Test-Case 'specification can close partially with one of two selected features and complete only with both' {
     foreach ($outcome in 'partial', 'completed') {
       $repo = New-Repo @{ enabled = $true; rotationBytes = 1 }
@@ -607,6 +681,10 @@ try {
         if ($outcome -eq 'partial' -and $plan -eq $plans[1]) { continue }
         Write-Text $file "# Requirements for $plan"
         Invoke-Signal $repo 'codex' ($document + @{ activity = 'artifact' })
+        if ($outcome -eq 'partial') {
+          Invoke-Signal $repo 'codex' @{ event = 'end'; invocation_id = $id; evidence = 'verified'; outcome = 'partial' }
+          Assert-Equal 0 @(Get-LogRecords $repo | Where-Object { $_.event -eq 'end' }).Count 'requirements not delivered yet'
+        }
         Invoke-Signal $repo 'codex' ($activity + @{ activity = 'delivery'; plan = $plan })
       }
 
