@@ -12,6 +12,7 @@ depends_on: []
 # Plan · f09-Profundidad de aclaración y elección del siguiente paso
 
 Spec alignment: required
+Batch review: required
 
 [Requisitos](requirements.md) y [decisiones de continuidad](design.md). F3.12 integra la selección del siguiente paso y la profundidad de aclaración. Ambas se prueban en el mismo recorrido. Se modifica la fuente compartida en `ai-toolkit/skills/<skill>/SKILL.md`. Se mantienen los identificadores, las rutas de `catalog.yaml` y la distribución de los perfiles.
 
