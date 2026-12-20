@@ -1,6 +1,6 @@
 # Exercises the real observability writer (normalization, sanitization, storage) and activation script
 # (Set-Observability.ps1) in isolated directories. Needs git.
-# Each event runs ai-toolkit/observability/Observe.ps1 as a child process with synthetic stdin, like a hook.
+# Each hook or skill signal runs ai-toolkit/observability/Observe.ps1 as a child process with synthetic stdin.
 # Per-session invocation by Claude Code / Codex and runtime failure isolation are verified manually.
 # Run with: powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-observability.ps1
 
@@ -58,11 +58,12 @@ function New-Repo($Config = @{ enabled = $true }) {
   return [pscustomobject]@{ Root = $path; Script = $copy; Logs = (Join-Path $directory 'logs') }
 }
 
-function Start-Observer($Repo, [string] $Runtime) {
+function Start-Observer($Repo, [string] $Runtime, [switch] $Invocation) {
   $info = [Diagnostics.ProcessStartInfo]::new()
   $info.FileName = $powershell
   $info.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$($Repo.Script)`" -Runtime $Runtime"
-  if ($Runtime -eq 'claude') { $info.Arguments += " -Project `"$($Repo.Root)`"" }
+  if ($Invocation) { $info.Arguments += ' -Invocation' }
+  elseif ($Runtime -eq 'claude') { $info.Arguments += " -Project `"$($Repo.Root)`"" }
   $info.WorkingDirectory = $Repo.Root
   return Start-Hook $info
 }
@@ -95,21 +96,31 @@ function Send-Payload($Observer, $Payload) {
   }
 }
 
-# Every invocation must exit 0 with empty stdout and stderr: runtimes can feed hook output to the model.
-function Wait-Observer($Observer) {
+# Only a persisted explicit start may print anything. Hook output can reach the model.
+function Wait-Observer($Observer, [switch] $ExpectId) {
   if (-not $Observer.Process.WaitForExit(60000)) {
     $Observer.Process.Kill()
     throw 'Observe.ps1 did not finish within 60 s'
   }
   Assert-Equal 0 $Observer.Process.ExitCode 'exit code'
-  Assert-Equal '' $Observer.Output.Result 'stdout must stay empty'
   Assert-Equal '' $Observer.Errors.Result 'stderr must stay empty'
+  if ($ExpectId) {
+    Assert-True ($Observer.Output.Result -cmatch '^[0-9a-f]{32}\r?\n\z') 'start must return just its invocation ID'
+    return $Observer.Output.Result.TrimEnd()
+  }
+  Assert-Equal '' $Observer.Output.Result 'stdout must stay empty'
 }
 
 function Invoke-Observer($Repo, [string] $Runtime, $Payload) {
   $observer = Start-Observer $Repo $Runtime
   Send-Payload $observer $Payload
   Wait-Observer $observer
+}
+
+function Invoke-Signal($Repo, [string] $Runtime, $Payload, [switch] $ExpectId) {
+  $observer = Start-Observer $Repo $Runtime -Invocation
+  Send-Payload $observer $Payload
+  Wait-Observer $observer -ExpectId:$ExpectId
 }
 
 function Get-LogFiles($Repo) {
@@ -124,6 +135,10 @@ function Get-LogText($Repo) {
 
 function Read-Records([string] $Path) {
   foreach ($line in [IO.File]::ReadAllLines($Path, $utf8)) { $line | ConvertFrom-Json }
+}
+
+function Get-LogRecords($Repo) {
+  Get-LogFiles $Repo | ForEach-Object { Read-Records $_.FullName }
 }
 
 # Runs one event in its own repository and returns the single record it must produce.
@@ -449,6 +464,200 @@ try {
     Invoke-Observer $repo 'codex' @{ hook_event_name = 'PostToolUseFailure'; session_id = 's-x' }
     Invoke-Observer $repo 'claude' "{ not json $marker"
     Assert-Equal 0 @(Get-LogFiles $repo).Count 'log file count'
+  }
+
+  # --- Explicit skill invocations ---
+
+  $invocationFields = $envelope + @('worktree_id', 'invocation_id')
+
+  Test-Case 'two concurrent starts in one Codex turn keep separate activity and functional outcomes' {
+    $repo = New-Repo
+    $file = Join-Path $repo.Root '.agents\skills\aisy-implement-feature\SKILL.md'
+    Write-Text $file "---`nname: aisy-implement-feature`n---`n$marker"
+    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    $turn = @{ session_id = 's-shared'; execution_id = 't-shared' }
+    $start = $turn + @{ event = 'start'; skill = 'aisy-implement-feature'; skill_file = $file }
+    $writers = @(1..2 | ForEach-Object { Start-Observer $repo 'codex' -Invocation })
+    foreach ($writer in $writers) { Send-Payload $writer $start }
+    $first, $second = foreach ($writer in $writers) { Wait-Observer $writer -ExpectId }
+    Assert-True ($first -cne $second) 'each start gets its own ID'
+
+    Invoke-Signal $repo 'codex' ($turn + @{ event = 'activity'; invocation_id = $first
+      activity = 'tool'; tool_call_id = 'call-1' })
+    Invoke-Signal $repo 'codex' ($turn + @{ event = 'activity'; activity = 'tool'; tool_call_id = 'unlinked' })
+    Invoke-Observer $repo 'codex' @{ hook_event_name = 'PostModelRequest'; session_id = 's-shared'
+      turn_id = 't-shared'; status = 'completed'; token_usage = @{ output_tokens = 13 } }
+    Invoke-Signal $repo 'codex' @{ event = 'end'; invocation_id = $second; outcome = 'unknown' }
+    Invoke-Signal $repo 'codex' @{ event = 'end'; invocation_id = $first; outcome = 'blocked'; evidence = 'intervention' }
+
+    $records = @(Get-LogRecords $repo)
+    Assert-Equal 6 $records.Count 'two starts, one linked activity, one hook and two ends'
+    $hook = @($records | Where-Object { $_.event -eq 'PostModelRequest' })[0]
+    Assert-Fields $hook ($envelope + @('session_id', 'execution_id', 'outcome', 'tokens')) 'native request stays unattributed'
+    Assert-Equal 1 $hook.schema_version 'hook schema'
+    Assert-Equal 'completed' $hook.outcome 'technical outcome'
+    Assert-Equal 13 $hook.tokens.output_tokens 'native usage'
+    $blocked = @($records | Where-Object { $_.invocation_id -ceq $first })
+    $unknown = @($records | Where-Object { $_.invocation_id -ceq $second })
+    Assert-Equal 'start,activity,end' ($blocked.event -join ',') 'first invocation'
+    Assert-Equal 'start,end' ($unknown.event -join ',') 'second invocation'
+    foreach ($record in ($blocked + $unknown)) {
+      Assert-Equal 2 $record.schema_version 'explicit schema'
+      Assert-Equal 'codex' $record.runtime 'runtime'
+      Assert-Equal $blocked[0].worktree_id $record.worktree_id 'same worktree'
+    }
+    Assert-True ($blocked[0].worktree_id -cmatch '^[0-9a-f]{64}$') 'opaque worktree identity'
+    foreach ($record in @($blocked[0], $unknown[0])) {
+      Assert-Fields $record ($invocationFields + @('session_id', 'execution_id', 'skill', 'skill_sha256')) 'start fields'
+      Assert-Equal 's-shared' $record.session_id 'same session'
+      Assert-Equal 't-shared' $record.execution_id 'same turn'
+      Assert-Equal 'aisy-implement-feature' $record.skill 'same skill'
+      Assert-Equal $hash $record.skill_sha256 'same effective copy'
+    }
+    Assert-Equal 'tool' $blocked[1].activity 'activity kind'
+    Assert-Equal 'call-1' $blocked[1].tool_call_id 'only the linked call'
+    Assert-Equal 'blocked' $blocked[2].outcome 'functional outcome'
+    Assert-Equal 'intervention' $blocked[2].evidence 'blocked for human input'
+    Assert-Fields $unknown[1] ($invocationFields + @('outcome')) 'no invented evidence'
+    Assert-Equal 'unknown' $unknown[1].outcome 'no outcome inferred from a successful model request'
+  }
+
+  Test-Case 'the pinned version follows the loaded bytes and an update preserves earlier fingerprints' {
+    $file = Join-Path $tempRoot "$marker profile\aisy-digest\SKILL.md"
+    Write-Text $file "---`r`nname: aisy-digest`r`n---`r`n$marker"
+    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    $repo = New-Repo @{ enabled = $true; releases = @(@{ skill = 'aisy-digest'; sha256 = $hash; version = 'v1.2.3' }) }
+    $start = @{ event = 'start'; skill = 'aisy-digest'; skill_file = $file
+      skill_sha256 = $hash; toolkit_version = 'v9.9.9' }
+    $original = Invoke-Signal $repo 'codex' $start -ExpectId
+    [IO.File]::AppendAllText($file, 'local change', $utf8)
+    $changedHash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    $changed = Invoke-Signal $repo 'codex' $start -ExpectId
+    Write-Text $file "---`nname: aisy-for-dummies`n---`n$marker"
+    $mismatch = Invoke-Signal $repo 'codex' $start -ExpectId
+
+    $records = @(Get-LogRecords $repo)
+    Assert-Equal 3 $records.Count 'three starts'
+    $official = @($records | Where-Object { $_.invocation_id -ceq $original })[0]
+    $local = @($records | Where-Object { $_.invocation_id -ceq $changed })[0]
+    $unverified = @($records | Where-Object { $_.invocation_id -ceq $mismatch })[0]
+    Assert-Equal $hash $official.skill_sha256 'historical bytes'
+    Assert-Equal 'v1.2.3' $official.toolkit_version 'version from the matching pin'
+    Assert-Equal $changedHash $local.skill_sha256 'local bytes override caller claims'
+    Assert-Fields $local ($invocationFields + @('skill', 'skill_sha256')) 'no pin for local changes'
+    Assert-Fields $unverified ($invocationFields + @('skill')) 'wrong skill header leaves version unknown'
+    Assert-True (-not (Get-LogText $repo).Contains($marker)) 'no skill path or content'
+  }
+
+  Test-Case 'only the planner that generated a plan can close as verified across rotated segments' {
+    $repo = New-Repo @{ enabled = $true; rotationBytes = 1 }
+    $plan = '20261219-sample'
+    $file = Join-Path $repo.Root "specs\$plan\plan.md"
+    $start = @{ event = 'start'; skill = 'aisy-plan-feature' }
+    $document = @{ event = 'activity'; plan = $plan; artifact = 'plan'; artifact_file = $file }
+    $end = @{ event = 'end'; outcome = 'completed'; evidence = 'verified' }
+    $author = Invoke-Signal $repo 'codex' $start -ExpectId
+    Invoke-Signal $repo 'codex' ($document + @{ invocation_id = $author; activity = 'baseline' })
+    $dot = [char] 0x00B7
+    Write-Text $file (@('---', 'aisy_plan: 1', "id: $plan", "title: 'f01-Sample'", "requirements: specs/$plan/requirements.md",
+      'issue: null', 'roadmap: null', "branch: $plan", 'depends_on: []', '---', "# Plan $dot f01-Sample",
+      "## Batch 1 $dot Sample", "- [ ] T01 $dot Update specs: document the $marker change.") -join "`n")
+    Invoke-Signal $repo 'codex' ($document + @{ invocation_id = $author; activity = 'artifact' })
+    Invoke-Signal $repo 'codex' ($end + @{ invocation_id = $author })
+
+    # A later invocation sees the same file before and after. The first baseline belongs to the author.
+    $later = Invoke-Signal $repo 'codex' $start -ExpectId
+    Invoke-Signal $repo 'codex' ($document + @{ invocation_id = $later; activity = 'baseline' })
+    Invoke-Signal $repo 'codex' ($document + @{ invocation_id = $later; activity = 'artifact' })
+    Invoke-Signal $repo 'codex' ($end + @{ invocation_id = $later })
+
+    $records = @(Get-LogRecords $repo)
+    $before = @($records | Where-Object { $_.activity -eq 'baseline' -and $_.invocation_id -ceq $author })[0]
+    Assert-Equal $true $before.absent 'plan initially absent'
+    Assert-True ($before.artifact_id -cmatch '^[0-9a-f]{64}$') 'opaque document identity'
+    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    $proofs = @($records | Where-Object { $_.artifact_sha256 })
+    Assert-Equal 3 $proofs.Count 'new artifact, then unchanged baseline and artifact'
+    foreach ($proof in $proofs) {
+      Assert-Equal $hash $proof.artifact_sha256 'actual plan bytes'
+      Assert-Equal $before.artifact_id $proof.artifact_id 'same document'
+    }
+    $ends = @($records | Where-Object { $_.event -eq 'end' })
+    Assert-Equal 1 $ends.Count 'unchanged plan is insufficient'
+    Assert-Equal 0 @($records | Where-Object { $_.invocation_id -ceq $later -and $_.outcome }).Count 'later start remains unresolved'
+    Assert-Equal $author $ends[0].invocation_id 'verified author'
+    Assert-Equal 'completed' $ends[0].outcome 'functional outcome'
+    Assert-Equal 'verified' $ends[0].evidence 'file verification'
+    Assert-True (-not (Get-LogText $repo).Contains($marker)) 'no document contents'
+  }
+
+  Test-Case 'a verified subset and a cancellation keep their distinct outcomes and evidence' {
+    foreach ($result in @(@{ outcome = 'partial'; evidence = 'verified' }, @{ outcome = 'abandoned'; evidence = 'cancelled' })) {
+      $repo = New-Repo
+      $id = Invoke-Signal $repo 'codex' @{ event = 'start'; skill = 'aisy-implement-feature' } -ExpectId
+      Invoke-Signal $repo 'codex' ($result + @{ event = 'end'; invocation_id = $id })
+      $records = @(Get-LogRecords $repo)
+      Assert-Equal 'start,end' ($records.event -join ',') "one $($result.outcome) close"
+      Assert-Equal $id $records[1].invocation_id 'closed invocation'
+      Assert-Equal $result.outcome $records[1].outcome 'functional outcome'
+      Assert-Equal $result.evidence $records[1].evidence 'supporting evidence'
+    }
+  }
+
+  Test-Case 'Claude conversation accepts only explicit goal completion and excludes sensitive signal fields' {
+    $repo = New-Repo @{ enabled = $true; level = 'diagnostic' }
+    $private = @{ prompt = "$marker prompt"; response = "$marker answer"; arguments = "$marker args"
+      transcript_path = "C:\$marker\chat"; tool_input = @{ command = $marker }; tool_response = @{ stdout = $marker } }
+    $id = Invoke-Signal $repo 'claude' ($private + @{ event = 'start'; skill = 'aisy-digest' }) -ExpectId
+    $activity = $private + @{ event = 'activity'; invocation_id = $id; activity = 'tool' }
+    Invoke-Signal $repo 'claude' ($activity + @{ tool_call_id = "sk-$marker" })
+    Invoke-Signal $repo 'claude' ($activity + @{ tool_call_id = 'call-1' })
+    $end = $private + @{ event = 'end'; invocation_id = $id; outcome = 'completed' }
+    Invoke-Signal $repo 'claude' $end
+    Invoke-Signal $repo 'claude' ($end + @{ evidence = 'verified' })
+    Invoke-Signal $repo 'codex' ($end + @{ evidence = 'goal_met' })
+    Assert-Equal 2 @(Get-LogRecords $repo).Count 'no unsafe activity, incomplete, mismatched or cross-runtime close'
+
+    $writers = @(1..2 | ForEach-Object { Start-Observer $repo 'claude' -Invocation })
+    foreach ($writer in $writers) { Send-Payload $writer ($end + @{ evidence = 'goal_met' }) }
+    foreach ($writer in $writers) { Wait-Observer $writer }
+    Invoke-Signal $repo 'claude' ($activity + @{ tool_call_id = 'too-late' })
+    $records = @(Get-LogRecords $repo)
+    Assert-Equal 'start,activity,end' ($records.event -join ',') 'one terminal event and no later activity'
+    foreach ($record in $records) {
+      Assert-Equal $id $record.invocation_id 'same invocation'
+      Assert-Equal 'claude' $record.runtime 'runtime'
+      Assert-Equal 'diagnostic' $record.level 'level'
+    }
+    Assert-Fields $records[0] ($invocationFields + @('skill')) 'unknown fingerprint without a file'
+    Assert-Fields $records[1] ($invocationFields + @('activity', 'tool_call_id')) 'only the tool link'
+    Assert-Equal 'call-1' $records[1].tool_call_id 'safe tool ID'
+    Assert-Fields $records[2] ($invocationFields + @('outcome', 'evidence')) 'no conversation'
+    Assert-Equal 'completed' $records[2].outcome 'conversational completion'
+    Assert-Equal 'goal_met' $records[2].evidence 'explicit evidence'
+    Assert-True (-not (Get-LogText $repo).Contains($marker)) 'sensitive signal content reached the log'
+  }
+
+  Test-Case 'disabled, excluded, invalid and unwritable starts stay silent and return no ID' {
+    $start = @{ event = 'start'; skill = 'aisy-digest' }
+    foreach ($config in @($null, @{ enabled = $false }, @{ enabled = $true; runtimes = @('claude') })) {
+      $repo = New-Repo $config
+      Invoke-Signal $repo 'codex' $start
+      Assert-True (-not (Test-Path -LiteralPath $repo.Logs)) 'capture requires an enabled runtime'
+    }
+    $repo = New-Repo
+    $other = New-GitRepo 'unrelated'
+    Invoke-Signal (Get-SessionRepo $repo.Root $other) 'codex' $start
+    Invoke-Signal $repo 'codex' "{ invalid $marker"
+    Invoke-Signal $repo 'codex' @{ event = 'start'; skill = "unknown-$marker" }
+    Write-Text (Join-Path $repo.Root '.git\aisy\observability-worktree\off.codex') ''
+    Invoke-Signal $repo 'codex' $start
+    Assert-Equal 0 @(Get-LogFiles $repo).Count 'wrong clone, invalid input or excluded worktree'
+
+    $blocked = New-Repo
+    Write-Text $blocked.Logs 'occupied'
+    Invoke-Signal $blocked 'codex' $start
+    Assert-Equal 'occupied' ([IO.File]::ReadAllText($blocked.Logs)) 'capture failure leaves the blocking file untouched'
   }
 
   # --- Sanitization and levels ---

@@ -22,4 +22,10 @@ Estado: x
 Resumen: La captura opcional enlaza decisiones, delegaciones, documentos, tareas y revisiones con su invocación cuando hay evidencia. Se separan intervenciones humanas y correcciones.
 Evidencia: [T03](plan.md)
 
+### T04
+
+Estado: x
+Resumen: Se añadieron seis casos con el escritor real en directorios aislados para concurrencia, versiones, desenlaces, privacidad y captura fallida.
+Evidencia: [T04](plan.md)
+
 ## Lotes
