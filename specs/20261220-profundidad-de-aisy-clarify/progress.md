@@ -16,4 +16,10 @@ Estado: x
 Resumen: Ocho cierres ofrecen una pregunta al haber varias opciones. Conservan los controles de cada destino y omiten la pregunta en pasos subordinados de constitution.
 Evidencia: [T02](plan.md)
 
+### T03
+
+Estado: x
+Resumen: La especificación ofrece aclarar todos los requisitos, planificar el primero o especificar otra feature. Cada continuación necesita una elección expresa.
+Evidencia: [T03](plan.md)
+
 ## Lotes
