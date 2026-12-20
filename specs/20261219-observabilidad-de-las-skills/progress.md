@@ -41,4 +41,7 @@ Estado: pending
 
 Punta: 992b783ebb10759c7b05d3bd4bd395c724de8713
 Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+1. T01 · Observe.ps1:36–44,127–129,387–389 · FR-008. Se conservan credenciales npm_, hf_ y sk-or-v1- embebidas en identificadores. Excluir esos formatos también tras otros caracteres y ampliar las regresiones de verify-observability.ps1:798 para ambos niveles y esquemas manteniendo las etiquetas legítimas.
+2. T01 · Observe.ps1:451–465 · FR-002. El escritor acepta la modificación de un requirements.md preexistente como entrega de aisy-specify-feature. Exigir baseline.absent para cada entrega de requisitos computada y conservar la regeneración permitida de plan.md. Añadir el control negativo junto a verify-observability.ps1:668.
