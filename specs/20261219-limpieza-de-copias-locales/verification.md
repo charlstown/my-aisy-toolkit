@@ -53,3 +53,16 @@ Usé la biblioteca instalada de Aisy Tasker 0.12.0, sin iniciar Herdr. Compilé 
 | `20261219-pendiente` | `Main`, checkout principal | Ambas lecturas mantuvieron la misma copia y la tarea pendiente. |
 
 Los scripts y las instantáneas de este ensayo quedaron en `%TEMP%/aisy-t02-109-1c03f13d`. Mientras exista ese temporal, `python propuesta.py` y `python comprobar_final.py` permiten cotejar los resultados sin repetir la limpieza.
+
+## T03
+
+Contrasté los requisitos FR-001 a FR-006 y el apartado «Spec impact» de [requirements.md](requirements.md) con los pasos 0, 4, 5, 6.8 y 8 de [la skill](../../ai-toolkit/skills/clean-feature/SKILL.md) y el ensayo de [T02](#t02).
+
+| Especificación y secciones | Resultado |
+|---|---|
+| [Producto](../product-spec.md) · Ejecución interactiva de planes y perfil `default` | Actualicé el alcance de la propuesta y la entrada de `aisy-clean-feature`. La revisión de copias locales procede incluso sin planes elegibles. La retirada requiere integración previa, aprobación y revalidación. |
+| [Técnica](../tech-spec.md) · Shared skill catalog, Integration Mapping y ADR-014 | Separé la retirada versionada de la limpieza local. Documenté el historial de primeros padres, la comparación de contenido con conversión de finales de línea, los descartes individuales, la revalidación y el resumen sin publicación. |
+| [Técnica](../tech-spec.md) · Testing Strategy | Incorporé el ensayo de F3.9. T02 acredita seis retiradas, cinco archivos conservados, índice y worktrees ajenos intactos y las dos lecturas de Tasker previstas en SC-003. |
+| [Roadmap](../roadmap.md) · Fase 3 | El ID F3.9 y la [issue #109](https://github.com/charlstown/my-aisy-toolkit/issues/109) identifican una única fila en la copia principal. Faltaba en la rama. Incorporé solo esa fila con el estado `✅ Done 2026-12-20`. |
+| [Técnica](../tech-spec.md) · ADR-012, ADR-015 y ADR-019 | Ya alineados. Se conservan la precedencia de la copia efectiva, la clasificación por tareas integradas y la excepción del registro propio al retirar un worktree. El [contrato de lectura](../../ai-toolkit/README.md#reading-precedence) se mantiene. |
+| [Interfaz](../ui-spec.md) · How it works y Catálogo | Ya alineados. La limpieza sigue siendo el último paso del flujo completo y el catálogo remite al de producto. Se mantienen los comandos y la presentación. |

@@ -16,4 +16,10 @@ Estado: x
 Resumen: La skill retiró seis archivos y preservó cinco. El índice y los worktrees se conservaron. Tasker descartó la última copia y mantuvo la alternativa.
 Evidencia: [T02](plan.md)
 
+### T03
+
+Estado: x
+Resumen: Se actualizaron producto, técnica y F3.9. Se verificaron los contratos de lectura, la excepción del registro y la interfaz existente.
+Evidencia: [T03](plan.md)
+
 ## Lotes
