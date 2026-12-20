@@ -1,0 +1,62 @@
+---
+aisy_plan: 1
+id: 20261220-profundidad-de-aisy-clarify
+title: 'f09-Profundidad de aclaración y elección del siguiente paso'
+requirements: specs/20261220-profundidad-de-aisy-clarify/requirements.md
+issue: null
+roadmap: F3.12
+branch: 20261220-profundidad-de-aisy-clarify
+depends_on: []
+---
+
+# Plan · f09-Profundidad de aclaración y elección del siguiente paso
+
+Spec alignment: required
+
+[Requisitos](requirements.md) y [decisiones de continuidad](design.md). F3.12 integra la selección del siguiente paso y la profundidad de aclaración. Ambas se prueban en el mismo recorrido. Se modifica la fuente compartida en `ai-toolkit/skills/<skill>/SKILL.md`. Se mantienen los identificadores, las rutas de `catalog.yaml` y la distribución de los perfiles.
+
+### Decisiones de cobertura
+
+| Comportamiento | Evidencia y límite | Decisión |
+|---|---|---|
+| Distribución y nombres | `.github/scripts/verify-aisy-install-matrix.ps1` comprueba destinos y hashes de las copias en `.claude` y `.agents` por perfil y pack `utils`. `verify-aisy-prefix.ps1` comprueba prefijos. | Reutilizar ambos en T04. Cubren la instalación y los nombres. |
+| Profundidad y edición, FR-001 a FR-005 | Los pasos 1a–1f, 1p y 2 de `clarify` se interpretan durante la sesión. Los scripts de instalación carecen de diálogo y de edición de documentos. | Validación manual de SC-001 a SC-003 en T04. Comparar decisiones, archivos y resumen. |
+| Elección y transferencia, FR-006 a FR-011 | El paso 5 de `specify-feature` muestra sugerencias. Solo el entorno real permite observar la pregunta, su respuesta y la entrada de la siguiente skill. | Validación manual de SC-004 a SC-007 en T04. Compartir la ruta de aclaración con SC-001 a SC-003. |
+| Condiciones de cada cierre y legibilidad | Cada skill tiene sus propias salidas. `constitution` suprime la de `roadmap`. El paso 6 de `plan-feature` puede variar según la revisión. | Review · Lote 1 · T01–T05. En la única revisión inicial del paso 4e, el juez nativo contrasta las condiciones de cada salida con su versión previa, claridad y localización de opciones, ausencia de órdenes contradictorias, protecciones, evidencias y alineación. |
+
+### Alcance de validación
+
+T04 ejecuta una vez sobre las fuentes candidatas, desde la raíz, los dos controles locales de distribución.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-install-matrix.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-prefix.ps1
+```
+
+La CI obligatoria de la PR en `.github/workflows/verify.yml` vuelve a ejecutar ambos controles y conserva los de registro de ejecución y observabilidad (`verify-execution-record.ps1` y `verify-observability.ps1`). Mantener el flujo completo. Estos controles no ejercitan la conversación de extremo a extremo. Se evita repetirlos localmente en la misma revisión o ampliar los scripts con comparaciones de texto, pruebas de estilo o simulaciones de respuestas.
+
+En esta entrega, ejecutar los recorridos reales solo en Codex sobre proyectos desechables con las skills candidatas. Repartir los casos según el riesgo. Para SC-003 y SC-005, registrar como pendiente la validación en Claude Code. Cuando se disponga de ese entorno, comprobar en una sesión la elección mediante `AskUserQuestion`, la entrada en aclaración y la edición del documento. Los controles de instalación en ambos entornos no acreditan esa interacción.
+
+- Especificar una funcionalidad. Verificar resultado, tres opciones ordenadas y una sola pregunta. Elegir aclarar y comprobar que la ruta llega antes de valorar la profundidad. Con varias salidas, verificar que aclarar recibe todos los archivos en orden y que planificar anuncia y recibe únicamente el primero. Observar los controles propios de la skill iniciada.
+- Usar copias de un documento con seis decisiones distintas, dos de criticidad alta y cuatro menores con y sin fundamento. Repetir una anotación y comprobar X = 6, Y = 2 y el orden. En modo completo aplazar expresamente un punto. Al delegar, exigir el motivo de cada cambio y conservar abiertos los casos materiales, sin permiso o sin base. Al posponer los menores, verificar su persistencia. Cotejar el resumen con los cambios y el alcance de archivos. Incluir un plan v1 con progreso previo y comprobar que conserva identidad, estados y evidencias protegidos.
+- Comprobar las salidas distintas con cero puntos, cuatro, más de cuatro todos críticos y más de cuatro sin críticos. Cuando Codex carezca de herramienta, responder por índice y con texto libre en preguntas sucesivas, con una sola pendiente.
+- Probar una respuesta ambigua seguida de cancelación o fin explícito. Verificar que se conserva el resultado y ninguna skill arranca. Elegir otra feature en un cierre válido y comprobar que la detección reconoce la primera, preserva su archivo y genera uno distinto para la nueva. Observar un cierre con una única opción y la supresión de `roadmap` dentro de `constitution`.
+
+Los delegados devuelven evidencias y dejan los detalles extensos en `verification.md` junto a este plan. Registrar revisión, entorno, comandos, entradas, rutas, resultados y límites. Si falta un entorno, identificar los criterios pendientes sin atribuirles éxito. El recorrido usa la revisión local y puede terminar antes de publicación.
+
+### Compatibilidad
+
+Los planes de ensayos de Claude Code, limpieza de copias y actualización del perfil de Codex cubren otros comportamientos. El de observabilidad puede modificar las mismas instrucciones. Conservar, cuando existan, el registro y las evidencias del resultado de cada invocación antes de encadenar la siguiente. La revisión efectiva de `plan-feature` determina sus salidas, sin esperar a #100 ni a la PR #103. Ningún paso depende de publicar otro plan.
+
+## Lote 1 · Elegir la continuación y la profundidad de aclaración
+
+- [ ] T01 · @code-developer · Aplicar el modo elegido a los puntos abiertos: En `clarify` 1a–1f, 1p, 2 y restricciones, deduplicar X, contar Y de criticidad alta y sustituir las cuotas por los modos de FR-001 según los umbrales de diseño. Consultar todos o solo los críticos en orden descendente. Resolver solo menores delegados y justificar cada cambio con el documento o repositorio. Dejar abiertos los aplazados y los que requieran información, permiso o una decisión material. Distinguir persona, skill y pendientes en documento y resumen.
+  - Check: Trazar las ramas de cero, hasta cuatro, todos altos, ninguno alto y mezcla. Verificar turnos nativos y alternativa de Codex, alcance de edición, motivos de pendientes y protecciones de tareas v1. Mantener intacta la profundidad propia de `clarify-uix`.
+- [ ] T02 · @code-developer · Preguntar cómo continuar cuando haya varias opciones: Adaptar los cierres de `constitution`, `product-spec`, `tech-spec`, `roadmap`, `clarify`, `plan-feature`, `ui-spec` y `clarify-uix`. Tras comunicar un resultado válido con cierre habilitado y varias opciones, preguntar una vez en el idioma de la persona mediante AskUserQuestion o el mecanismo nativo de Codex. Sin herramienta en Codex, ofrecer índices y texto libre. Iniciar solo la opción explícita con su contexto y controles.
+  - Check: Una pregunta pendiente incluso si el envío es asíncrono. La ambigüedad espera y la cancelación o fin conserva el resultado. Revisar salidas sin opciones, únicas, interrumpidas o suprimidas y las condiciones vigentes de `plan-feature` y `roadmap`.
+- [ ] T03 · @code-developer · Conectar la especificación con sus tres destinos: Aplicar el mismo protocolo al paso 5 y restricciones de `specify-feature`. Ofrecer primero `aisy-clarify` con «recomendado» visible para todos los requisitos en orden, luego `aisy-plan-feature` indicando el primer archivo y después «Especificar otra feature». En este último caso iniciar una sola ejecución con entrada nueva o descubrimiento habitual, conservando resultados y deduplicación.
+  - Check: El resumen identifica las rutas. La recomendación espera una decisión. Solo aclarar abre el flujo de profundidad. Planificar recibe el destino anunciado y una nueva especificación conserva la anterior sin repetir automáticamente la invocación.
+- [ ] T04 · @tester · Validar la distribución y las decisiones en sesión: Ejecutar los controles locales y los recorridos manuales del preámbulo sobre el resultado conjunto de T01–T03. Documentar en `verification.md` las evidencias por criterio, los cambios observados en archivos, las continuaciones iniciadas y las limitaciones reales.
+  - Check: Relacionar SC-001 a SC-007 con resultados de Codex, incluidos el mecanismo nativo, la alternativa conversacional, cancelación, rutas múltiples y protección del plan v1. Distinguir fallos y casos sin ejecutar. Dejar pendiente la parte de Claude Code en SC-003 y SC-005.
+- [ ] T05 · @code-developer · Alinear las especificaciones con la entrega: En la rama de la feature y antes de publicar, comparar lo implementado con `specs/product-spec.md` (utils, default y ui-ux), `specs/tech-spec.md`, F3.12 de `specs/roadmap.md`, `specs/ui-spec.md` (flujo completo y vía rápida) y las demás especificaciones afectadas. Actualizar lo necesario para reflejar el comportamiento entregado y conservar F3.13 como Dropped.
+  - Check: Identificar los documentos actualizados y los que ya estaban alineados, con evidencia de la correspondencia de modos y continuaciones. Confirmar el vínculo de F3.12 o registrar la ausencia de ítem enlazado si procede.
