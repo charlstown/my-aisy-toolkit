@@ -23,3 +23,16 @@ Resumen: Se actualizaron producto, técnica y F3.9. Se verificaron los contratos
 Evidencia: [T03](plan.md)
 
 ## Lotes
+
+### Lote 1
+
+Tareas: T01, T02, T03
+Base: 45111412d956a91f952890c7b843d2052dfd6a1a
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: d1995fe966b070232020a8f5b4fbb007b5307475
+Requisitos: 340673325318ce9a653271ddf9afc98b23e2a5d4
+Resultado: in_progress
