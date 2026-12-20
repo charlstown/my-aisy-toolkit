@@ -367,7 +367,8 @@ function Write-TestExecution($Tree, $Plan, [int] $Number, $Fields) {
 }
 
 # Real branch, task commits, review tips, requirements blobs and verdict commits. No precomputed report input.
-function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] $InterruptAfterReview, [switch] $PlannerOrigin) {
+function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] $InterruptAfterReview,
+    [switch] $PlannerOrigin, [scriptblock] $BeforeCorrections) {
   $main = New-CommittedRepo $Name
   $tree = New-LinkedWorktree $main "$Name-linked"
   $plan = '20261219-sample'
@@ -463,6 +464,7 @@ function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] 
         # Only the first finding identifies the author. A task alone is not a causal link.
         Invoke-Signal $session 'codex' ($review + @{ activity = 'finding'; task = $task; finding = 1
           commit = $verdict; source_invocation_id = if ($PlannerOrigin) { $planner } else { $id } })
+        if ($BeforeCorrections) { & $BeforeCorrections $main $plan $id $planner $history }
         foreach ($n in 1, 2) {
           Write-Text (Join-Path $tree "specs\$plan\check.txt") "fix $n"
           $tip = Save-TestRevision $tree "fix: $plan batch 2 cycle 1 round 1 finding $n"
@@ -1891,6 +1893,47 @@ try {
     }
   }
 
+  Test-Case 'Report shows pending review evidence and dates each verdict once across closure' {
+    # Give the verdicts distinct UTC days without waiting for Git's clock to tick.
+    $today = [DateTime]::UtcNow
+    $first = $today.AddDays(-2).ToString('yyyy-MM-dd') + 'T12:00:00Z'
+    $last = $today.AddDays(-1).ToString('yyyy-MM-dd') + 'T12:00:00Z'
+    $savedDate = $env:GIT_COMMITTER_DATE
+    try {
+      $env:GIT_COMMITTER_DATE = $first
+      $sample = New-ReviewedReport 'pending' -WithCorrections -PlannerOrigin -BeforeCorrections {
+        param($Main, $Plan, $Id, $Planner, $History)
+        $pending = Invoke-Installer $Main 'Report' -From $first -To $first
+        Assert-True ($pending.Contains("- $Plan L2 / ciclo 1 / pending")) 'live batch remains open'
+        Assert-True ($pending.Contains("| $Plan L2 | 1 | 1 | CHANGES_REQUESTED | 2 | $Id |")) 'pending verdict'
+        Assert-True ($pending.Contains("| $Plan L2 C1 R1 H1 | T02 | verification | $Planner | sin datos |")) 'known cause'
+        Assert-True ($pending.Contains("| $Plan L2 C1 R1 H2 | T02 | unknown | sin atribuir | sin datos |")) 'unknown cause'
+        Assert-ReportRate $pending 'Aprobaci\xF3n inicial' '1/2' 0
+        Assert-ReportRate $pending 'Aprobaci\xF3n final' '1/1' 1
+        Assert-True ($pending.Contains('acreditada 1 de 1.')) 'only the first batch is closed'
+        Assert-Equal '1' ((Read-JsonFile $History).groups.Batches.batch -join ',') 'pending work stays out of history'
+        $env:GIT_COMMITTER_DATE = $last
+      }
+    } finally { $env:GIT_COMMITTER_DATE = $savedDate }
+
+    $groups = ([IO.File]::ReadAllText($sample.History) | ConvertFrom-Json).groups
+    $closed = @($groups | Where-Object { $_.day -eq $last.Substring(0, 10) })
+    Assert-Equal '2' ($closed.Batches.batch -join ',') 'second batch archived once on the final day'
+    Assert-Equal 1 ($closed.reasons | Measure-Object -Property verification -Sum).Sum 'daily reason uses batch closure'
+    $early = Invoke-Installer $sample.Main 'Report' -From $first -To $first
+    Assert-ReportRate $early 'Aprobaci\xF3n inicial' '1/2' 0
+    Assert-ReportRate $early 'Aprobaci\xF3n final' '1/1' 1
+    Assert-True ($early.Contains('H1 | T02 | verification |') -and -not $early.Contains('L2 | 1 | 2 | PASS')) 'first verdict only'
+    $late = Invoke-Installer $sample.Main 'Report' -From $last -To $last
+    Assert-ReportRate $late 'Aprobaci\xF3n inicial' 'no disponible' 0
+    Assert-ReportRate $late 'Aprobaci\xF3n final' '1/1' 0
+    Assert-True ($late.Contains('L2 | 1 | 2 | PASS') -and -not $late.Contains('H1 | T02')) 'last verdict only'
+    $both = Invoke-Installer $sample.Main 'Report' -From $first -To $last
+    Assert-ReportRate $both 'Aprobaci\xF3n inicial' '1/2' 0
+    Assert-ReportRate $both 'Aprobaci\xF3n final' '2/2' 0
+    Assert-True ($both.Contains('Lotes cerrados 2, rondas 3, hallazgos 2,')) 'no duplicate batch or findings'
+  }
+
   Test-Case 'Report preserves causal dimensions after the planner log and worktree expire' {
     $sample = New-ReviewedReport 'causes' -WithCorrections -PlannerOrigin
     $main = $sample.Main
@@ -1898,7 +1941,9 @@ try {
     $planner = $sample.Planner
     $hash = $sample.PlannerHash
     $groups = ([IO.File]::ReadAllText($sample.History) | ConvertFrom-Json).groups
-    $close = ($groups.Batches | Where-Object { $_.batch -eq 2 }).closed_at
+    $batch = $groups.Batches | Where-Object { $_.batch -eq 2 }
+    $first = $batch.rounds[0].closed_at
+    $close = $batch.closed_at
     $day = $close.Substring(0, 10)
     foreach ($stage in 'initial', 'reconsolidated') {
       if ($stage -eq 'reconsolidated') {
@@ -1930,7 +1975,8 @@ try {
     }
     [void] (Invoke-TestGit $main @('worktree', 'remove', $session.Root))
     foreach ($read in 1, 2) {
-      $report = Invoke-Installer $main 'Report' -From $close -To $close
+      # The report dates findings by their verdict, while the daily archive uses the batch closure.
+      $report = Invoke-Installer $main 'Report' -From $first -To $close
       $sections = $report -csplit '(?m)^### '
       $origin = @($sections -cmatch "^aisy-plan-feature / claude / SHA-256 $hash")
       Assert-Equal 1 $origin.Count "retained causal group, read $read"

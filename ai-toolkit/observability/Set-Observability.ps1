@@ -2578,6 +2578,7 @@ function Get-ObservationSummary([string] $Repository = $root, [int] $TimeoutMinu
 $oAcute = [char]0xF3
 $iAcute = [char]0xED
 $eAcute = [char]0xE9
+$uAcute = [char]0xFA
 
 function Get-ObservationPeriod([string] $From, [string] $To) {
     $bounds = @{ From = ''; To = '' }
@@ -2594,6 +2595,27 @@ function Get-ObservationPeriod([string] $From, [string] $To) {
     return $bounds
 }
 
+# Report one row per batch with a dated verdict. A later closure (or an in-progress
+# round) must not displace earlier verdicts or change the retained daily bases.
+function Select-ObservationBatches($Batches, $InPeriod) {
+    foreach ($batch in $Batches) {
+        $rounds = @($batch.rounds | Where-Object $InPeriod)
+        if (-not $rounds.Count) { continue }
+        $row = @{ plan = $batch.plan; batch = $batch.batch; base = $batch.base; rounds = $rounds
+            first_in_period = $rounds[0].closed_at -ceq $batch.rounds[0].closed_at }
+        if ($row.first_in_period) { $row.first_pass = $batch.first_pass }
+        if ($batch.closed_at -and @($batch | Where-Object $InPeriod).Count) {
+            $row.closed_at = $batch.closed_at
+            $row.final_pass = $batch.final_pass
+            $row.invocation_id = $batch.invocation_id
+            Copy-ObservationDimensions $row $batch
+        } else {
+            $row.invocation_id = $rounds[-1].invocation_id
+        }
+        $row
+    }
+}
+
 function Format-ObservationRate($Label, $Cases, $Evaluable, $Passed) {
     $rate = if ($Evaluable) { "$Passed/$Evaluable" } else { 'no disponible' }
     "| $Label | $rate | $($Cases - $Evaluable) |"
@@ -2605,13 +2627,14 @@ function Format-ObservationRates($Calls, $Batches) {
         if ($call.outcome -in @('completed','partial','blocked','abandoned')) { $outcomes[$call.outcome]++ }
         else { $outcomes.unknown++ }
     }
-    $first = @($Batches | Where-Object { $_.first_pass -is [bool] })
+    $initial = @($Batches | Where-Object { $_.first_in_period })
+    $first = @($initial | Where-Object { $_.first_pass -is [bool] })
     $final = @($Batches | Where-Object { $_.final_pass -is [bool] })
     ''
     '| Indicador | Casos favorables/evaluables | Sin datos |'
     '|---|---:|---:|'
     Format-ObservationRate "Finalizaci${oAcute}n" $Calls.Count ($Calls.Count - $outcomes.unknown) ([int]$outcomes.completed)
-    Format-ObservationRate "Aprobaci${oAcute}n inicial" $Batches.Count $first.Count @($first | Where-Object { $_.first_pass }).Count
+    Format-ObservationRate "Aprobaci${oAcute}n inicial" $initial.Count $first.Count @($first | Where-Object { $_.first_pass }).Count
     Format-ObservationRate "Aprobaci${oAcute}n final" $Batches.Count $final.Count @($final | Where-Object { $_.final_pass }).Count
     ''
     "Invocaciones ($($Calls.Count)). Completadas $([int]$outcomes.completed), parciales $([int]$outcomes.partial), " +
@@ -2719,6 +2742,7 @@ function Format-ObservationWork($Group) {
         }
     }
     if ($Group.Batches.Count) {
+        $closed = @($Group.Batches | Where-Object { $_.closed_at }).Count
         $rounds = 0
         $findings = 0
         $corrections = 0
@@ -2736,7 +2760,8 @@ function Format-ObservationWork($Group) {
             }
         }
         ''
-        "Lotes cerrados $($Group.Batches.Count), rondas $rounds, hallazgos $findings, con correcci${oAcute}n documentada $corrections."
+        "Lotes cerrados $closed, rondas $rounds, hallazgos $findings, con correcci${oAcute}n documentada $corrections."
+        if ($closed -lt $Group.Batches.Count) { "Lotes sin cierre en el periodo $($Group.Batches.Count - $closed)." }
     }
     if ($Group.Findings.Count) {
         $reasons = @{}
@@ -2785,7 +2810,8 @@ function Format-ObservationReport($Summary, [int] $Number = 1, [string] $From, [
     $groups = @{}
     $period = @{}
     foreach ($kind in 'Invocations','Batches','Executions','Hooks') {
-        $period[$kind] = @($Summary[$kind] | Where-Object $inPeriod)
+        if ($kind -eq 'Batches') { $period.Batches = @(Select-ObservationBatches $Summary.Batches $inPeriod) }
+        else { $period[$kind] = @($Summary[$kind] | Where-Object $inPeriod) }
         if ($kind -eq 'Hooks') { continue }
         foreach ($row in $period[$kind]) {
             $owner = if ($row.skill) { $row } else { $byId[[string]$row.invocation_id] }
@@ -2815,10 +2841,11 @@ function Format-ObservationReport($Summary, [int] $Number = 1, [string] $From, [
     '### Cobertura'
     ''
     $known = @($period.Invocations | Where-Object { $_.skill_sha256 }).Count
-    $linked = @($period.Batches | Where-Object { $_.invocation_id }).Count
+    $closed = @($period.Batches | Where-Object { $_.closed_at })
+    $linked = @($closed | Where-Object { $_.invocation_id }).Count
     $linkedAttempts = @($period.Executions | Where-Object { $_.invocation_id }).Count
     "Invocaciones con huella $known de $($period.Invocations.Count). " +
-        "Lotes cerrados con invocaci${oAcute}n acreditada $linked de $($period.Batches.Count). " +
+        "Lotes cerrados con invocaci${oAcute}n acreditada $linked de $($closed.Count). " +
         "Ejecuciones de tarea vinculadas $linkedAttempts de $($period.Executions.Count)."
     ''
     if ($Summary.Coverage.Count) {
@@ -2840,15 +2867,17 @@ function Format-ObservationReport($Summary, [int] $Number = 1, [string] $From, [
     ''
     "La finalizaci${oAcute}n mide las invocaciones completadas entre las de resultado conocido. " +
         "Requiere una entrega verificada o un cierre conversacional acreditado. " +
-        "La aprobaci${oAcute}n inicial cuenta PASS entre los lotes con PASS o CHANGES_REQUESTED en la primera ronda. " +
-        "La final cuenta los aprobados entre los aprobados o bloqueados."
+        "La aprobaci${oAcute}n inicial cuenta PASS entre los lotes con PASS o CHANGES_REQUESTED en su primera ronda dentro del periodo. " +
+        "La final cuenta los aprobados entre los aprobados o bloqueados en el periodo. Los lotes sin cierre figuran sin datos finales."
     Format-ObservationRates $period.Invocations $period.Batches
     ''
     "Compare solo huellas conocidas de la misma skill, runtime y repositorio. Los totales describen el periodo. " +
         "Las herramientas y delegaciones cuentan ID distintos y sin conflicto por invocaci${oAcute}n. " +
         "La ausencia de un evento o contador indica falta de datos."
     ''
-    "**Retrabajo.** Cada lote se asigna a la invocaci${oAcute}n de cierre. Los motivos se agrupan por la intervenci${oAcute}n de origen acreditada. " +
+    "**Retrabajo.** Las rondas y sus hallazgos se filtran por fecha del dictamen. " +
+        "Cada lote se asigna a la invocaci${oAcute}n de cierre o, si falta el cierre, a la de su ${uAcute}ltimo dictamen del periodo. " +
+        "Los motivos se agrupan por la intervenci${oAcute}n de origen acreditada. " +
         "La tarea afectada no implica autor${iAcute}a. Las decisiones y esperas no se cuentan como correcciones."
     foreach ($key in ($groups.Keys | Sort-Object)) {
         $group = $groups[$key]
@@ -2868,7 +2897,7 @@ function Format-ObservationReport($Summary, [int] $Number = 1, [string] $From, [
     "Inicios sin cierre del periodo en worktrees presentes. Invocaciones $($open.Count), ejecuciones D7 o D8 $($attempts.Count)."
     foreach ($call in $open) { "- $($call.invocation_id) / $($call.skill) / $($call.runtime)" }
     ''
-    "Contexto actual sin fecha, fuera de las tasas. Tareas $($Summary.Active.Tasks.Count), lotes abiertos $($Summary.Active.Batches.Count)."
+    "Estado actual sin filtro temporal. Tareas $($Summary.Active.Tasks.Count), lotes abiertos $($Summary.Active.Batches.Count)."
     $state = @{ ' ' = 'pendiente'; x = 'completada'; '-' = 'omitida'; blocked = 'bloqueada' }
     foreach ($task in ($Summary.Active.Tasks | Sort-Object { $_.plan }, { $_.task })) {
         "- $($task.plan) L$($task.batch) $($task.task) / $($state[$task.state])"

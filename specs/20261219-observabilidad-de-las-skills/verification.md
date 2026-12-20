@@ -159,3 +159,20 @@ Antes del cambio fallaron los dos controles de atribución. No había grupo de p
 - Con las funciones de `Set-Observability.ps1` hasta `# --- Main`, `Merge-ObservationHistory $history $data $closer.invocation_id` y `Get-DailyObservationGroups $history` separaron un motivo de verificación atribuido a `aisy-plan-feature` y cinco sin autoría en una muestra en memoria de seis hallazgos. Una segunda autoría incompatible dejó los seis sin atribuir. También pasaron los casos con corte en el instante del cierre, autoría tardía con y sin titular del cierre, referencia histórica por ID a otro día y rechazo de texto libre en las dimensiones del hallazgo.
 
 La suite completa queda para T10.
+
+## Lote 2 · Pendientes
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 ejecuté el bloque de [R2 privacidad](#r2-privacidad) sobre `.github/scripts/verify-observability.ps1` con estos dos filtros en memoria. Cada pase usó los scripts reales, señales sintéticas y repositorios Git desechables independientes.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(Report shows pending|Report preserves causal|setup-observability)") { return }'
+$filter = 'if ($Name -notmatch "^(Report preserves both|Report retains a verified|Report respects live|Report expires work|Report distinguishes verified)") { return }'
+```
+
+Antes del cambio, el nuevo caso falló en `pending verdict`. Tras la corrección pasaron 3/3 y 5/5 controles, incluidas las dos huellas SHA-256 LF y la retirada del worktree. El parser de PowerShell aceptó ambos scripts modificados.
+
+- `New-ReviewedReport 'pending' -WithCorrections -PlannerOrigin -BeforeCorrections { … }` separó los dictámenes con `GIT_COMMITTER_DATE`. Antes de corregir, el informe mostró un lote aprobado y otro pendiente con `CHANGES_REQUESTED`, un motivo de verificación atribuido al planificador y otro sin atribuir. La tasa inicial fue 1/2 y la final 1/1 con un caso sin datos. Solo el lote cerrado entró en el histórico.
+- Tras el cierre, `Invoke-Installer $sample.Main 'Report' -From $first -To $first` mantuvo las tasas del primer instante. La consulta en `$last` mostró 1/1 final, sin primeros dictámenes ni hallazgos del instante anterior. El intervalo completo dio 1/2 inicial y 2/2 final en dos lotes, tres rondas y dos hallazgos. El informe filtra cada ronda y sus hallazgos por la fecha del dictamen. El agregado diario conserva los motivos en el día UTC del cierre del lote.
+- Con las funciones de `Set-Observability.ps1` hasta `# --- Main`, `Format-ObservationReport -Summary $s -From $at -To $at` mostró 0/1 inicial y final no disponible con un caso sin datos para un único lote pendiente con segunda ronda en curso. También pasaron la primera ronda inválida, los límites a ambos lados del dictamen y la exclusión en el instante exacto del corte de retención.
+
+La suite completa queda para T10.
