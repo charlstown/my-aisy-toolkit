@@ -36,7 +36,7 @@ function Test-PlainPath([string] $Path) {
 function Get-SafeLabel($Value) {
     if ($Value -is [string] -and
         $Value -cmatch '^[A-Za-z0-9][A-Za-z0-9_:.\-]{0,95}\z' -and
-        $Value -notmatch '^(sk[-_]|gh[pousr]_|github_pat_|(?:AKIA|ASIA)[A-Z0-9]{16}$|xox[baprs]-|eyJ[A-Za-z0-9_-]+\.)') {
+        $Value -notmatch '^(sk[-_]|gh[pousr]_|github_pat_|glpat-|(?:AKIA|ASIA)[A-Z0-9]{16}$|xox[baprs]-|eyJ[A-Za-z0-9_-]+\.)') {
         return $Value
     }
 }

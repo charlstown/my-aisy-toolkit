@@ -662,6 +662,28 @@ try {
 
   # --- Sanitization and levels ---
 
+  Test-Case 'GitLab token labels stay out of basic and diagnostic logs' {
+    $credential = 'glpat-' + ('a' * 20)
+    foreach ($level in 'basic', 'diagnostic') {
+      $repo = New-Repo @{ enabled = $true; level = $level }
+      $start = @{ event = 'start'; skill = 'aisy-digest' }
+      $id = Invoke-Signal $repo 'codex' ($start + @{ session_id = 's-safe' }) -ExpectId
+      $tool = @{ event = 'activity'; invocation_id = $id; activity = 'tool' }
+      Invoke-Signal $repo 'codex' ($tool + @{ tool_call_id = $credential })
+      Invoke-Signal $repo 'codex' ($tool + @{ tool_call_id = 'call-1' })
+      Invoke-Signal $repo 'codex' ($start + @{ session_id = $credential })
+      Invoke-Observer $repo 'claude' @{ hook_event_name = 'PostToolUse'; session_id = $credential; tool_use_id = $credential }
+
+      Assert-True (-not (Get-LogText $repo).Contains($credential)) "credential reached the $level log"
+      $records = @(Get-LogRecords $repo)
+      Assert-Equal 3 $records.Count "only a safe start, a safe activity and a sanitized hook at $level"
+      $signals = @($records | Where-Object { $_.invocation_id -ceq $id })
+      Assert-Equal 's-safe' $signals[0].session_id 'safe session ID'
+      Assert-Equal 'call-1' $signals[1].tool_call_id 'safe tool ID'
+      Assert-Equal $level $signals[1].level 'capture level'
+    }
+  }
+
   $failure = @{
     hook_event_name = 'PostToolUseFailure'; session_id = 's-fail'; prompt_id = 'p-1'; is_interrupt = $true
     tool_name = 'Bash'; tool_use_id = "sk-$marker-123456"; model = "model with $marker spaces"
