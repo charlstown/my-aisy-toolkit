@@ -30,8 +30,8 @@ Evidencia: [T04](plan.md)
 
 ### T05
 
-Estado: x
-Resumen: El lector contrasta eventos y series de tareas con la copia efectiva y las revisiones en Git. Separa la causa acreditada de la tarea afectada.
+Estado: blocked
+Resumen: Lote 2, ciclo 1, ronda 2 (0aed673). Exigir trabajo recién verificado y vinculado para acreditar partial en aisy-implement-feature también en históricos. Sin evidencia, registrar unknown y missing_proof. Ampliar las regresiones de T08.
 Evidencia: [T05](plan.md)
 
 ### T06
