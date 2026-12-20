@@ -717,6 +717,44 @@ try {
     }
   }
 
+  Test-Case 'embedded credentials stay out of hook labels and explicit IDs at both levels' {
+    $credential = 'glpat-' + ('a' * 20)
+    foreach ($level in 'basic', 'diagnostic') {
+      $repo = New-Repo @{ enabled = $true; level = $level }
+      Invoke-Observer $repo 'codex' @{ hook_event_name = 'PostToolUse'; session_id = "s:$credential"
+        turn_id = "turn.$credential"; tool_name = 'ask_user_question'; tool_use_id = "call_$credential"
+        model = "model${credential}v2"; agent_type = 'type-AKIA' + ('A' * 16) + '-test'; agent_id = 'workersk-' + ('a' * 20) }
+      Invoke-Observer $repo 'claude' @{ hook_event_name = 'PostToolUse'; tool_name = 'Skill'
+        prompt_id = "p:ghp_$marker"; tool_input = @{ skill = "plugin:$credential" } }
+
+      $start = @{ event = 'start'; skill = 'aisy-implement-feature' }
+      $id = Invoke-Signal $repo 'codex' ($start + @{ session_id = 's:task-1' }) -ExpectId
+      $activity = @{ event = 'activity'; invocation_id = $id }
+      Invoke-Signal $repo 'codex' ($activity + @{ activity = 'tool'; tool_call_id = "call_$credential" })
+      Invoke-Signal $repo 'codex' ($activity + @{ activity = 'agent'; agent_id = "agent$credential" })
+      Invoke-Signal $repo 'codex' ($activity + @{ activity = 'retry'; execution_id = "turn.sk-$marker" })
+      foreach ($plan in "20261219-$credential", "20261219-pre$credential") {
+        Invoke-Signal $repo 'codex' ($activity + @{ activity = 'selection'; plan = $plan })
+      }
+      Invoke-Signal $repo 'codex' ($activity + @{ activity = 'task'; plan = '20261219-task-queue-2'; task = 'T01' })
+      Invoke-Signal $repo 'codex' ($start + @{ session_id = "s:$credential" })
+
+      $raw = Get-LogText $repo
+      Assert-True (-not $raw.Contains($credential) -and -not $raw.Contains($marker)) "embedded credential in $level JSONL"
+      $records = @(Get-LogRecords $repo)
+      Assert-Equal 4 $records.Count "two sanitized hooks, one safe start and one task at $level"
+      $hooks = @($records | Where-Object { $_.schema_version -eq 1 })
+      Assert-Equal 2 $hooks.Count 'native events retained'
+      $codex = $hooks | Where-Object { $_.runtime -eq 'codex' }
+      Assert-Fields $codex ($envelope + @('tool')) 'unsafe Codex labels omitted'
+      Assert-Equal 'ask_user_question' $codex.tool 'safe tool name'
+      Assert-Fields ($hooks | Where-Object { $_.runtime -eq 'claude' }) ($envelope + @('tool', 'outcome')) 'unsafe skill and prompt ID omitted'
+      $signals = @($records | Where-Object { $_.invocation_id -ceq $id })
+      Assert-Equal 's:task-1' $signals[0].session_id 'safe session ID'
+      Assert-Equal '20261219-task-queue-2' $signals[1].plan 'safe plan ID'
+    }
+  }
+
   $failure = @{
     hook_event_name = 'PostToolUseFailure'; session_id = 's-fail'; prompt_id = 'p-1'; is_interrupt = $true
     tool_name = 'Bash'; tool_use_id = "sk-$marker-123456"; model = "model with $marker spaces"

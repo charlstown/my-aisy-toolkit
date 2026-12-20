@@ -34,9 +34,12 @@ function Test-PlainPath([string] $Path) {
 }
 
 function Get-SafeLabel($Value) {
+    # Credentials may be embedded in a label or follow a namespace or plan date. For the short
+    # sk prefix, require a boundary or a key-like suffix so task-1 and ask_user_question survive.
     if ($Value -is [string] -and
         $Value -cmatch '^[A-Za-z0-9][A-Za-z0-9_:.\-]{0,95}\z' -and
-        $Value -notmatch '^(sk[-_]|gh[pousr]_|github_pat_|glpat-|(?:AKIA|ASIA)[A-Z0-9]{16}$|xox[baprs]-|eyJ[A-Za-z0-9_-]+\.)') {
+        $Value -notmatch 'glpat-|gh[pousr]_|github_pat_|(?:AKIA|ASIA)[A-Z0-9]{16}|xox[baprs]-|eyJ[A-Za-z0-9_-]+\.' -and
+        $Value -notmatch '(?:^|[:._-])sk[-_]|sk[-_](?:proj-|ant-|srvacct-|live_|test_|[a-z0-9]{16})') {
         return $Value
     }
 }
@@ -303,7 +306,7 @@ function Add-ActivityFields($Record, $Event, [string] $Root) {
     foreach ($key in $patterns.Keys) {
         if (-not $Event.ContainsKey($key)) { continue }
         $value = $Event[$key]
-        if ($value -isnot [string] -or $value -cnotmatch $patterns[$key]) { throw 'invalid identity' }
+        if (-not (Get-SafeLabel $value) -or $value -cnotmatch $patterns[$key]) { throw 'invalid identity' }
         $Record[$key] = $value
     }
     foreach ($key in 'batch', 'cycle', 'round', 'finding', 'exec', 'decision', 'issue', 'pr') {
