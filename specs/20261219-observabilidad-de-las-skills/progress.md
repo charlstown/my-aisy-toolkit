@@ -6,8 +6,8 @@ Plan: 20261219-observabilidad-de-las-skills
 
 ### T01
 
-Estado: x
-Resumen: El escritor local distingue invocaciones v2, verifica la huella de la copia efectiva y filtra actividad y cierre. Los hooks mantienen el esquema v1.
+Estado: blocked
+Resumen: Lote 1, ciclo 1, ronda 2 (2db316c). Filtrar credenciales tras separadores en session_id y plan. Exigir que aisy-plan-feature vincule la pareja baseline/artifact con la selección registrada antes de aceptar completed o partial. Añadir regresiones para ambos casos.
 Evidencia: [T01](plan.md)
 
 ### T02
