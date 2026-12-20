@@ -35,7 +35,7 @@ Evidencia: [T04](plan.md)
 Tareas: T01, T02, T03, T04
 Base: dfd7f63bbca02aa4ece791a09e8775a401c134f1
 Ciclo: 2
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
@@ -50,4 +50,4 @@ Resultado: CHANGES_REQUESTED
 
 Punta: 9233158db9a74cb82da81d2e3ac1574ed980e079
 Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
-Resultado: in_progress
+Resultado: PASS
