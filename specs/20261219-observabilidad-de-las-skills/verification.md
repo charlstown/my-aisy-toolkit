@@ -34,3 +34,13 @@ $filter = 'if ($Name -notmatch "^(two concurrent starts|the pinned version|a ver
 ```
 
 Pasó también una prueba en memoria con `Invoke-Signal $repo 'claude'` en un directorio desechable de `New-Repo`, con `diagnostic` y `rotationBytes = 1`. El inicio coincidió con `Get-FileHash ai-toolkit/skills/plan-feature/SKILL.md`. El escritor descartó dos selecciones con credenciales sintéticas en `plan` o `session_id`. Tras `selection → baseline → delivery → artifact` rechazó tanto `completed` como `partial`. Una nueva `delivery` posterior al artefacto permitió un único cierre `completed`. Los siete registros JSONL quedaron libres de las credenciales y del contenido del plan. Las señales fueron sintéticas. La sesión real de Claude Code sigue pendiente en [#111](https://github.com/charlstown/my-aisy-toolkit/issues/111).
+
+## Ciclo 2 privacidad
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52, la nueva regresión reprodujo la filtración en el JSONL `basic`. Tras el cambio pasaron los 16 casos de `.github/scripts/verify-observability.ps1` seleccionados con el bloque de [R2 privacidad](#r2-privacidad) y este filtro.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(Claude Agent result|a minimal event|Claude skill is recorded|Codex model request|Codex tool event|two concurrent starts|Claude conversation|GitLab token labels|embedded credentials|opaque IDs|basic level|diagnostic level|overlapping writers|Enable installs under|setup-observability)") { return }'
+```
+
+El escritor real excluyó las credenciales sintéticas `npm_`, `hf_`, `sk-or-v1-` y `glpat-` embebidas en hooks v1 y señales v2 en ambos niveles. Los ID opacos coincidieron por huella SHA-256 sin mostrar sus valores originales. Se conservaron UUID, nombres, planes v1 y commits de 40 y 64 caracteres. Pasaron la activación en Git desechable y ambas huellas de publicación LF. Con `Get-SafeLabel` en memoria comprobé además 34 nombres, entre ellos las 15 skills y los seis agentes del catálogo, y tres formatos de ID de sesión.

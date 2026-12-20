@@ -33,15 +33,31 @@ function Test-PlainPath([string] $Path) {
     return -not ((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)
 }
 
-function Get-SafeLabel($Value) {
-    # Credentials may be embedded in a label or follow a namespace or plan date. For the short
-    # sk prefix, require a boundary or a key-like suffix so task-1 and ask_user_question survive.
-    if ($Value -is [string] -and
-        $Value -cmatch '^[A-Za-z0-9][A-Za-z0-9_:.\-]{0,95}\z' -and
-        $Value -notmatch 'glpat-|gh[pousr]_|github_pat_|(?:AKIA|ASIA)[A-Z0-9]{16}|xox[baprs]-|eyJ[A-Za-z0-9_-]+\.' -and
-        $Value -notmatch '(?:^|[:._-])sk[-_]|sk[-_](?:proj-|ant-|srvacct-|live_|test_|[a-z0-9]{16})') {
-        return $Value
+# Reject recognizable credentials even after a namespace, a plan date or an arbitrary prefix.
+# Require a boundary or a key-like suffix for sk so task-1 and ask_user_question survive.
+function Test-CredentialLabel([string] $Value) {
+    return $Value -match 'glpat-|gh[pousr]_|github_pat_|(?:AKIA|ASIA)[A-Z0-9]{16}|xox[baprs]-|eyJ[A-Za-z0-9_-]+\.' -or
+        $Value -match '(?:npm|hf)_[a-z0-9]{16}|(?:^|[:._-])sk[-_]|sk[-_](?:proj-|ant-|srvacct-|or-v[0-9]+-|live_|test_|[a-z0-9]{16})'
+}
+
+function Get-SafeLabel($Value, [string] $Field) {
+    if ($Value -isnot [string] -or $Value -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_:.\-]{0,95}\z' -or
+        (Test-CredentialLabel $Value)) { return }
+
+    if ($Field -in @('session_id', 'execution_id', 'agent_id', 'tool_call_id')) {
+        # Keep UUIDs, short readable IDs and the installer's session probe. Both schemas use
+        # the same digest for opaque IDs, including provider formats we do not recognize.
+        if ($Value -cmatch '^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\z' -or
+            $Value -cmatch '^(?=.{1,16}\z)[a-z][a-z0-9]*(?:[:._-][a-z0-9]+){1,2}\z' -or
+            ($Field -ceq 'session_id' -and $Value -cmatch '^(?:s-|aisy-activation-check-)[a-f0-9]{32}\z')) {
+            return $Value
+        }
+        return 'sha256:' + (Get-Sha256 $encoding.GetBytes($Value))
     }
+
+    # Tool, agent, model and skill names consist of short words, including MCP namespaces.
+    if ($Value -cmatch '^[A-Za-z][A-Za-z0-9]{0,14}(?:(?:__?|[:.-])[A-Za-z0-9]{1,15})*\z' -or
+        $Value -cmatch '^(?:[A-Z][a-z]{1,14}){2,6}\z') { return $Value }
 }
 
 function Test-NonnegativeNumber($Value) {
@@ -125,7 +141,7 @@ function New-Record($Event, [bool] $Diagnostic) {
         if (Get-SafeLabel $response.resolvedModel) { $labels['model'] = $response.resolvedModel }
     }
     foreach ($key in $labels.Keys) {
-        $label = Get-SafeLabel $labels[$key]
+        $label = Get-SafeLabel $labels[$key] $key
         if ($label) { $record[$key] = $label }
     }
 
@@ -311,7 +327,9 @@ function Add-ActivityFields($Record, $Event, [string] $Root) {
     foreach ($key in $patterns.Keys) {
         if (-not $Event.ContainsKey($key)) { continue }
         $value = $Event[$key]
-        if (-not (Get-SafeLabel $value) -or $value -cnotmatch $patterns[$key]) { throw 'invalid identity' }
+        # Structured fields have their own grammars. Only a plan slug can embed a credential.
+        if ($value -isnot [string] -or $value -cnotmatch $patterns[$key] -or
+            ($key -ceq 'plan' -and (Test-CredentialLabel $value))) { throw 'invalid identity' }
         $Record[$key] = $value
     }
     foreach ($key in 'batch', 'cycle', 'round', 'finding', 'exec', 'decision', 'issue', 'pr') {
@@ -384,7 +402,7 @@ function New-InvocationRecord($Event, $Config, [string] $Root, [string] $GitDire
         if ($Event.event -ceq 'activity') { $labels += 'tool_call_id', 'agent_id' }
         foreach ($key in $labels) {
             if (-not $Event.ContainsKey($key)) { continue }
-            $label = Get-SafeLabel $Event[$key]
+            $label = Get-SafeLabel $Event[$key] $key
             if (-not $label) { return }
             $record[$key] = $label
         }

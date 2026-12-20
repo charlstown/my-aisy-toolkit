@@ -797,13 +797,18 @@ try {
 
   Test-Case 'embedded credentials stay out of hook labels and explicit IDs at both levels' {
     $credential = 'glpat-' + ('a' * 20)
+    $npm = 'npm_' + ('a' * 36)
+    $hf = 'hf_' + ('b' * 34)
+    $router = 'sk-or-v1-' + ('c' * 64)
     foreach ($level in 'basic', 'diagnostic') {
       $repo = New-Repo @{ enabled = $true; level = $level }
       Invoke-Observer $repo 'codex' @{ hook_event_name = 'PostToolUse'; session_id = "s:$credential"
         turn_id = "turn.$credential"; tool_name = 'ask_user_question'; tool_use_id = "call_$credential"
         model = "model${credential}v2"; agent_type = 'type-AKIA' + ('A' * 16) + '-test'; agent_id = 'workersk-' + ('a' * 20) }
       Invoke-Observer $repo 'claude' @{ hook_event_name = 'PostToolUse'; tool_name = 'Skill'
-        prompt_id = "p:ghp_$marker"; tool_input = @{ skill = "plugin:$credential" } }
+        prompt_id = "p:ghp_$marker"; tool_input = @{ skill = "plugin:$credential" }
+        session_id = "call:$npm"; tool_use_id = "call:$hf"; agent_id = "worker$router"
+        model = "model$npm"; agent_type = "agent$hf" }
 
       $start = @{ event = 'start'; skill = 'aisy-implement-feature' }
       $id = Invoke-Signal $repo 'codex' ($start + @{ session_id = 's:task-1' }) -ExpectId
@@ -811,6 +816,9 @@ try {
       Invoke-Signal $repo 'codex' ($activity + @{ activity = 'tool'; tool_call_id = "call_$credential" })
       Invoke-Signal $repo 'codex' ($activity + @{ activity = 'agent'; agent_id = "agent$credential" })
       Invoke-Signal $repo 'codex' ($activity + @{ activity = 'retry'; execution_id = "turn.sk-$marker" })
+      foreach ($call in "call:$npm", "call:$hf", "worker$router") {
+        Invoke-Signal $repo 'codex' ($activity + @{ activity = 'tool'; tool_call_id = $call })
+      }
       foreach ($plan in "20261219-$credential", "20261219-pre$credential") {
         Invoke-Signal $repo 'codex' ($activity + @{ activity = 'selection'; plan = $plan })
       }
@@ -818,7 +826,9 @@ try {
       Invoke-Signal $repo 'codex' ($start + @{ session_id = "s:$credential" })
 
       $raw = Get-LogText $repo
-      Assert-True (-not $raw.Contains($credential) -and -not $raw.Contains($marker)) "embedded credential in $level JSONL"
+      foreach ($secret in $credential, $marker, $npm, $hf, $router) {
+        Assert-True (-not $raw.Contains($secret)) "embedded credential in $level JSONL"
+      }
       $records = @(Get-LogRecords $repo)
       Assert-Equal 4 $records.Count "two sanitized hooks, one safe start and one task at $level"
       $hooks = @($records | Where-Object { $_.schema_version -eq 1 })
@@ -830,6 +840,48 @@ try {
       $signals = @($records | Where-Object { $_.invocation_id -ceq $id })
       Assert-Equal 's:task-1' $signals[0].session_id 'safe session ID'
       Assert-Equal '20261219-task-queue-2' $signals[1].plan 'safe plan ID'
+    }
+  }
+
+  Test-Case 'opaque IDs correlate without raw values in hooks and signals at both levels' {
+    $session = [guid]::NewGuid().ToString()
+    $turn = 'turn.' + ('X7-aB12_' * 6)
+    $call = 'call_' + ('x9Ys' * 6)
+    $agent = 'worker-' + ('d' * 32)
+    $plan = '20261219-internacionalizacion-de-la-ui'
+    foreach ($level in 'basic', 'diagnostic') {
+      $repo = New-Repo @{ enabled = $true; level = $level }
+      Invoke-Observer $repo 'codex' @{ hook_event_name = 'PostToolUse'; session_id = $session; turn_id = $turn
+        tool_name = 'mcp__docs__get_page'; tool_use_id = $call; agent_type = 'code-developer'; agent_id = $agent
+        model = 'vendor_' + ('a' * 30) }
+      $id = Invoke-Signal $repo 'codex' @{ event = 'start'; skill = 'aisy-implement-feature'
+        session_id = $session; execution_id = $turn } -ExpectId
+      $activity = @{ event = 'activity'; invocation_id = $id; plan = $plan }
+      Invoke-Signal $repo 'codex' ($activity + @{ activity = 'tool'; tool_call_id = $call; commit = 'a' * 40 })
+      Invoke-Signal $repo 'codex' ($activity + @{ activity = 'agent'; agent_id = $agent; commit = 'b' * 64 })
+
+      $raw = Get-LogText $repo
+      foreach ($opaque in $turn, $call, $agent, 'vendor_') {
+        Assert-True (-not $raw.Contains($opaque)) "opaque value in $level JSONL"
+      }
+      $records = @(Get-LogRecords $repo)
+      Assert-Equal 4 $records.Count "one hook, one start and two activities at $level"
+      $hook = $records | Where-Object { $_.schema_version -eq 1 }
+      $signals = @($records | Where-Object { $_.invocation_id -ceq $id })
+      Assert-Equal $session $hook.session_id 'native UUID'
+      Assert-Equal $session $signals[0].session_id 'same UUID on start'
+      Assert-Equal 'mcp__docs__get_page' $hook.tool 'MCP tool name'
+      Assert-Equal 'code-developer' $hook.agent_type 'catalog agent name'
+      foreach ($key in 'execution_id', 'tool_call_id', 'agent_id') {
+        Assert-True ($hook.$key -cmatch '^sha256:[a-f0-9]{64}\z') "opaque $key"
+      }
+      Assert-Equal $hook.execution_id $signals[0].execution_id 'same turn'
+      Assert-Equal $hook.tool_call_id $signals[1].tool_call_id 'same tool call'
+      Assert-Equal $hook.agent_id $signals[2].agent_id 'same agent'
+      Assert-True ($hook.tool_call_id -cne $hook.agent_id) 'distinct identities'
+      Assert-Equal $plan $signals[1].plan 'valid v1 plan with a long slug word'
+      Assert-Equal ('a' * 40) $signals[1].commit 'SHA-1 commit'
+      Assert-Equal ('b' * 64) $signals[2].commit 'SHA-256 commit'
     }
   }
 
