@@ -665,6 +665,35 @@ try {
     Assert-Equal 'partial' $records[-1].outcome 'changed historical plan'
   }
 
+  Test-Case 'specification refuses completed and partial when one delivery replaced existing requirements' {
+    $repo = New-Repo
+    $plans = @('20261219-new', '20261219-existing')
+    Write-Text (Join-Path $repo.Root "specs\$($plans[1])\requirements.md") '# Previous requirements'
+    $id = Invoke-Signal $repo 'codex' @{ event = 'start'; skill = 'aisy-specify-feature' } -ExpectId
+    $activity = @{ event = 'activity'; invocation_id = $id }
+    foreach ($plan in $plans) {
+      Invoke-Signal $repo 'codex' ($activity + @{ activity = 'selection'; plan = $plan })
+    }
+    foreach ($plan in $plans) {
+      $file = Join-Path $repo.Root "specs\$plan\requirements.md"
+      $document = $activity + @{ plan = $plan; artifact = 'requirements'; artifact_file = $file }
+      Invoke-Signal $repo 'codex' ($document + @{ activity = 'baseline' })
+      Write-Text $file "# Requirements for $plan"
+      Invoke-Signal $repo 'codex' ($document + @{ activity = 'artifact' })
+      Invoke-Signal $repo 'codex' ($activity + @{ activity = 'delivery'; plan = $plan })
+    }
+    $records = @(Get-LogRecords $repo)
+    $pairs = @($records | Where-Object { $_.artifact_id })
+    Assert-Equal 'baseline,artifact,baseline,artifact' ($pairs.activity -join ',') 'both pairs recorded'
+    Assert-Equal $true $pairs[0].absent 'first document created'
+    Assert-True ($pairs[2].artifact_sha256 -and $pairs[2].artifact_sha256 -cne $pairs[3].artifact_sha256) 'second document replaced'
+    Assert-Equal 2 @($records | Where-Object { $_.activity -eq 'delivery' }).Count 'both deliveries claimed'
+    foreach ($outcome in 'completed', 'partial') {
+      Invoke-Signal $repo 'codex' @{ event = 'end'; invocation_id = $id; evidence = 'verified'; outcome = $outcome }
+      Assert-Equal 0 @(Get-LogRecords $repo | Where-Object { $_.event -eq 'end' }).Count "unproved $outcome"
+    }
+  }
+
   Test-Case 'specification can close partially with one of two selected features and complete only with both' {
     foreach ($outcome in 'partial', 'completed') {
       $repo = New-Repo @{ enabled = $true; rotationBytes = 1 }

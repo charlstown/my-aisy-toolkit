@@ -469,7 +469,7 @@ function Test-InvocationTransition($Record, [string] $Directory, [string] $Key) 
     $kind = @{'aisy-plan-feature' = 'plan'; 'aisy-specify-feature' = 'requirements'}[$start.skill]
     if (-not $kind) { return $true }
     # Planning selects one plan. Specification can deliver a subset, but every claimed delivery
-    # must match a selected feature and follow its own verified change.
+    # must match a selected feature and follow its verified creation. Only plans allow regeneration.
     if ($kind -eq 'plan' -and $selections.Count -ne 1) { return $false }
     if ($Record.outcome -eq 'completed' -and $selections.Count -ne $deliveries.Count) { return $false }
     foreach ($id in $artifacts.Keys) {
@@ -478,7 +478,7 @@ function Test-InvocationTransition($Record, [string] $Directory, [string] $Key) 
         $before = $baselines[$id]
         if ($before -and $selections[$item.plan] -clt $before.observed_at -and
             $before.observed_at -clt $item.observed_at -and $item.observed_at -clt $deliveries[$item.plan] -and
-            ($before.absent -or $before.artifact_sha256 -cne $item.artifact_sha256)) {
+            ($before.absent -or ($kind -eq 'plan' -and $before.artifact_sha256 -cne $item.artifact_sha256))) {
             $deliveries.Remove($item.plan)
             if ($deliveries.Count -eq 0) { return $true }
         }

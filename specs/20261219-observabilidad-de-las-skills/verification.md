@@ -44,3 +44,13 @@ $filter = 'if ($Name -notmatch "^(Claude Agent result|a minimal event|Claude ski
 ```
 
 El escritor real excluyó las credenciales sintéticas `npm_`, `hf_`, `sk-or-v1-` y `glpat-` embebidas en hooks v1 y señales v2 en ambos niveles. Los ID opacos coincidieron por huella SHA-256 sin mostrar sus valores originales. Se conservaron UUID, nombres, planes v1 y commits de 40 y 64 caracteres. Pasaron la activación en Git desechable y ambas huellas de publicación LF. Con `Get-SafeLabel` en memoria comprobé además 34 nombres, entre ellos las 15 skills y los seis agentes del catálogo, y tres formatos de ID de sesión.
+
+## Ciclo 2 creación
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52, el escritor aceptó indebidamente `completed` al crear un `requirements.md` y reemplazar otro. Tras la corrección pasaron los 12 casos de `.github/scripts/verify-observability.ps1` seleccionados con el bloque de [R2 privacidad](#r2-privacidad) y este filtro.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(only the planner|planner |specification |setup-observability)") { return }'
+```
+
+La entrega mixta ya no acredita `completed` ni `partial`. Pasaron las creaciones parciales y completas, la regeneración de un plan en carpeta histórica y ambas huellas SHA-256 LF. Con `Invoke-Signal $repo 'claude'` en dos directorios desechables (`diagnostic`, `rotationBytes = 1`), la modificación de un único archivo también rechazó ambos cierres para requisitos y permitió `completed` para el plan regenerado. Las señales fueron sintéticas.
