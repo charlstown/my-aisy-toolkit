@@ -22,4 +22,10 @@ Estado: x
 Resumen: La especificación ofrece aclarar todos los requisitos, planificar el primero o especificar otra feature. Cada continuación necesita una elección expresa.
 Evidencia: [T03](plan.md)
 
+### T06
+
+Estado: x
+Resumen: Tras elegir paralelo se pregunta por todos los elegibles o un límite positivo. La cola respeta dependencias, plazas reales y exclusividad de escritura.
+Evidencia: [T06](plan.md)
+
 ## Lotes

@@ -1,13 +1,13 @@
 ---
 name: aisy-implement-feature
-description: Runs plans in isolated Git worktrees by default (up to 2 workers), or sequentially outside Git or in the current checkout on request. Resolves dependencies, retries tasks, and reviews lots. Git delivery includes specification alignment before publication, retains the worktree for review, and links the verified source issue for closure on merge when applicable. Trigger when the user says "implement-feature", "develop plan", "ejecuta el plan", "implementa el plan", "desarrolla el plan", or invokes /aisy-implement-feature.
+description: Runs plans in isolated Git worktrees by default. Choose sequential execution, all eligible plans in parallel or a worker limit. Runs sequentially outside Git or in the current checkout on request. Resolves dependencies, retries tasks, and reviews lots. Git delivery includes specification alignment before publication, retains the worktree for review, and links the verified source issue for closure on merge when applicable. Trigger when the user says "implement-feature", "develop plan", "ejecuta el plan", "implementa el plan", "desarrolla el plan", or invokes /aisy-implement-feature.
 ---
 
 ## Codex question fallback
 
-When running in Codex, use `ask_user_question` when it is available. Only when it is unavailable, ask conversationally: show each alternative in every multiple-choice or sequential question with an explicit index, and explicitly instruct the user to reply with that index or with free-form text.
+In Codex, use the native question tool available in the current mode (`ask_user_question`, `request_user_input` or an equivalent, including asynchronous tools). Only if unavailable or known to have failed before presenting the question, ask conversationally with an explicit index for each option and end the reply. In either channel, explicitly invite the person to choose an option (by index in chat) or reply in their own words.
 
-Present exactly one pending question at a time, with identifiable options and an explicit instruction that the user may choose an option or provide their own answer. Wait for and process that answer before asking another question or executing a dependent step. Treat free-form answers as valid. When the user says they do not know yet (or equivalent), record a gap and continue only with independent questions or steps.
+Keep exactly one question pending even where the instructions below group questions. Use one channel only. Never preview or repeat a pending question in a progress update. An asynchronous acknowledgement leaves it pending. Wait for and process the person's answer before any further question or dependent action. Accept free text. If the person is unsure, record the gap and continue only with independent questions or steps.
 
 Do not change Claude Code's existing question mechanism or behavior.
 
@@ -164,20 +164,25 @@ For Git, look up each ID among the effective copies from Step 0 and apply the fi
 
 Re-evaluate right before starting each plan, reading the dependency's current effective copy. For every plan that does not start, tell the user which dependency prevents it and why, and count it as unfinished in the final summary. The other plans continue. If none can start, stop.
 
-**3. Choose the execution mode.** For local and current-checkout runs, use sequential mode even when the user selects all plans. Skip the mode question. Only in isolation, ask with `AskUserQuestion` if two or more plans can run and parallel dispatch is available in this session (Step 3). If the runtime cannot support it, explain the limitation and use sequential mode.
+**3. Choose the execution mode.** For a local folder, the current checkout or a single runnable plan, run sequentially and skip all mode and worker questions. In isolation with two or more runnable plans, check parallel dispatch first (Step 3). If unavailable or unverifiable, explain why and run sequentially without asking.
 
-```
-How do you want to run the {N} selected plans?
-```
-
-Options:
+Use `AskUserQuestion` in Claude Code and the Codex question rules above in Codex. Ask one question per turn and wait for the answer. First ask "How do you want to run the {N} selected plans?"
 
 | Option | Description |
 |--------|-------------|
-| **Parallel (2 workers)** | Runs up to 2 plans at a time in independent worktrees. A plan waits for its dependencies to complete. |
-| **Sequential** | Runs one plan after another, dependencies first. Slower. |
+| **Parallel** | Run eligible plans in separate worktrees. The next question lets you limit simultaneous workers. |
+| **Sequential** | Run one plan at a time, dependencies first. Skip the worker questions. |
 
-Sharing files is not a dependency. If two plans without a dependency between them mention the same file paths, add to the parallel option: `"⚠ Risk of merge conflicts: both plans mention {list}"`. It does not change which plans run or their order.
+If independent plans mention the same paths, include this warning in the parallel option before the person chooses the mode: "⚠ Risk of merge conflicts. Plans {IDs} share {paths}." The warning adds no dependency and changes neither selection nor order.
+
+**Only after Parallel**, ask "How many plans should run at once?" Each worker runs one plan. Both options respect dependencies and session capacity.
+
+1. **All eligible plans at once** — use every available worker slot, with no fixed maximum.
+2. **Limit concurrent workers** — choose a maximum for this run.
+
+In this menu, a bare `1` or `2` selects the corresponding option. Choosing `2` alone leaves the count open. Accept an explicit positive integer such as "limit to 3 workers" without asking again. Clarify any other bare number in this menu. If the limit lacks a count, ask separately "What is the maximum number of simultaneous workers? Enter a positive integer." Here the answer is the count, including `1` for one slot. If a picker requires options, offer `1`, `2` and `3` in that order and explicitly allow any other positive integer in free text.
+
+Clarify invalid or ambiguous answers to the pending question, including zero, negative or fractional limits. Never guess a count or round it. Do not enter Step 2 or start any plan until all applicable choices are resolved. On cancellation stop without starting.
 
 ---
 
@@ -316,16 +321,21 @@ Each plan has one writer who updates `plan.md` and `progress.md` and, on Git rou
 
 The orchestrator is the writer. Re-evaluate dependencies (Step 1) and select the working directory (Step 2). In the current checkout, carry the preserved sources across iterations. Use each pending plan's original selection and the latest verified results on declared branches for completed dependencies. For local execution, go directly to the task loop and local finalization (Steps 4–5). For Git execution, run the applicable import or reuse checks (Step 2b), task loop (Step 4) and finalization (Step 5). For a finalization-only plan, verify Step 2a and go directly to Step 5. Wait for each task and its result to be recorded before dispatching the next eligible task. Only when a plan finishes or stops do you start the next one.
 
-#### PARALLEL mode (isolated only, up to 2 simultaneous workers)
+#### PARALLEL mode (isolated only)
 
-Only use parallel mode when the active runtime exposes background plan workers and lets those workers dispatch task agents and the native judge. Check the actual capabilities of the session. If worker dispatch is unavailable or cannot be verified, explain the limitation and use sequential mode on the same isolated worktrees.
+Verify that this session supports background plan workers that can dispatch task agents and the native judge. If worker dispatch is unavailable or cannot be verified, explain the limitation and use sequential mode on the same isolated worktrees.
 
-For up to two eligible plans at a time:
+Count active plan workers against the Step 1 limit, if any. Check the runtime's actual capacity, accounting for the coordinator, other active agents and the capacity each execution worker needs to dispatch its task agent or judge in turn. Explain the effective number of simultaneous plans and what constrains it, including any changes during the run.
 
-1. The coordinator resolves dependencies and sets up each worktree (Steps 1–2), then starts one background worker per plan with the **Worker prompt**. Use an available general-purpose worker of the active runtime that can dispatch task agents and the native judge. Antes de iniciar cada worker de ejecución, el coordinador comprueba si existe el directorio de suscripción con las reglas de Step 4 y comunica el resultado como `activado` o `desactivado`. Si omite la comprobación o no puede verificar el directorio, comunica `desactivado`. El coordinador no emite eventos.
+Keep waiting plans in a queue. At startup and whenever a slot opens, fill every available slot within the chosen limit and current capacity. Keep plans with pending dependencies in the queue and continue scanning for eligible plans. For each free slot:
+
+1. The coordinator rechecks dependencies (Step 1), sets up the eligible plan's worktree (Step 2) and verifies it has no active writer. Start one background worker with the **Worker prompt**. Use an available general-purpose worker that can dispatch task agents and the native judge. Antes de iniciar cada worker de ejecución, el coordinador comprueba si existe el directorio de suscripción con las reglas de Step 4 y comunica el resultado como `activado` o `desactivado`. Si omite la comprobación o no puede verificar el directorio, comunica `desactivado`. El coordinador no emite eventos.
 2. The worker is the sole writer for its plan. Pass the explicit mode and recorded completed commit when applicable. It applies Steps 2b, 4 and 5 for execution, or verifies Step 2a and goes directly to Step 5 for finalization only. Each execution-mode worker dispatches one task agent at a time.
-3. Wait for the workers to finish. The coordinator reads the reports and, when needed, the plan's persisted state. It never uses the reports to rewrite `plan.md` or `progress.md`, stage or commit a worker's changes, or publish a worker's branch.
-4. Re-evaluate dependencies before launching another worker. If a worker reports that task-agent dispatch is unavailable, wait until the worker has ended before transferring ownership. Finish waiting for other active workers, explain the fallback and use sequential mode. Read the persisted plan in the existing worktree before resuming.
+
+If no plan can start and no worker is active, report any unfinished plans and their reasons and end scheduling. Otherwise, once all available slots are filled or no more plans are eligible, wait for **any** worker to finish or stop. Read its report and, when needed, the persisted state. The coordinator never rewrites either record, stages or commits a worker's changes, or publishes its branch.
+
+- If a worker reports that task-agent dispatch is unavailable, suspend new launches, wait until all active workers have ended before transferring ownership, explain the fallback and resume sequentially from the persisted plans in the existing worktrees.
+- Otherwise release the finished worker's slot, re-evaluate the queue under Step 1 and refill immediately while other workers continue.
 
 **Worker prompt** (one per plan in parallel mode):
 
