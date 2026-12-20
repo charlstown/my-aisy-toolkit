@@ -43,6 +43,12 @@ Acceptance Scenarios:
 4. Si la persona cancela la pregunta o indica que quiere terminar, se cierra la interacción y conserva el resultado generado. Una respuesta ambigua deja la elección pendiente hasta que pueda identificarse la opción o se dé por terminada la interacción.
 5. Si el cierre de una skill ofrece una sola continuación aplicable, mantiene su salida habitual. Si la ejecución se detiene antes de producir un resultado válido, se aplica su cierre de interrupción.
 
+### User Story 3 - Elegir cuántos planes ejecutar a la vez (Priority: P1)
+
+Cuando elijo paralelizar los planes seleccionados, quiero poder lanzar todos los que estén listos o fijar un máximo de workers simultáneos para controlar el uso de recursos.
+
+Independent Test: En un repositorio desechable con varios planes independientes y otro dependiente, elegir paralelo y probar ambas opciones. Verificar los turnos, la capacidad efectiva y la entrada de planes en espera. Comparar con una selección secuencial.
+
 ## Edge Cases
 
 - Si aparecen varias anotaciones sobre la misma decisión, se cuenta un solo punto abierto.
@@ -68,6 +74,9 @@ Acceptance Scenarios:
 - FR-009: Ante cancelación o una respuesta explícita de terminar, la interacción DEBE cerrar conservando el resultado actual. En ausencia de elección inequívoca, toda continuación permanece sin iniciar.
 - FR-010: El selector DEBE respetar las condiciones de cierre de las skills. La pregunta se presenta solo cuando el cierre está habilitado y hay varias continuaciones aplicables. Los cierres con una sola continuación, sin continuaciones o suprimidos siguen sus reglas vigentes.
 - FR-011: «Especificar otra feature» DEBE iniciar `aisy-specify-feature` con la entrada nueva de la persona o con el descubrimiento habitual si todavía carece de ella. El nuevo ciclo DEBE conservar los requisitos escritos, aplicar las reglas de deduplicación y partir de la nueva elección de funcionalidad.
+- FR-012: Al elegir ejecución paralela en `aisy-implement-feature`, la persona DEBE poder elegir entre ejecutar todos los planes elegibles a la vez o limitar el número de workers simultáneos. Solo se pregunta al elegir paralelo, tras advertir sobre las rutas compartidas. Se mantienen los modos exclusivamente secuenciales y el mecanismo de preguntas de cada entorno.
+- FR-013: Al elegir un límite sin indicar la cifra, la skill DEBE pedir un entero positivo. DEBE distinguir los índices de opción del número de workers y aclarar las respuestas inválidas o ambiguas. Mientras falte una respuesta, no inicia planes.
+- FR-014: El coordinador DEBE respetar el máximo elegido, la capacidad real y las dependencias, explicar cualquier límite efectivo, mantener un escritor por plan en su worktree y ocupar las plazas disponibles con planes elegibles en espera. La opción de todos elimina el tope fijo de dos.
 
 ### Key Entities
 
@@ -87,6 +96,7 @@ Acceptance Scenarios:
 - SC-005: En sesiones representativas de Claude Code y Codex, la persona puede elegir mediante el mecanismo de preguntas que corresponda. Si falta la herramienta en Codex, la pregunta conversacional permite responder por índice o con texto propio.
 - SC-006: Cancelar deja disponible el resultado de la skill inicial y concluye el flujo. Una ejecución subordinada con cierre suprimido y una con una sola continuación conservan sus salidas previstas.
 - SC-007: Al elegir «Especificar otra feature», la persona puede aportar o seleccionar una funcionalidad distinta. Los requisitos anteriores se conservan y queda un solo archivo de requisitos por funcionalidad.
+- SC-008: En Codex, la elección de paralelo abre la pregunta de alcance y el modo secuencial la omite. Al limitar, una respuesta inválida mantiene la espera hasta recibir un entero positivo. Se distingue el índice de la cantidad. Con todos y con límite, el despacho respeta capacidad, dependencias, cola y escritor único.
 
 ## Assumptions
 
@@ -109,6 +119,7 @@ Acceptance Scenarios:
 - ``specs/product-spec.md#`ui-ux` profile``: documentar el uso de una pregunta nativa al presentar varias continuaciones aplicables, la alternativa conversacional y el efecto de elegir.
 - ``specs/product-spec.md#`default` profile``: reflejar en `aisy-specify-feature` las opciones de aclarar o planificar los requisitos generados y de especificar otra funcionalidad.
 - `specs/ui-spec.md#How it works — flujo completo y vía rápida`: explicar la elección interactiva de la continuación en el recorrido del toolkit.
+- `README.md`, `ai-toolkit/README.md`, `specs/product-spec.md` y `specs/tech-spec.md`: revisar la elección de concurrencia y sustituir el tope fijo de dos planes por el límite elegido y la capacidad disponible.
 
 ## DEFINITION GAP
 
