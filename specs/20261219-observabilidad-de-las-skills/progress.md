@@ -36,8 +36,8 @@ Evidencia: [T05](plan.md)
 
 ### T06
 
-Estado: x
-Resumen: Los cierres consolidan bases diarias del clon con caducidad y deduplicación. ClearHistory mantiene un corte sin retirar los registros de origen.
+Estado: blocked
+Resumen: Lote 2, ciclo 1, ronda 2 (0aed673). Conservar la autoría acreditada de los hallazgos entre ciclos sin el segmento causal, respetando conflictos, corte y retención. Ampliar T08 con reapertura y retirada del worktree, verificando el recuento único.
 Evidencia: [T06](plan.md)
 
 ### T07
