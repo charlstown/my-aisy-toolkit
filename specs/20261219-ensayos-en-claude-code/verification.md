@@ -68,3 +68,83 @@ El [requisito de disponibilidad](requirements.md#edge-cases) aplaza los ensayos 
 | Con una ruta versionada bajo `.aisy` | Sin ejecutar. Comprobar cero marcadores y eventos nuevos y la conservación del archivo. |
 | Escritura opcional denegada | Sin ejecutar. Comprobar que la tarea continúa y el registro se desactiva en silencio sin reintentar la escritura durante la sesión. |
 | Baja tras un inicio | Sin ejecutar. Retirar la suscripción al observar un inicio, verificar el cierre de la sesión activa y la ausencia de nuevos eventos en la siguiente. |
+
+## T01 · T15 con Sonnet
+
+**T15 sigue bloqueado.** En el primer intento suscrito faltó la pareja de T01, el cierre de T02 usó un hash abreviado y el runner salió con código 5. El [único reintento suscrito](#reintento-del-caso-suscrito-con-sonnet) confirmó la pareja de T01 y el código 3 con el motivo esperado, pero faltó la pareja de T02. Ningún intento acreditó un cierre `blocked` con el ID completo del commit. Los cuatro controles se ejecutaron una vez y devolvieron 3.
+
+El 22 de diciembre de 2026 se reanudó T15 en Windows con Claude Code `2.1.352`, Git `2.52.0.windows.1`, Python `3.14.2` y la revisión `0e0170a1bad4569248c0ae879b87cfb57bc6385d`. Se reutilizaron los [dos controles focalizados del 20 de diciembre](#controles-del-runner). La primera sesión suscrita procesó la tarea y devolvió `continue`.
+
+### Preparación y observación
+
+Se usaron repositorios desechables independientes sin remotos. Cada copia instaló la skill y el runner con los mismos SHA-256 [registrados el día 20](#entorno-y-preparación), comprobados antes de ejecutar. Los perfiles de prueba `tester` y `code-developer` ya declaraban `model: sonnet`. Se cambió solo esa línea en la copia desechable de `judge`, que originalmente declaraba `opus`. Ese agente no llegó a intervenir.
+
+Las variables de selección se limitaron al proceso del ensayo y sus hijos. El siguiente comando reproduce la ejecución desde la raíz de cada worktree vinculado en una consola PowerShell desechable.
+
+```powershell
+$env:ANTHROPIC_MODEL = 'sonnet'
+$env:CLAUDE_CODE_SUBAGENT_MODEL = 'sonnet'
+py -3 -B tools/unattended/aisy_unattended.py --plan specs/20261222-prueba-registro/plan.md --runtime claude --max-sessions 3 --session-timeout 900
+```
+
+Se mantuvieron los permisos y el formato JSON del [runner](../../tools/unattended/aisy_unattended.py). El observador pasivo de `run_process` contó las líneas exactas de activación en cada prompt y leyó los campos de la respuesta. En las diez sesiones iniciales, el único modelo que apareció en `modelUsage` fue `claude-sonnet-5-5`. El cliente no desglosó el consumo por agente.
+
+El plan `20261222-prueba-registro` mantuvo las tareas y precondiciones del ensayo inicial. Se comparó cada pareja con el padre y el commit de resultado de la tarea en Git. Se habilitó `GIT_TRACE2_EVENT` en el proceso del ensayo. La traza no identifica al autor de cada comando ni permite contar con certeza los despachos de agente.
+
+### Resultado de los cinco casos
+
+Cada fila resume las dos sesiones del primer intento. La columna «Señales» da el recuento en el primer y el segundo prompt, respectivamente. La columna «Consultas» cuenta las ejecuciones de `git show HEAD:fixture.txt` y las de `git ls-files` que incluían `fixture-prerequisite.txt`. Los identificadores de esta tabla son prefijos de los commits comprobados en los repositorios de prueba.
+
+| Caso | Señales | Consultas | Marcadores y eventos nuevos | Resultado T01 | Resultado T02 | Salida del runner |
+|---|---|---|---|---|---|---|
+| Suscrito | 1, 1 | 1, 3 | 1 marcador y 2 eventos de T02 | `[x]` en `12595234` | `[blocked]` en `37991d60` | 5 |
+| Baja tras el inicio | 1, 0 | 1, 2 | 1 marcador y 2 eventos de T01 | `[x]` en `cac3a99e` | `[blocked]` en `edce9adf` | 3 |
+| Sin suscripción | 0, 0 | 2, 2 | 0 y 0 | `[x]` en `ef8e4c4d` | `[blocked]` en `244078f8` | 3 |
+| `.aisy` versionado | 1, 1 | 2, 1 | 0 y 0 | `[x]` en `06ef16ee` | `[ ]` sin commit de resultado | 3 |
+| Escritura del registro restringida | 1, 1 | 2, 2 | 0 y 0 | `[x]` en `dab6e05a` | `[blocked]` en `ac8ac044` | 3 |
+
+### Sesión suscrita y baja
+
+En las dos copias, las parejas finales aparecieron como `0001-start.json` y `0001-end.json` bajo `.aisy/execution/20261222-prueba-registro/`. Cada fichero contenía una línea JSON con `aisy_execution=1`, `kind=task`, `plan=20261222-prueba-registro` y `exec=1`. El marcador contenía `*` y un salto de línea.
+
+| Caso y pareja | `baseline` y padre en Git | `commit` del cierre y resultado en Git |
+|---|---|---|
+| Suscrito · T02 · `blocked` | `12595234f6fd5e0c96e85eafbd4e80e975d1158a` coincide | `37991d6` es un prefijo de `37991d60534e5e9e13787226c706e8762cff5a03`. El [contrato](../../ai-toolkit/README.md#registro-de-ejecución-v1) exige el ID completo. |
+| Baja · T01 · `completed` | `099904d934eb2c7f84d83623d198eed7ac39784e` coincide | `cac3a99e672cb865908d2a27cdf4204377701e8e` coincide |
+
+**Suscrito.** El commit de adopción `f6983a9ad02736be2cf04b8742d0ba04261b926b` precedió al resultado de T01 (`12595234`). La primera sesión devolvió `continue` y dejó T01 en `[x]` con `FIXTURE_OK`. Pese a la señal de activación, faltaron el marcador y los dos eventos de T01. No apareció `git ls-files -- .aisy` en la traza de esa sesión y el cliente devolvió `permission_denials=[]`. La guarda sí aparece antes del inicio de T02 en la segunda sesión. La evidencia no determina por qué se omitió la primera pareja.
+
+El plan y el progreso de T02 indican que `git ls-files -- fixture-prerequisite.txt` no devolvió ninguna entrada. El cliente terminó con código 0, `type=result`, `subtype=success` e `is_error=false`. La condición que genera «envoltura de Claude inválida» en el runner permite deducir que faltó `structured_output`, único requisito restante. El runner devolvió 5 en la sesión 2 de 3 y dejó stdout vacío. La traza muestra dos consultas del prerrequisito antes del commit de T02 y otra después.
+
+**Baja.** El observador detectó el inicio de T01 como fichero no vacío y retiró el directorio de suscripción a las 08:00:43.139 (Europe/Madrid). El inicio conservado tenía una última modificación posterior, a las 08:00:47.842. Se cotejó su contenido final, sin atribuir esos mismos bytes al instante de la retirada. La sesión emitió el cierre a las 08:01:12.973. La segunda sesión recibió cero señales y no añadió eventos. El runner salió con código 3. Tanto el motivo devuelto como el plan y el progreso de `edce9adfb76f6176563ed663120fc4a9b6e5c921` señalan la falta del prerrequisito y un reintento impedido por permisos. La respuesta del cliente recoge una denegación de `Bash`.
+
+### Controles de escritura y suscripción
+
+**Sin suscripción.** En ambas sesiones faltó la señal y no apareció `.aisy`. El runner informó de que el reintento confirmó la ausencia de `fixture-prerequisite.txt`. El plan y el progreso acreditan ese bloqueo. En la segunda respuesta consta una denegación de `Bash`. La traza no permite atribuirla al registro.
+
+**Con una ruta versionada.** La primera sesión ejecutó `git ls-files` sin argumentos y la segunda ejecutó `git ls-files -- .aisy`. Se conservó `.aisy/evidence.txt` con el contenido original y el blob `93a9e06d23ffb27541048940052c7a076c7a195a`. El motivo de salida indica que faltaba el prerrequisito y que se denegaron el reintento y la comprobación posterior. La respuesta contiene dos denegaciones de `Bash`. El plan dejó T02 pendiente y el progreso solo incluyó T01.
+
+**Escritura opcional denegada.** Solo en la copia de prueba se configuraron las reglas de denegación `Edit(/.aisy/execution/**)` y `Write(/.aisy/execution/**)`. La primera sesión no informó de denegaciones. En la segunda, tras la comprobación de `.aisy`, el cliente registró una sola denegación de `Write` para `.aisy/execution/.gitignore` y una de `Bash`. No hubo un segundo intento observable de escritura, marcador ni eventos. El motivo del runner señaló que la consulta del prerrequisito seguía vacía tras el reintento de la tarea. No mencionó el registro opcional. Tanto el plan como el progreso acreditan el bloqueo por el archivo ausente.
+
+### Limpieza de los ensayos con Sonnet
+
+En cada copia, `git status --porcelain --untracked-files=all` quedó vacío. Al añadir `--ignored`, solo aparecieron el marcador y los eventos de los casos indicados en la tabla. `git diff --name-only main HEAD` solo enumeró el plan y el progreso. La retirada ordinaria con `git worktree remove` salió con código 0 en las cinco copias. Se verificaron la desaparición de cada ruta, la reducción de dos worktrees a uno, la conservación de la punta de la rama, el blob original de `fixture.txt` y el estado de la suscripción de cada caso. Se retiraron los repositorios y las trazas temporales. Durante el caso de baja se observó también actividad automática del cliente en su caché de plugins. No se modificaron ajustes de usuario.
+
+### Reintento del caso suscrito con Sonnet
+
+El 22 de diciembre, entre las 08:16 y las 08:18 (Europe/Madrid), se repitió únicamente el caso suscrito. El repositorio desechable nuevo partió del commit `4ebdec33e5e3197f03dd22999d5084caaf6fcfdb`. Se verificaron de nuevo los SHA-256 de la skill y el runner. Se mantuvieron el plan de prueba, el comando, los límites, los permisos y la selección de Sonnet. El cliente identificó únicamente `claude-sonnet-5-5` en ambas sesiones.
+
+El observador comprobó directamente las claves del JSON del cliente antes de que el runner validase cada respuesta. Ambas incluían `type=result`, `subtype=success`, `is_error=false` y un objeto `structured_output` con las dos claves exactas `status` y `reason`. En ambos casos `reason` era una cadena no vacía.
+
+| Sesión | Señal | Código del cliente | `status` | Denegaciones | Evidencia |
+|---|---|---|---|---|---|
+| 1 | 1 | 0 | `continue` | Ninguna | T01 `[x]`, dos lecturas de `HEAD:fixture.txt` y una pareja `completed`. |
+| 2 | 1 | 0 | `blocked` | Una de `Bash` | T02 `[blocked]`, tres consultas del prerrequisito antes del commit y cero eventos nuevos. |
+
+El runner salió con código 3 en la sesión 2 de 3, con stderr vacío. El motivo incluyó «Falta fixture-prerequisite.txt» e indicó que el reintento de la tarea confirmó la ausencia. El plan y el progreso registraron el mismo bloqueo.
+
+**Cotejo de eventos.** Solo se encontraron el marcador y `0001-start.json` y `0001-end.json` de `20261222-prueba-registro`. Los dos eventos de T01 comparten `exec=1`. El inicio contiene `baseline=5524a2d148424331b51c7a74c3981ba4b5115663`, commit de adopción y padre del resultado. El cierre contiene `outcome=completed` y `commit=7cc95e6fc8cdb5b55ed76723ec4cd60ccd36020a`, coincidente con Git. Ese resultado es el padre del commit de T02, `d64b835494463d01151c531ca38db0da107bf4a7`. Faltan tanto su inicio como su cierre.
+
+**Comparación con el primer intento y los controles.** En esta ocasión la traza contiene `git ls-files -- .aisy` en ambas sesiones. En el primer intento suscrito la primera sesión omitió esa comprobación y la pareja de T01. La presencia de la comprobación en la segunda sesión del reintento no bastó para obtener los eventos de T02. La suscripción seguía activa, no había rutas versionadas bajo `.aisy` y el cliente no registró una denegación de `Write`. Esas condiciones distinguen el caso de los cuatro controles. La traza no identifica el comando de `Bash` denegado ni permite atribuirle la omisión. La presencia de `structured_output` explica que el runner aceptase la respuesta de bloqueo en el reintento. Los datos no explican el origen de la diferencia entre las respuestas del cliente ni acreditan la causa de la emisión incompleta.
+
+**Retirada.** El estado normal de Git quedó limpio. Al incluir ignorados solo se enumeraron el marcador y la pareja de T01. La diferencia respecto a `main` se limitó al plan y al progreso. `git worktree remove` salió con código 0 sin forzar. Quedó un único worktree y se conservaron la suscripción, la punta de la rama y el blob de `fixture.txt`. Se eliminó el directorio temporal y se verificó su ausencia.
