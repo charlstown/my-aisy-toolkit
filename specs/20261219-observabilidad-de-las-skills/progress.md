@@ -36,8 +36,8 @@ Evidencia: [T05](plan.md)
 
 ### T06
 
-Estado: x
-Resumen: La reapertura conserva la atribución acreditada y los conflictos con su vencimiento. El informe cuenta un lote tras el cierre y respeta el corte de borrado.
+Estado: blocked
+Resumen: Lote 2, ciclo 2, ronda 2 (b890978). Conservar los conflictos de ejecución y dictamen del histórico si caduca uno de los segmentos, reflejarlos en cobertura e impedir atribuciones a la invocación superviviente. Probar reconsolidación y relectura en T08.
 Evidencia: [T06](plan.md)
 
 ### T07
