@@ -91,3 +91,9 @@ Resultado: CHANGES_REQUESTED
 
 1. T05 · Set-Observability.ps1:2596–2624 y verify-observability.ps1:2255. Al caducar el JSONL, un cierre archivado vuelve a completed y 1/1 aun con una revisión vigente invalidada. Contrastar las entregas archivadas del mismo plan y worktree con las fuentes vigentes. Conservar unknown ante contradicción y proteger el histórico válido al retirar el worktree. Probar la caducidad en T08.
 2. T06 · Set-Observability.ps1:1439–1464,2421–2436,2773–2783. Con dos propietarios incompatibles y un único hook, al perder un segmento el informe duplica la duración y los tokens. Resolver la propiedad sobre las actividades conservadas y las recién leídas, mantener el conflicto y dejar el evento una sola vez sin atribución. Probar la pérdida parcial de segmentos y los filtros temporales en T08.
+
+#### Ronda 2
+
+Punta: feeb6f59998a4a63e63f61c50a77b645e7f0a5d8
+Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
+Resultado: in_progress
