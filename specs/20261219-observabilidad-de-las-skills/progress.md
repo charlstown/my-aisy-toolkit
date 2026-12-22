@@ -81,7 +81,8 @@ Resultado: PASS
 Tareas: T05, T06, T07, T08
 Base: 9233158db9a74cb82da81d2e3ac1574ed980e079
 Ciclo: 2
-Estado: pending
+Estado: blocked
+Motivo: Agotadas dos rondas. T05 debe distinguir los planes vigentes inválidos de los retirados y T06 mantener los conflictos de ejecución y dictamen cuando caduquen segmentos.
 
 #### Ronda 1
 
@@ -96,4 +97,7 @@ Resultado: CHANGES_REQUESTED
 
 Punta: feeb6f59998a4a63e63f61c50a77b645e7f0a5d8
 Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+1. T05 · Set-Observability.ps1:1564–1573,2201–2202,2710–2722. Con PASS cambiado a in_progress y [blocked] sin Reason, el lector descarta la procedencia del plan vigente inválido y recupera 1/1 cierres y aprobaciones del histórico. Distinguir origen inválido de retirado, mantener sin acreditar las entregas y aprobaciones contradictorias y probar la restauración en T08.
+2. T06 · Set-Observability.ps1:2104–2110,2403–2405,2530–2574. Al caducar solo un segmento, una ejecución y un dictamen reclamados por dos invocaciones se atribuyen a la superviviente pese a conflict = true en el histórico. Conservar ambos conflictos y su cobertura durante la combinación e impedir la atribución. Probar pérdida parcial, reconsolidación y relectura en T08.
