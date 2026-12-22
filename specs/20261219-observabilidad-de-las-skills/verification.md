@@ -194,3 +194,20 @@ Antes del cambio, `Invoke-Installer $main 'Report'` dio 0/5 en la nueva regresi�
 - `Test-ObservationDelivery $call $call` pasó 22 comprobaciones en memoria, entre ellas la coincidencia del segundo del commit con el del despacho, vínculos incompatibles y cierres bloqueados, abandonados o desconocidos. Git solo aporta segundos, por lo que también se comprobó el orden de selección, despacho y artefacto con las marcas de las señales.
 
 La suite completa queda para T10.
+
+## Lote 2 · Ciclo 1 · Ronda 2 · Hallazgo 2
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 ejecuté el bloque de [R2 privacidad](#r2-privacidad) con estos filtros sobre `.github/scripts/verify-observability.ps1`. Usé los scripts reales y señales sintéticas en los repositorios Git desechables del verificador. Comprobé la ruta de cada temporal antes de retirarlo.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(Report keeps finding|setup-observability)") { return }'
+$filter = 'if ($Name -notmatch "^(Report shows pending|Report preserves causal|Report preserves both|Report retains a verified|Report respects live|Report expires work|Cleanup selection)") { return }'
+```
+
+Antes del cambio, `New-ReviewedReport 'reopen' -PlannerOrigin -InterruptAfterReview -BlockFirstCycle` perdió el grupo del planificador en la primera lectura pendiente. Tras la corrección pasaron 2/2 controles del primer filtro, incluidas las dos huellas SHA-256 LF, y 7/7 del segundo. Repetí el primer pase al añadir el corte de borrado y la prueba de caducidad. También pasaron el parser de PowerShell de ambos scripts modificados y `git diff --check`.
+
+- Tras caducar el JSONL del planificador, `Invoke-Installer $main 'Report'` mantuvo la atribución de `verification` a `aisy-plan-feature` en Claude con su huella. Mientras el ciclo 2 seguía pendiente, antes y después de consolidar, la aprobación inicial fue 0/1 y la final quedó sin datos. Un segundo hallazgo con autores y motivos incompatibles conservó ambos conflictos tras perder también el segmento del primer ejecutor.
+- Con `retentionDays = 1` quedaron fuera los hallazgos del cierre de dos días antes. La consulta dejó intacto el histórico. Con el plazo original, el nuevo cierre registró el motivo del planificador con la versión verificada `v1.2.3`. La consulta anterior a `git worktree remove` y las dos posteriores contaron un solo lote, tres rondas, dos hallazgos y 1/1 aprobaciones finales. Al simular `cleared_at` en la fecha exacta del primer cierre, una nueva selección conservó la aprobación posterior sin regenerar los hallazgos antiguos.
+- Con las funciones de `Set-Observability.ps1` hasta `# --- Main`, pasaron 17 aserciones en memoria sobre `Merge-ObservationHistory`, `Read-ObservationHistory`, `Save-ObservationHistory` y `Update-ObservationHistory -Clear`. Incluyeron el salto directo al nuevo cierre sin atribuirlo a la invocación anterior, una consolidación tardía del ciclo antiguo, el vencimiento exacto, la retirada física de la evidencia pendiente y el rechazo de texto libre anidado.
+
+La suite completa queda para T10.

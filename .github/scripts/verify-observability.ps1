@@ -368,7 +368,7 @@ function Write-TestExecution($Tree, $Plan, [int] $Number, $Fields) {
 
 # Real branch, task commits, review tips, requirements blobs and verdict commits. No precomputed report input.
 function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] $InterruptAfterReview,
-    [switch] $PlannerOrigin, [scriptblock] $BeforeCorrections) {
+    [switch] $PlannerOrigin, [scriptblock] $BeforeCorrections, [switch] $BlockFirstCycle) {
   $main = New-CommittedRepo $Name
   $tree = New-LinkedWorktree $main "$Name-linked"
   $plan = '20261219-sample'
@@ -444,7 +444,8 @@ function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] 
     }
 
     $memory += "`n`n### Lote $batch`n`nTareas: $task`nBase: $base`nCiclo: 1`nEstado: pending"
-    $rounds = if ($batch -eq 1) { @('PASS') } else { @('CHANGES_REQUESTED', 'PASS') }
+    $rounds = if ($BlockFirstCycle) { @('CHANGES_REQUESTED', 'invalid') }
+      elseif ($batch -eq 1) { @('PASS') } else { @('CHANGES_REQUESTED', 'PASS') }
     $round = 0
     foreach ($result in $rounds) {
       $round++
@@ -453,7 +454,9 @@ function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] 
       Write-Text $progress $memory
       [void] (Save-TestRevision $tree "chore: $plan batch $batch round $round start")
       if ($result -eq 'CHANGES_REQUESTED') {
-        $memory = $memory.Replace('in_progress', "CHANGES_REQUESTED`n`n1. T02 reason: verification $marker`n2. T02 $marker")
+        $memory = $memory.Replace('in_progress', "CHANGES_REQUESTED`n`n1. $task reason: verification $marker`n2. $task $marker")
+      } elseif ($result -eq 'invalid') {
+        $memory = $memory.Replace('in_progress', "invalid`nMotivo: $marker").Replace('Estado: pending', "Estado: blocked`nMotivo: $marker")
       } else {
         $memory = $memory.Replace('in_progress', 'PASS').Replace('Estado: pending', 'Estado: approved')
       }
@@ -461,13 +464,17 @@ function New-ReviewedReport([string] $Name, [switch] $WithCorrections, [switch] 
       $verdict = Save-TestRevision $tree "chore: $plan batch $batch round $round result"
       Invoke-Signal $session 'codex' ($review + @{ activity = 'review'; commit = $verdict })
       if ($result -eq 'CHANGES_REQUESTED') {
-        # Only the first finding identifies the author. A task alone is not a causal link.
+        # A task alone is not a causal link. The reopened case also tests conflicting claims.
         Invoke-Signal $session 'codex' ($review + @{ activity = 'finding'; task = $task; finding = 1
           commit = $verdict; source_invocation_id = if ($PlannerOrigin) { $planner } else { $id } })
+        if ($BlockFirstCycle) {
+          Invoke-Signal $session 'codex' ($review + @{ activity = 'finding'; task = $task; finding = 2
+            commit = $verdict; source_invocation_id = $planner; reason = 'planning' })
+        }
         if ($BeforeCorrections) { & $BeforeCorrections $main $plan $id $planner $history }
         foreach ($n in 1, 2) {
           Write-Text (Join-Path $tree "specs\$plan\check.txt") "fix $n"
-          $tip = Save-TestRevision $tree "fix: $plan batch 2 cycle 1 round 1 finding $n"
+          $tip = Save-TestRevision $tree "fix: $plan batch $batch cycle 1 round 1 finding $n"
           $corrections += $tip
         }
       }
@@ -2078,6 +2085,106 @@ try {
     [void] (Invoke-Installer $main 'ClearHistory')
     $empty = Invoke-Installer $main 'Report'
     Assert-True (-not $empty.Contains('H1 | T02') -and -not $empty.Contains('H2 | T02')) 'cleared findings stay absent'
+  }
+
+  Test-Case 'Report keeps finding origins across a reopened batch, consolidation and retirement' {
+    $savedDate = $env:GIT_COMMITTER_DATE
+    try {
+      $env:GIT_COMMITTER_DATE = [DateTime]::UtcNow.AddDays(-2).ToString('yyyy-MM-dd') + 'T12:00:00Z'
+      $sample = New-ReviewedReport 'reopen' -PlannerOrigin -InterruptAfterReview -BlockFirstCycle
+    } finally { $env:GIT_COMMITTER_DATE = $savedDate }
+    $main = $sample.Main
+    $session = $sample.Session
+    $tree = $session.Root
+    $plan = $sample.Plan
+    $planner = $sample.Planner
+    $hash = $sample.PlannerHash
+    $blocked = (Read-JsonFile $sample.History).groups.Batches | Where-Object { $_.batch -eq 1 }
+    Assert-Equal 'blocked' $blocked.state 'cycle 1 closed'
+    Assert-Equal "$planner,$planner" ($blocked.rounds[0].findings.source_invocation_id -join ',') 'original causes'
+    $header = ([IO.File]::ReadAllText($sample.Progress) -csplit 'Ciclo: 1')[0] + "Ciclo: 2`nEstado: pending"
+    Write-Text $sample.Progress $header
+    $tip = Save-TestRevision $tree "chore: $plan batch 1 reopen"
+    foreach ($log in Get-LogFiles $session) {
+      if ((Read-Records $log.FullName)[0].invocation_id -ceq $planner) {
+        [IO.File]::SetLastWriteTimeUtc($log.FullName, [DateTime]::UtcNow.AddDays(-9))
+      }
+    }
+    $next = Invoke-Signal $session 'codex' @{ event = 'start'; skill = 'aisy-implement-feature' } -ExpectId
+    Assert-True (-not @(Get-LogRecords $session | Where-Object { $_.invocation_id -ceq $planner }).Count) 'planner log expired'
+    foreach ($stage in 'reopened', 'consolidated') {
+      if ($stage -eq 'consolidated') {
+        # A conflicting intervention during the open cycle must survive loss of that log too.
+        Invoke-Signal $session 'codex' @{ event = 'activity'; invocation_id = $sample.Id; activity = 'finding'
+          plan = $plan; batch = 1; cycle = 1; round = 1; finding = 2; task = 'T01'; commit = $blocked.rounds[0].commit
+          source_invocation_id = $sample.Id; reason = 'implementation' }
+        foreach ($log in Get-LogFiles $session) {
+          if ((Read-Records $log.FullName)[0].invocation_id -ceq $sample.Id) {
+            [IO.File]::SetLastWriteTimeUtc($log.FullName, [DateTime]::UtcNow.AddDays(-9))
+          }
+        }
+        Invoke-Observer $session 'codex' @{ hook_event_name = 'SessionStart'; session_id = 's-reopen' }
+        Invoke-Signal $session 'codex' @{ event = 'activity'; invocation_id = $next; activity = 'selection'; plan = $plan }
+        Assert-True (-not (Read-JsonFile $sample.History).groups.Batches.batch) 'previous close withdrawn'
+      }
+      $bytes = Get-Bytes $sample.History
+      $pending = Invoke-Installer $main 'Report'
+      Assert-True ($pending.Contains("- $plan L1 / ciclo 2 / pending")) "$stage current cycle"
+      Assert-ReportRate $pending 'Aprobaci\xF3n inicial' '0/1' 0
+      Assert-ReportRate $pending 'Aprobaci\xF3n final' 'no disponible' 1
+      $origin = @(($pending -csplit '(?m)^### ') -cmatch "^aisy-plan-feature / claude / SHA-256 $hash")
+      Assert-Equal 1 $origin.Count "$stage planner group"
+      Assert-True ($origin[0].Contains("L1 C1 R1 H1 | T01 | verification | $planner |")) "$stage earlier cause"
+      Assert-Equal $bytes (Get-Bytes $sample.History) "$stage report is read-only"
+    }
+    Assert-True ($pending.Contains('L1 C1 R1 H2 | T01 | unknown | sin atribuir |')) 'conflict remains unresolved'
+    $config = Join-Path (Split-Path -Parent $session.Script) 'config.local.json'
+    $previous = [IO.File]::ReadAllText($config)
+    Write-Text $config '{"enabled":true,"retentionDays":1}'
+    $expired = Invoke-Installer $main 'Report'
+    Assert-True (-not $expired.Contains('L1 C1 R1 H1') -and -not $expired.Contains($planner)) 'original closure expires while pending'
+    Assert-Equal $bytes (Get-Bytes $sample.History) 'retention check is read-only'
+    Write-Text $config $previous
+    $memory = $header + "`n`n#### Ronda 1`n`nPunta: $tip`nRequisitos: $($blocked.rounds[0].requirements)`nResultado: in_progress"
+    Write-Text $sample.Progress $memory
+    [void] (Save-TestRevision $tree "chore: $plan batch 1 cycle 2 start")
+    Write-Text $sample.Progress $memory.Replace('in_progress', 'PASS').Replace('pending', 'approved')
+    $verdict = Save-TestRevision $tree "chore: $plan batch 1 cycle 2 approved"
+    Invoke-Signal $session 'codex' @{ event = 'activity'; invocation_id = $next; activity = 'review'
+      plan = $plan; batch = 1; cycle = 2; round = 1; commit = $verdict }
+    $archive = [IO.File]::ReadAllText($sample.History)
+    $groups = ($archive | ConvertFrom-Json).groups
+    Assert-Equal $next ($groups.Batches.invocation_id -join ',') 'one new closer'
+    Assert-Equal 'approved' ($groups.Batches.state -join ',') 'one closed batch'
+    $origin = @($groups | Where-Object { $_.skill -ceq 'aisy-plan-feature' })
+    Assert-Equal 1 $origin.Count 'one causal group'
+    Assert-Equal $groups.Batches.closed_at.Substring(0, 10) $origin[0].day 'new UTC closure day'
+    Assert-Equal 'v1.2.3' $origin[0].toolkit_version 'retained verified planner version'
+    Assert-Equal 1 $origin[0].reasons.verification 'one retained reason'
+    Assert-True ($groups.Batches.rounds[0].findings[1].source_conflict -and
+      $groups.Batches.rounds[0].findings[1].reason_conflict) 'conflict flags preserved'
+    foreach ($stage in 'closed', 'retired', 'reread') {
+      if ($stage -eq 'retired') { [void] (Invoke-TestGit $main @('worktree', 'remove', $tree)) }
+      $report = Invoke-Installer $main 'Report'
+      Assert-ReportRate $report 'Aprobaci\xF3n inicial' '0/1' 0
+      Assert-ReportRate $report 'Aprobaci\xF3n final' '1/1' 0
+      Assert-True ($report.Contains('Lotes cerrados 1, rondas 3, hallazgos 2,')) "$stage one batch"
+      $origin = @(($report -csplit '(?m)^### ') -cmatch "^aisy-plan-feature / claude / SHA-256 $hash")
+      Assert-Equal 1 $origin.Count "$stage planner group"
+      Assert-True ($origin[0].Contains("L1 C1 R1 H1 | T01 | verification | $planner |")) "$stage planner cause"
+      Assert-True ($report.Contains('L1 C1 R1 H2 | T01 | unknown | sin atribuir |')) "$stage conflicting cause"
+      Assert-Equal $archive ([IO.File]::ReadAllText($sample.History)) "$stage archive unchanged"
+    }
+
+    # Replay the same Git history with a clear at the exact first closure, before cycle 2.
+    [void] (Invoke-TestGit $main @('checkout', '-q', $plan))
+    Write-Text $sample.History (@{ schema_version = 1; cleared_at = $blocked.closed_at; groups = @() } | ConvertTo-Json -Compress)
+    $replay = Get-SessionRepo $main $main
+    $fresh = Invoke-Signal $replay 'codex' @{ event = 'start'; skill = 'aisy-clean-feature' } -ExpectId
+    Invoke-Signal $replay 'codex' @{ event = 'activity'; invocation_id = $fresh; activity = 'selection'; plan = $plan }
+    $groups = ([IO.File]::ReadAllText($sample.History) | ConvertFrom-Json).groups
+    Assert-Equal 'approved' ($groups.Batches.state -join ',') 'only the later close survives the cutoff'
+    Assert-True (-not $groups.Batches.rounds.findings -and -not $groups.reasons.verification) 'no replay of cleared findings'
   }
 
   Test-Case 'Report retains a verified task and verdict after retirement without an invocation end' {

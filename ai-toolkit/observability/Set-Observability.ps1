@@ -2257,7 +2257,7 @@ function New-ObservationHistory([string] $Repository) {
     $now = [DateTime]::UtcNow
     return @{ File = $file; Directory = $directory; Config = $config; Serializer = $serializer
         RetentionDays = $days; Since = $now.AddDays(-$days).ToString('o'); Until = $now.ToString('o')
-        ClearedAt = ''; Changed = $false; Invocations = @{}; Executions = @{}; Batches = @{} }
+        ClearedAt = ''; Changed = $false; Invocations = @{}; Executions = @{}; Batches = @{}; Reopened = @{} }
 }
 
 # The archive is also a local input. Reject unknown fields and free text, even in nested evidence.
@@ -2360,6 +2360,14 @@ function Read-ObservationHistory($History) {
                 }
             }
         }
+        # A reopened batch retains evidence from the previous close, outside all daily counts.
+        foreach ($row in $stored.reopened) {
+            Assert-ObservationBase $row
+            $key = Get-ObservationKey 'Batches' $row
+            if (-not $row.closed_at -or $History.Batches[$key] -or $History.Reopened[$key]) { throw 'invalid prior cycle' }
+            if ($row.closed_at -cle $History.Since) { $History.Changed = $true; continue }
+            $History.Reopened[$key] = $row
+        }
     } catch { throw 'could not read local aggregate history' }
 }
 
@@ -2372,11 +2380,17 @@ function Copy-ObservationDimensions($Row, $Owner) {
 
 # A finding belongs to a verified intervention, independently of the final verdict. A later
 # consolidation can still see that verdict after the intervention's log segment has expired.
-function Merge-ObservationFindings($Batch, $Old, $Calls) {
+function Merge-ObservationFindings($Batch, $Old, $Calls, $Since) {
     $previous = @{}
     foreach ($round in $Old.rounds) { if ($round.commit) { $previous[$round.commit] = $round } }
     foreach ($round in $Batch.rounds) {
         $prior = $previous[[string]$round.commit]
+        # Git can replay an expired or cleared cycle on a later close. Keep the verdict
+        # for the batch's first-pass basis, but do not regenerate its discarded findings.
+        if ($round.cycle -lt $Batch.cycle -and $round.closed_at -cle $Since -and -not $prior.findings.Count) {
+            $round.findings = @()
+            continue
+        }
         if ($prior.invocation_id -and -not $round.invocation_id -and -not $round.conflict) {
             $round.invocation_id = $prior.invocation_id
         }
@@ -2424,9 +2438,19 @@ function Merge-ObservationHistory($History, $Data, [string] $FocusInvocation) {
             } elseif ($kind -eq 'Batches') {
                 # A resumption can reopen a blocked batch. Its base and first review persist across
                 # cycles. An old branch copy without a live worktree cannot supersede the close.
-                if ($old -and (-not $row.worktree_id -or $old.cycle -gt $row.cycle)) { continue }
-                if ($old -and $old.cycle -lt $row.cycle) {
+                $prior = if ($old) { $old } else { $History.Reopened[$key] }
+                if ($prior -and (-not $row.worktree_id -or $prior.cycle -gt $row.cycle)) { continue }
+                Merge-ObservationFindings $row $prior $calls $History.Since
+                if ($prior -and (-not $old -or $old.cycle -lt $row.cycle)) {
+                    # Preserve only earlier rounds, with the original expiry. The reopened batch
+                    # has no current verdict or closer until its new cycle actually closes.
                     $History[$kind].Remove($key)
+                    if ($row.closed_at) { $History.Reopened.Remove($key) }
+                    else {
+                        $History.Reopened[$key] = @{ plan = $row.plan; batch = $row.batch; base = $row.base
+                            cycle = $row.cycle; closed_at = $prior.closed_at
+                            rounds = @($row.rounds | Where-Object { $_.cycle -lt $row.cycle }) }
+                    }
                     $History.Changed = $true
                     $old = $null
                 }
@@ -2446,7 +2470,6 @@ function Merge-ObservationHistory($History, $Data, [string] $FocusInvocation) {
             if ($kind -ne 'Invocations' -and $row.invocation_id) {
                 Copy-ObservationDimensions $row $calls[$row.invocation_id]
             }
-            if ($kind -eq 'Batches') { Merge-ObservationFindings $row $old $calls }
             $History[$kind][$key] = $row
             $History.Changed = $true
         }
@@ -2505,6 +2528,7 @@ function Get-DailyObservationGroups($History) {
 
 function Save-ObservationHistory($History) {
     $stored = @{ schema_version = 1; cleared_at = $History.ClearedAt; groups = @(Get-DailyObservationGroups $History) }
+    if ($History.Reopened.Count) { $stored.reopened = @($History.Reopened.Values) }
     # Git values can be wrapped PSObjects. Serialize their projected values, never PS metadata.
     $bytes = $encoding.GetBytes(($stored | ConvertTo-Json -Compress -Depth 16))
     $temp = Join-Path $History.Directory ("history.$([guid]::NewGuid().ToString('N')).tmp")
