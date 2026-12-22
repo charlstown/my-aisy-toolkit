@@ -30,8 +30,8 @@ Evidencia: [T04](plan.md)
 
 ### T05
 
-Estado: x
-Resumen: Se verificó la vinculación del trabajo parcial con Git. El lector separa series e intervenciones, respeta las revisiones vigentes y excluye del denominador los casos sin prueba.
+Estado: blocked
+Resumen: Lote 2, ciclo 2, ronda 2 (b890978). Distinguir planes vigentes inválidos de fuentes retiradas. No acreditar entregas y aprobaciones que contradicen la copia vigente. Probar restauración en T08.
 Evidencia: [T05](plan.md)
 
 ### T06
