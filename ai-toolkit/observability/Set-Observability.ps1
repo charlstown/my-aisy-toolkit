@@ -1323,11 +1323,30 @@ function Test-ObservationDelivery($Call, $End) {
     if ($End.outcome -eq 'completed' -and (($End.evidence -eq 'goal_met') -ne
         ($Call.skill -in @('aisy-for-dummies','aisy-digest')))) { return $false }
     $kind = @{'aisy-plan-feature' = 'plan'; 'aisy-specify-feature' = 'requirements'}[$Call.skill]
-    if ($Call.skill -eq 'aisy-implement-feature' -and $End.outcome -eq 'completed') {
+    if ($Call.skill -eq 'aisy-implement-feature') {
+        if ($End.evidence -ne 'verified') { return $false }
+        $partial = $End.outcome -eq 'partial'
         # The coordinator can select a plan in another worktree. Only its writer can deliver it.
         $selected = @{}
         $delivered = @{}
+        $dispatched = @{}
         foreach ($item in $Call.activities) {
+            if ($partial -and ($item.event -ne 'activity' -or -not $item.plan -or -not $item.worktree_id -or
+                $item.linked -eq $false -or $item.invocation_id -cne $Call.invocation_id -or $item.runtime -cne $Call.runtime -or
+                $item.observed_at -clt $Call.observed_at -or $item.observed_at -cgt $Call.closed_at)) { continue }
+            if ($partial -and $item.activity -in @('task','artifact')) {
+                if (-not $item.linked -or -not $item.task -or -not $item.batch -or ($item.exec -and -not $item.series_id) -or
+                    -not $selected[$item.plan] -or $selected[$item.plan] -cge $item.observed_at) { continue }
+                $key = "$($item.worktree_id)|$($item.plan)|$($item.batch)|$($item.task)|$($item.series_id)|$($item.exec)"
+                if ($item.activity -eq 'task') { $dispatched[$key] = $item.observed_at; continue }
+                # Git timestamps have second precision. The dispatch can share that second.
+                if ($item.artifact -eq 'plan' -and $item.artifact_id -and $item.artifact_sha256 -and
+                    $item.commit -and $item.outcome -eq 'completed' -and $item.closed_at -and
+                    $dispatched[$key] -and $dispatched[$key] -clt $item.observed_at -and
+                    $item.closed_at -cle $item.observed_at -and
+                    $item.closed_at.Substring(0, 19) -cge $dispatched[$key].Substring(0, 19)) { return $true }
+                continue
+            }
             if ($item.activity -notin @('selection','delivery')) { continue }
             if (-not $item.plan -or $item.linked -eq $false) { return $false }
             if ($item.activity -eq 'selection') {
@@ -1335,11 +1354,15 @@ function Test-ObservationDelivery($Call, $End) {
                 $delivered.Remove($item.plan)
             } else {
                 if (-not $item.linked -or -not $item.commit -or -not $selected[$item.plan] -or
-                    $selected[$item.plan] -cge $item.observed_at) { return $false }
+                    $selected[$item.plan] -cge $item.observed_at) {
+                    if ($partial) { continue }
+                    return $false
+                }
                 $delivered[$item.plan] = $true
             }
         }
-        return $End.evidence -eq 'verified' -and $selected.Count -gt 0 -and $selected.Count -eq $delivered.Count
+        if ($partial) { return $delivered.Count -gt 0 -and $delivered.Count -lt $selected.Count }
+        return $selected.Count -gt 0 -and $selected.Count -eq $delivered.Count
     }
     if (-not $kind) { return $true }
     $selected = @{}
@@ -2031,6 +2054,7 @@ function Connect-ObservationEvidence($Data, $Plans) {
             $call.Remove('parent_id')
             $Data.Coverage.unlinked++
         }
+        $partial = $call.skill -eq 'aisy-implement-feature' -and $call.end.outcome -eq 'partial'
         foreach ($item in $call.activities) {
             $plan = $Plans[[string]$item.plan]
             $execution = $null
@@ -2067,10 +2091,16 @@ function Connect-ObservationEvidence($Data, $Plans) {
                 } elseif ($item.commit) {
                     if (-not $plan.head -or (Invoke-Git @('-C', $root, '--no-replace-objects', 'merge-base',
                         '--is-ancestor', $item.commit, $plan.head)).Code) { throw 'different branch' }
-                    if ($item.task -and $item.activity -eq 'artifact' -and -not $execution) {
+                    if ($item.task -and $item.activity -eq 'artifact' -and ($partial -or -not $execution)) {
                         $parent = (Invoke-Git @('-C', $root, 'rev-parse', '--verify', "$($item.commit)^")).Lines[0]
-                        if (-not $parent -or (Get-TaskResult $plan $parent $item.task).commit -cne $item.commit) {
-                            throw 'different task result'
+                        if (-not $parent) { throw 'missing task baseline' }
+                        $result = Get-TaskResult $plan $parent $item.task
+                        if ($result.commit -cne $item.commit) { throw 'different task result' }
+                        if ($partial) {
+                            # Preserve the committed task state and Git time even for v1 links.
+                            # The execution file time and the current checkbox can both differ.
+                            $item.outcome = $result.outcome
+                            $item.closed_at = $result.closed_at
                         }
                     }
                 }
@@ -2188,7 +2218,10 @@ function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes
         if (Test-ObservationDelivery $call $call.end) {
             $call.outcome = $call.end.outcome
             $call.evidence = $call.end.evidence
-        } else { $data.Coverage.missing_proof++ }
+        } else {
+            if ($call.skill -eq 'aisy-implement-feature' -and $call.end.outcome -eq 'partial') { $call.missing_proof = $true }
+            $data.Coverage.missing_proof++
+        }
         $call.Remove('end')
     }
     return $data
@@ -2279,7 +2312,7 @@ function Assert-ObservationBase($Row) {
         } elseif ($field -ceq 'duration_ms') {
             if (($value -is [int] -or $value -is [long] -or $value -is [decimal] -or $value -is [double]) -and
                 $value -ge 0 -and -not [double]::IsInfinity($value)) { continue }
-        } elseif ($field -cin @('linked','absent','conflict','agent_result','reason_conflict','source_conflict','first_pass','final_pass') -and
+        } elseif ($field -cin @('linked','absent','missing_proof','conflict','agent_result','reason_conflict','source_conflict','first_pass','final_pass') -and
             $value -is [bool]) { continue }
         throw 'invalid observation field'
     }
@@ -2313,9 +2346,10 @@ function Read-ObservationHistory($History) {
                     Assert-ObservationBase $row
                     if (-not $row.closed_at) { throw 'missing closure' }
                     if ($row.closed_at -cle $History.Since) { $History.Changed = $true; continue }
-                    # Earlier readers could retain a completion with no selection or a failed Git link.
+                    # Earlier readers could retain an unverified completion or partial delivery.
                     if ($kind -eq 'Invocations' -and $row.skill -eq 'aisy-implement-feature' -and
-                        $row.outcome -eq 'completed' -and -not (Test-ObservationDelivery $row $row)) {
+                        $row.outcome -in @('completed','partial') -and -not (Test-ObservationDelivery $row $row)) {
+                        if ($row.outcome -eq 'partial') { $row.missing_proof = $true }
                         $row.outcome = 'unknown'
                         [void] $row.Remove('evidence')
                         $History.Changed = $true
@@ -2540,6 +2574,11 @@ function Get-ObservationSummary([string] $Repository = $root, [int] $TimeoutMinu
     foreach ($task in $summary.Tasks) { $livePlans["$($task.worktree_id)|$($task.plan)"] = $true }
     foreach ($call in $data.Invocations) {
         $old = $history.Invocations[$call.invocation_id]
+        # Count a partial proof gap once from the archive, including after its log expires.
+        # A retired worktree can also prevent re-linking a previously verified result.
+        if ($call.missing_proof -and ($old.missing_proof -or $old.outcome -eq 'partial')) {
+            $summary.Coverage.missing_proof--
+        }
         if ($old.skill -ne 'aisy-implement-feature' -or $old.outcome -ne 'completed' -or
             $call.closed_at -cne $old.closed_at -or $call.outcome -ne 'unknown') { continue }
         foreach ($item in $call.activities) {
@@ -2551,6 +2590,10 @@ function Get-ObservationSummary([string] $Repository = $root, [int] $TimeoutMinu
             }
         }
     }
+    foreach ($row in $history.Invocations.Values) {
+        if ($row.missing_proof) { $summary.Coverage.missing_proof++ }
+    }
+    if (-not $summary.Coverage.missing_proof) { $summary.Coverage.Remove('missing_proof') }
     foreach ($batch in $data.Batches) { $liveBatches[(Get-ObservationKey 'Batches' $batch)] = $true }
     foreach ($key in @($history.Batches.Keys)) {
         $batch = $history.Batches[$key]

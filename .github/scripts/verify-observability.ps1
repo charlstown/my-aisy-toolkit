@@ -1714,26 +1714,29 @@ try {
     Write-Text (Join-Path $main "specs\$plan\requirements.md") "# $marker"
     Write-TestPlan $file $plan
     $pending = Save-TestRevision $main "chore: $plan plan"
+    $start = @{ event = 'start'; skill = 'aisy-implement-feature' }
+    $ids = @{ partial = Invoke-Signal $session 'codex' $start -ExpectId }
+    $activity = @{ invocation_id = $ids.partial; event = 'activity'; plan = $plan }
+    Invoke-Signal $session 'codex' ($activity + @{ activity = 'selection' })
+    Invoke-Signal $session 'codex' ($activity + @{ activity = 'task'; task = 'T01'; batch = 1 })
     Write-Text $file ([IO.File]::ReadAllText($file).Replace('[ ]', '[x]') + "`n  - Evidence: verified.")
     $done = Save-TestRevision $main "feature: $plan T01 Update specs"
+    Invoke-Signal $session 'codex' ($activity + @{ activity = 'artifact'; task = 'T01'; batch = 1
+      artifact = 'plan'; artifact_file = $file; commit = $done })
+    Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $ids.partial; outcome = 'partial'; evidence = 'verified' }
 
-    $ids = @{}
-    foreach ($case in 'unselected', 'missing', 'pending', 'subset', 'partial', 'complete') {
-      $id = Invoke-Signal $session 'codex' @{ event = 'start'; skill = 'aisy-implement-feature' } -ExpectId
+    foreach ($case in 'unselected', 'missing', 'pending', 'subset', 'delivered', 'complete') {
+      $id = Invoke-Signal $session 'codex' $start -ExpectId
       $ids[$case] = $id
       $activity = @{ invocation_id = $id; event = 'activity'; plan = $plan }
       if ($case -ne 'unselected') { Invoke-Signal $session 'codex' ($activity + @{ activity = 'selection' }) }
-      if ($case -eq 'subset') {
+      if ($case -in @('subset', 'delivered')) {
         Invoke-Signal $session 'codex' @{ invocation_id = $id; event = 'activity'; activity = 'selection'; plan = '20261219-other' }
-      }
-      if ($case -eq 'partial') {
-        Invoke-Signal $session 'codex' ($activity + @{ activity = 'task'; task = 'T01'; commit = $done })
-        Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = 'partial'; evidence = 'verified' }
-        continue
       }
       $commit = if ($case -eq 'missing') { 'f' * 40 } elseif ($case -eq 'pending') { $pending } else { $done }
       Invoke-Signal $session 'codex' ($activity + @{ activity = 'delivery'; commit = $commit })
-      Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = 'completed'; evidence = 'verified' }
+      $outcome = if ($case -eq 'delivered') { 'partial' } else { 'completed' }
+      Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = $outcome; evidence = 'verified' }
     }
 
     $report = Invoke-Installer $main 'Report'
@@ -1742,8 +1745,9 @@ try {
     }
     Assert-True ($report.Contains('missing_proof / 4')) 'one missing proof per unverified closure'
     Assert-True ($report.Contains("| $($ids.partial) | partial | verified |")) 'verified task before final delivery'
+    Assert-True ($report.Contains("| $($ids.delivered) | partial | verified |")) 'one of two selected plans delivered'
     Assert-True ($report.Contains("| $($ids.complete) | completed | verified |")) 'complete unmarked plan in Git'
-    Assert-ReportRate $report 'Finalizaci\xF3n' '1/2' 4
+    Assert-ReportRate $report 'Finalizaci\xF3n' '1/3' 4
 
     # Older archives could claim completion even though their recorded delivery link failed.
     $history = Join-Path $main '.git\aisy\observability\history.json'
@@ -1753,7 +1757,93 @@ try {
     $old.outcome = 'completed'
     $old.evidence = 'verified'
     Write-Text $history ($archive | ConvertTo-Json -Compress -Depth 16)
-    Assert-ReportRate (Invoke-Installer $main 'Report') 'Finalizaci\xF3n' '1/2' 4
+    Assert-ReportRate (Invoke-Installer $main 'Report') 'Finalizaci\xF3n' '1/3' 4
+  }
+
+  Test-Case 'Report requires new verified work for partial implementation, including archived closures' {
+    $main = New-CommittedRepo 'partials'
+    $tree = New-LinkedWorktree $main 'partials-linked'
+    $plan = '20261219-sample'
+    [void] (Invoke-TestGit $tree @('checkout', '-q', '-b', $plan))
+    [void] (Invoke-Installer $main 'Enable' 'codex')
+    $session = Get-SessionRepo $main $tree
+    $file = Join-Path $tree "specs\$plan\plan.md"
+    Write-Text (Join-Path $tree "specs\$plan\requirements.md") "# $marker"
+    Write-TestPlan $file $plan
+    $pending = [IO.File]::ReadAllText($file)
+    [void] (Save-TestRevision $tree "chore: $plan plan")
+    $done = $pending.Replace('[ ]', '[x]') + "`n  - Evidence: verified."
+    Write-Text $file $done
+    $savedDate = $env:GIT_COMMITTER_DATE
+    try {
+      $env:GIT_COMMITTER_DATE = [DateTime]::UtcNow.AddMinutes(-2).ToString('o')
+      $prior = Save-TestRevision $tree "feature: $plan T01 Update specs"
+    } finally { $env:GIT_COMMITTER_DATE = $savedDate }
+
+    $ids = @{}
+    $missing = 'empty', 'rejected', 'dispatch', 'replayed', 'blocked'
+    foreach ($case in ($missing + 'verified')) {
+      $id = Invoke-Signal $session 'codex' @{ event = 'start'; skill = 'aisy-implement-feature' } -ExpectId
+      $ids[$case] = $id
+      $activity = @{ invocation_id = $id; event = 'activity'; plan = $plan }
+      if ($case -ne 'empty') {
+        Invoke-Signal $session 'codex' ($activity + @{ activity = 'selection' })
+        $task = $activity + @{ task = 'T01'; batch = 1 }
+        if ($case -eq 'verified') {
+          Write-TestExecution $tree $plan 1 @{ baseline = $blocked }
+          $task.exec = 1
+        }
+        Invoke-Signal $session 'codex' ($task + @{ activity = 'task' })
+      }
+      if ($case -notin @('empty', 'dispatch')) {
+        $commit = $prior
+        if ($case -eq 'rejected') { $commit = 'f' * 40 }
+        if ($case -eq 'blocked') {
+          Write-Text $file ($pending.Replace('[ ]', '[blocked]') + "`n  - Reason: pending decision.")
+          $blocked = $commit = Save-TestRevision $tree "fix: $plan T01 Update specs"
+        }
+        if ($case -eq 'verified') {
+          Write-Text $file $done
+          $commit = Save-TestRevision $tree "fix: $plan T01 Update specs"
+          Write-TestExecution $tree $plan 1 @{ outcome = 'completed'; commit = $commit }
+        }
+        Invoke-Signal $session 'codex' ($task + @{ activity = 'artifact'; artifact = 'plan'
+          artifact_file = $file; commit = $commit })
+      }
+      Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = 'partial'; evidence = 'verified' }
+      if ($case -eq 'blocked') {
+        Assert-ReportRate (Invoke-Installer $main 'Report') 'Finalizaci\xF3n' 'no disponible' $missing.Count
+      }
+    }
+
+    $history = Join-Path $main '.git\aisy\observability\history.json'
+    $archive = Read-JsonFile $history
+    foreach ($case in $missing) {
+      $old = $archive.groups.Invocations | Where-Object { $_.invocation_id -ceq $ids[$case] }
+      Assert-Equal 'unknown' $old.outcome "unverified partial archived without credit: $case"
+      if ($case -eq 'rejected') {
+        $artifact = $old.activities | Where-Object { $_.activity -eq 'artifact' }
+        Assert-Equal $false $artifact.linked 'rejected Git result'
+      }
+      # Recreate an older reader that trusted partial even without a verified result.
+      $old.outcome = 'partial'
+      $old.evidence = 'verified'
+      [void] $old.Remove('missing_proof')
+    }
+    Write-Text $history ($archive | ConvertTo-Json -Compress -Depth 16)
+    foreach ($stage in 'live', 'retired') {
+      if ($stage -eq 'retired') {
+        foreach ($segment in Get-LogFiles $session) { [IO.File]::Delete($segment.FullName) }
+        [void] (Invoke-TestGit $main @('worktree', 'remove', $tree))
+      }
+      $report = Invoke-Installer $main 'Report'
+      Assert-ReportRate $report 'Finalizaci\xF3n' '0/1' $missing.Count
+      Assert-True ($report.Contains("missing_proof / $($missing.Count)")) "$stage one issue per closure"
+      foreach ($case in $missing) {
+        Assert-True ($report.Contains("| $($ids[$case]) | unknown | sin datos |")) "$stage unverified partial: $case"
+      }
+      Assert-True ($report.Contains("| $($ids.verified) | partial | verified |")) "$stage completed task with v1 execution"
+    }
   }
 
   Test-Case 'Report keeps native token meanings, observed zeroes and missing counters separate across runtimes' {

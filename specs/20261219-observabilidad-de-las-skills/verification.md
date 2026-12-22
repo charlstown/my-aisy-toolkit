@@ -176,3 +176,21 @@ Antes del cambio, el nuevo caso falló en `pending verdict`. Tras la corrección
 - Con las funciones de `Set-Observability.ps1` hasta `# --- Main`, `Format-ObservationReport -Summary $s -From $at -To $at` mostró 0/1 inicial y final no disponible con un caso sin datos para un único lote pendiente con segunda ronda en curso. También pasaron la primera ronda inválida, los límites a ambos lados del dictamen y la exclusión en el instante exacto del corte de retención.
 
 La suite completa queda para T10.
+
+## Lote 2 · Ciclo 1 · Ronda 2 · Hallazgo 1
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 ejecuté el bloque de [R2 privacidad](#r2-privacidad) con estos filtros sobre `.github/scripts/verify-observability.ps1`. Cada pase usó señales sintéticas y los scripts reales en los directorios desechables del verificador. Se comprobó la ruta de cada directorio temporal antes de retirarlo.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(Report requires new verified work|Report requires each implementation|setup-observability)") { return }'
+$filter = 'if ($Name -notmatch "^(a verified subset|Report retains a verified|Report respects live|Report expires work|Report distinguishes verified|Report preserves both)") { return }'
+```
+
+Antes del cambio, `Invoke-Installer $main 'Report'` dio 0/5 en la nueva regresión. Tras corregir el lector pasaron 3/3 y 6/6 controles, incluidas las dos huellas SHA-256 LF. Al reforzar la comprobación de identidad de las actividades históricas, repetí los tres primeros en dos pases. Pasaron 2/2 y 1/1, el parser de ambos scripts modificados y `git diff --check`.
+
+- Un cierre sin actividades, un artefacto con commit inexistente, un despacho sin resultado, un commit anterior y un resultado `[blocked]` quedaron en `unknown`. La tasa fue `no disponible` con cinco casos sin datos.
+- Al añadir una tarea nueva con registro v1 se obtuvo 0/1 y `missing_proof / 5`. El informe conservó esos valores al leer un histórico que declaraba los cinco cierres como `partial`, primero con los JSONL presentes y después sin ellos y con el worktree de prueba retirado.
+- Una tarea nueva sin registro v1 y la entrega de uno de dos planes seleccionados acreditaron dos parciales. Con una entrega completa y cuatro sin prueba, la tasa fue 1/3 con cuatro casos sin datos.
+- `Test-ObservationDelivery $call $call` pasó 22 comprobaciones en memoria, entre ellas la coincidencia del segundo del commit con el del despacho, vínculos incompatibles y cierres bloqueados, abandonados o desconocidos. Git solo aporta segundos, por lo que también se comprobó el orden de selección, despacho y artefacto con las marcas de las señales.
+
+La suite completa queda para T10.
