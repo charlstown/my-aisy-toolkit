@@ -256,3 +256,21 @@ Antes de corregir el lector, `Report respects live` reprodujo la tasa 1/1 al cad
 - Se mantuvieron la tarea parcial acreditada por el registro v1, la caducidad desde el cierre, las tres rondas de dos lotes tras la retirada y ambas huellas SHA-256 LF. Pasó el parser de los dos scripts modificados. Con las funciones de `Set-Observability.ps1` cargadas hasta `# --- Main`, `Test-ObservationDelivery $call $call $plans @()` pasó nueve comprobaciones en memoria sobre evidencia parcial independiente, rechazo de un despacho aislado, procedencia de la revisión y conservación de las pruebas archivadas.
 
 La suite completa queda para T10.
+
+## Lote 2 · Ciclo 2 · Ronda 1 · Hallazgo 2
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 ejecuté el bloque de [R2 privacidad](#r2-privacidad) con estos filtros sobre `.github/scripts/verify-observability.ps1`. Usé los scripts reales, señales sintéticas y repositorios Git desechables independientes. Antes de retirar cada temporal comprobé la ruta absoluta, el directorio padre, el nombre y la ausencia de redirección.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(Report resolves hook|setup-observability)") { return }'
+$filter = 'if ($Name -notmatch "^(Report distinguishes|Report keeps native token|Report expires work)") { return }'
+```
+
+Antes de corregir el lector, `Report resolves hook owners` perdió los tres conflictos al caducar solo el primer segmento. Tras la corrección pasaron 2/2 y 3/3 controles. También pasó el parser de ambos scripts modificados y coincidieron las dos huellas SHA-256 con LF.
+
+- Dos cierres de Claude compartían un ID de agente, uno de herramienta y un tercer resultado cuyo ID de agente apuntaba a una invocación y el de herramienta a la otra. `Report` mantuvo `ambiguous_call / 3`, dos `PostToolUse` y un `PostToolUseFailure` sin atribuir. Ninguna invocación recibió los 9 ms y 23/19 tokens del primer resultado ni las medidas de los otros dos. Se comprobó con todos los segmentos, tras perder el primero, en dos lecturas sin los segmentos originales y con un histórico v1 que duplicaba los eventos entre ambos propietarios. El informe conservó los bytes del archivo.
+- `Invoke-Installer $main 'Report' -From $close -To $close` dejó una sola invocación evaluable en cada cierre, sin resolver los conflictos. En el instante UTC del primer hook apareció un único evento sin atribuir. Se mantuvieron dos resultados legítimos del mismo agente, con 0 y 17 ms, sus ceros y los contadores ausentes. Reutilizar identificadores en otra sesión u otro runtime conservó las medidas correspondientes.
+- `ClearHistory` impidió que una nueva invocación con el mismo ID de agente recuperara un hook anterior aún presente en el JSONL. Pasaron también los controles de caducidad desde el cierre, filtros por clon y contadores nativos.
+- Con las funciones de `Set-Observability.ps1` hasta `# --- Main`, `Resolve-ObservationHooks $history $data` y `Assert-ObservationBase $bad` pasaron ocho comprobaciones en memoria. Cubrieron el lector sin histórico, un hook tardío, la unión de actividades conservadas y actuales, el recuento único, la persistencia del conflicto, el límite inferior exclusivo y el rechazo de texto libre. Los eventos en conflicto se conservan una sola vez en el campo opcional `ambiguous_hooks` y vencen desde su propio instante UTC porque carecen de un cierre atribuible.
+
+La suite completa queda para T10.

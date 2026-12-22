@@ -1398,7 +1398,6 @@ function Test-ObservationDelivery($Call, $End, $LivePlans, $Batches) {
 
 function Read-ObservationLogs($Data, $Serializer, [string] $Directory) {
     $groups = @{}
-    $native = [Collections.Generic.List[object]]::new()
     if (-not [IO.Directory]::Exists($Directory)) { return }
     foreach ($segment in Get-ChildItem -LiteralPath $Directory -Filter '*.jsonl' -File) {
         if ($segment.Name -cnotmatch '^[a-f0-9]{64}\.(current|[a-f0-9]{32})\.jsonl\z' -or
@@ -1413,20 +1412,18 @@ function Read-ObservationLogs($Data, $Serializer, [string] $Directory) {
                 catch { $item = $null }
                 if (-not $item) { $Data.Coverage.invalid_event++; continue }
                 $id = $item.invocation_id
-                if (-not $id) { $native.Add($item); continue }
+                if (-not $id) { $Data.Hooks.Add($item); continue }
                 if (-not $groups[$id]) { $groups[$id] = [Collections.Generic.List[object]]::new() }
                 $groups[$id].Add($item)
             }
         } catch { $Data.Coverage.unreadable++ }
         finally { if ($reader) { $reader.Dispose() } }
     }
-    $owners = @{}
     foreach ($id in $groups.Keys) {
         $starts = @($groups[$id] | Where-Object { $_.event -eq 'start' })
         if ($starts.Count -ne 1) { $Data.Coverage.unpaired++; continue }
         $call = $starts[0]
         $call.outcome = 'unknown'
-        $call.hooks = [Collections.Generic.List[object]]::new()
         $call.activities = [Collections.Generic.List[object]]::new()
         $ends = @($groups[$id] | Where-Object { $_.event -eq 'end' })
         $end = $ends[0]
@@ -1440,13 +1437,6 @@ function Read-ObservationLogs($Data, $Serializer, [string] $Directory) {
             if ($item.runtime -cne $call.runtime -or $item.observed_at -clt $call.observed_at -or
                 ($end -and $item.observed_at -cgt $end.observed_at)) { $Data.Coverage.unpaired++; continue }
             $call.activities.Add($item)
-            if ($item.activity -notin @('tool','agent')) { continue }
-            $field = if ($item.activity -eq 'tool') { 'tool_call_id' } else { 'agent_id' }
-            $session = if ($item.session_id) { $item.session_id } else { $call.session_id }
-            if (-not $session) { continue }
-            $key = "$($call.runtime)|$session|$field|$($item[$field])"
-            if (-not $owners[$key]) { $owners[$key] = @{} }
-            $owners[$key][$id] = $call
         }
         if ($end) {
             $call.closed_at = $end.observed_at
@@ -1454,24 +1444,6 @@ function Read-ObservationLogs($Data, $Serializer, [string] $Directory) {
             $call.end = $end
         }
         $Data.Invocations.Add($call)
-    }
-    # A model request, session or turn is never an ownership key. Do not copy ambiguous hook metrics.
-    foreach ($hook in $native) {
-        $matchesById = @{}
-        if ($hook.session_id -and $hook.event -in @('PostToolUse','PostToolUseFailure','SubagentStart','SubagentStop')) {
-            foreach ($field in 'tool_call_id','agent_id') {
-                if (-not $hook[$field]) { continue }
-                if ($field -eq 'agent_id' -and -not $hook.agent_result -and $hook.event -notin @('SubagentStart','SubagentStop')) { continue }
-                if ($field -eq 'tool_call_id' -and $hook.event -notin @('PostToolUse','PostToolUseFailure')) { continue }
-                $key = "$($hook.runtime)|$($hook.session_id)|$field|$($hook[$field])"
-                foreach ($id in $owners[$key].Keys) { $matchesById[$id] = $owners[$key][$id] }
-            }
-        }
-        if ($matchesById.Count -eq 1) { @($matchesById.Values)[0].hooks.Add($hook) }
-        else {
-            if ($matchesById.Count) { $Data.Coverage.ambiguous_call++ }
-            $Data.Hooks.Add($hook)
-        }
     }
 }
 
@@ -2181,7 +2153,7 @@ function Connect-ObservationEvidence($Data, $Plans) {
 # expensive plan/history lookups to plans signalled by that invocation. Logs remain
 # clone-wide so ambiguity and verified causal links are checked against all retained invocations.
 function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes = 60, [string] $FocusInvocation,
-    [hashtable] $LivePlans) {
+    [hashtable] $LivePlans, [switch] $DeferHooks) {
     $root = [IO.Path]::GetFullPath((Invoke-Git @('-C', $Repository, 'rev-parse', '--show-toplevel')).Lines[0])
     $commonDirectory = [IO.Path]::GetFullPath((Invoke-Git @('-C', $root, 'rev-parse', '--path-format=absolute', '--git-common-dir')).Lines[0])
     $data = @{ Coverage = @{}; Worktrees = @{}; Excluded = @{} }
@@ -2249,6 +2221,8 @@ function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes
         }
         $call.Remove('end')
     }
+    # Archive and report callers defer this join until they have loaded the retained claims.
+    if (-not $DeferHooks) { Resolve-ObservationHooks $null $data }
     return $data
 }
 
@@ -2282,7 +2256,8 @@ function New-ObservationHistory([string] $Repository) {
     $now = [DateTime]::UtcNow
     return @{ File = $file; Directory = $directory; Config = $config; Serializer = $serializer
         RetentionDays = $days; Since = $now.AddDays(-$days).ToString('o'); Until = $now.ToString('o')
-        ClearedAt = ''; Changed = $false; Invocations = @{}; Executions = @{}; Batches = @{}; Reopened = @{} }
+        ClearedAt = ''; Changed = $false; Invocations = @{}; Executions = @{}; Batches = @{}; Reopened = @{}
+        AmbiguousHooks = @{} }
 }
 
 # The archive is also a local input. Reject unknown fields and free text, even in nested evidence.
@@ -2385,6 +2360,15 @@ function Read-ObservationHistory($History) {
                 }
             }
         }
+        # A disputed hook has no invocation closure. Retain it once by its own UTC instant.
+        if ($stored.ContainsKey('ambiguous_hooks') -and $stored.ambiguous_hooks -isnot [array]) { throw 'invalid disputed hooks' }
+        foreach ($hook in $stored.ambiguous_hooks) {
+            Assert-ObservationBase $hook
+            if ($hook.schema_version -ne 1 -or -not $hook.observed_at -or -not $hook.session_id -or
+                $hook.event -notin @('PostToolUse','PostToolUseFailure','SubagentStart','SubagentStop')) { throw 'invalid disputed hook' }
+            if ($hook.observed_at -cle $History.Since) { $History.Changed = $true; continue }
+            $History.AmbiguousHooks[(Get-ObservationHookKey $hook)] = $hook
+        }
         # A reopened batch retains evidence from the previous close, outside all daily counts.
         foreach ($row in $stored.reopened) {
             Assert-ObservationBase $row
@@ -2443,6 +2427,106 @@ function Merge-ObservationFindings($Batch, $Old, $Calls, $Since) {
     }
 }
 
+function Get-ObservationCallKey($Call, $Activity) {
+    $session = if ($Activity.session_id) { $Activity.session_id } else { $Call.session_id }
+    $field = if ($Activity.activity -eq 'tool') { 'tool_call_id' } else { 'agent_id' }
+    if ($Activity.$field) { return "$($Call.runtime)|$session|$field|$($Activity.$field)" }
+}
+
+# A repeated declaration by one invocation is still one claim. Index the whole retained
+# population before a report's date filter can hide a conflicting owner.
+function Get-ObservationCallOwners($Calls) {
+    $owners = @{}
+    foreach ($call in $Calls) {
+        foreach ($item in $call.activities) {
+            if ($item.activity -notin @('agent','tool')) { continue }
+            $key = Get-ObservationCallKey $call $item
+            if (-not $key) { continue }
+            if (-not $owners[$key]) { $owners[$key] = @{} }
+            $owners[$key][$call.invocation_id] = $true
+        }
+    }
+    return $owners
+}
+
+# One native event can appear in the log and in one or more old v1 archives. The call
+# ID alone is not an event ID: preserve distinct results and their native measurements.
+function Get-ObservationHookKey($Hook) {
+    return ($Hook.runtime, $Hook.session_id, $Hook.execution_id, $Hook.event, $Hook.observed_at,
+        $Hook.tool_call_id, $Hook.agent_id, $Hook.agent_result, $Hook.skill, $Hook.technical_outcome,
+        $Hook.duration_ms, $Hook.tokens.input_tokens, $Hook.tokens.output_tokens,
+        $Hook.tokens.cache_creation_input_tokens, $Hook.tokens.cache_read_input_tokens) -join '|'
+}
+
+function Resolve-ObservationHooks($History, $Data, [string] $FocusInvocation) {
+    $calls = @{}
+    $claims = [Collections.Generic.List[object]]::new()
+    foreach ($call in $Data.Invocations) {
+        if ($FocusInvocation -and $Data.Excluded[[string]$call.worktree_id]) { continue }
+        $at = if ($call.closed_at) { $call.closed_at } else { $call.observed_at }
+        if ($History -and ($at -cle $History.Since -or $at -cgt $History.Until)) { continue }
+        $claims.Add($call)
+        $calls[$call.invocation_id] = $call
+    }
+    # Keep both sets of claims. Only the retained closure receives the result if a
+    # surviving part of its JSONL identifies the same invocation.
+    foreach ($call in $History.Invocations.Values) {
+        if ($call.closed_at -cgt $History.Until -or $calls[$call.invocation_id] -eq $call) { continue }
+        $claims.Add($call)
+        $calls[$call.invocation_id] = $call
+    }
+    $Data.Owners = Get-ObservationCallOwners $claims
+    $pending = @{}
+    $unassigned = [Collections.Generic.List[object]]::new()
+    foreach ($hook in $Data.Hooks) {
+        if ($History -and ($hook.observed_at -cle $History.Since -or $hook.observed_at -cgt $History.Until)) { continue }
+        if (-not $hook.session_id -or $hook.event -notin @('PostToolUse','PostToolUseFailure','SubagentStart','SubagentStop')) {
+            $unassigned.Add($hook)
+            continue
+        }
+        $pending[(Get-ObservationHookKey $hook)] = $hook
+    }
+    foreach ($call in $calls.Values) {
+        foreach ($hook in $call.hooks) {
+            if ($History -and $hook.observed_at -cle $History.ClearedAt) { continue }
+            $pending[(Get-ObservationHookKey $hook)] = $hook
+        }
+        $call.hooks = [Collections.Generic.List[object]]::new()
+    }
+    foreach ($key in $History.AmbiguousHooks.Keys) {
+        $pending.Remove($key)
+        $unassigned.Add($History.AmbiguousHooks[$key])
+        $Data.Coverage.ambiguous_call++
+    }
+    # A model request, session or turn is never an ownership key. A result can carry
+    # both IDs, so consider the union of their claims before assigning any counters.
+    foreach ($eventKey in $pending.Keys) {
+        $hook = $pending[$eventKey]
+        $matchesById = @{}
+        foreach ($field in 'tool_call_id','agent_id') {
+            if (-not $hook[$field] -or -not $hook.session_id) { continue }
+            if ($field -eq 'agent_id' -and -not $hook.agent_result -and $hook.event -notin @('SubagentStart','SubagentStop')) { continue }
+            if ($field -eq 'tool_call_id' -and $hook.event -notin @('PostToolUse','PostToolUseFailure')) { continue }
+            $key = "$($hook.runtime)|$($hook.session_id)|$field|$($hook[$field])"
+            foreach ($id in $Data.Owners[$key].Keys) { $matchesById[$id] = $calls[$id] }
+        }
+        if ($matchesById.Count -eq 1) { @($matchesById.Values)[0].hooks.Add($hook); continue }
+        $unassigned.Add($hook)
+        if ($matchesById.Count -gt 1) {
+            $Data.Coverage.ambiguous_call++
+            # Only retained closures can contribute to the archive. Keep a disputed
+            # event outside either invocation, never as two attributed results.
+            foreach ($id in $matchesById.Keys) {
+                if ($History -and $History.Invocations[$id] -and $hook.observed_at -cgt $History.Since) {
+                    $History.AmbiguousHooks[$eventKey] = $hook
+                    break
+                }
+            }
+        }
+    }
+    $Data.Hooks = $unassigned
+}
+
 function Merge-ObservationHistory($History, $Data, [string] $FocusInvocation) {
     $calls = @{}
     foreach ($call in $Data.Invocations) { $calls[$call.invocation_id] = $call }
@@ -2452,14 +2536,7 @@ function Merge-ObservationHistory($History, $Data, [string] $FocusInvocation) {
             $key = Get-ObservationKey $kind $row
             $old = $History[$kind][$key]
             if ($kind -eq 'Invocations') {
-                if ($FocusInvocation -and $key -cne $FocusInvocation) { continue }
-                if ($old) {
-                    # A native event may arrive asynchronously. Recheck ownership without losing
-                    # the original proof and worktree links when its sources have been retired.
-                    if (-not $FocusInvocation -and $row.closed_at -ceq $old.closed_at -and
-                        ($row.hooks.Count -or $Data.Coverage.ambiguous_call)) { $old.hooks = $row.hooks.ToArray() }
-                    continue
-                }
+                if ($old -or ($FocusInvocation -and $key -cne $FocusInvocation)) { continue }
             } elseif ($kind -eq 'Batches') {
                 # A resumption can reopen a blocked batch. Its base and first review persist across
                 # cycles. An old branch copy without a live worktree cannot supersede the close.
@@ -2499,6 +2576,7 @@ function Merge-ObservationHistory($History, $Data, [string] $FocusInvocation) {
             $History.Changed = $true
         }
     }
+    Resolve-ObservationHooks $History $Data $FocusInvocation
 }
 
 function Get-ObservationFindingOrigin($Finding, $ById) {
@@ -2554,6 +2632,7 @@ function Get-DailyObservationGroups($History) {
 function Save-ObservationHistory($History) {
     $stored = @{ schema_version = 1; cleared_at = $History.ClearedAt; groups = @(Get-DailyObservationGroups $History) }
     if ($History.Reopened.Count) { $stored.reopened = @($History.Reopened.Values) }
+    if ($History.AmbiguousHooks.Count) { $stored.ambiguous_hooks = @($History.AmbiguousHooks.Values) }
     # Git values can be wrapped PSObjects. Serialize their projected values, never PS metadata.
     $bytes = $encoding.GetBytes(($stored | ConvertTo-Json -Compress -Depth 16))
     $temp = Join-Path $History.Directory ("history.$([guid]::NewGuid().ToString('N')).tmp")
@@ -2573,7 +2652,7 @@ function Update-ObservationHistory([string] $Repository, [string] $FocusInvocati
     # Git and the logs are read outside the clone-wide lock. Each concurrent closer merges only
     # after loading the latest published snapshot, including any intervening clear.
     if ($FocusInvocation) {
-        $data = Get-ObservationData -Repository $Repository -FocusInvocation $FocusInvocation
+        $data = Get-ObservationData -Repository $Repository -FocusInvocation $FocusInvocation -DeferHooks
         $call = $data.Invocations | Where-Object { $_.invocation_id -ceq $FocusInvocation }
         # A task or verdict may close before the invocation. Merge checks each row's own
         # closed_at and cutoff, so an open call never enters the archive.
@@ -2608,12 +2687,12 @@ function Update-ObservationHistory([string] $Repository, [string] $FocusInvocati
 # Active contains only work attached to a live worktree, never a fallback branch or main copy.
 function Get-ObservationSummary([string] $Repository = $root, [int] $TimeoutMinutes = 60) {
     $livePlans = @{}
-    $data = Get-ObservationData -Repository $Repository -TimeoutMinutes $TimeoutMinutes -LivePlans $livePlans
+    $data = Get-ObservationData -Repository $Repository -TimeoutMinutes $TimeoutMinutes -LivePlans $livePlans -DeferHooks
     $history = New-ObservationHistory $Repository
     Read-ObservationHistory $history
     Merge-ObservationHistory $history $data
     $summary = @{ Coverage = $data.Coverage; RetainedSince = $history.Since; Until = $history.Until
-        RetentionDays = $history.RetentionDays; Active = @{} }
+        RetentionDays = $history.RetentionDays; Active = @{}; Owners = $data.Owners }
     $summary.Hooks = @($data.Hooks | Where-Object { $_.observed_at -cgt $history.Since -and $_.observed_at -cle $history.Until })
     $summary.Tasks = @($data.Tasks | Where-Object { $_.source -eq 'worktree' })
     $summary.Active.Tasks = $summary.Tasks
@@ -2745,12 +2824,6 @@ function Format-ObservationValue($Value) {
     return [Convert]::ToString($Value, [Globalization.CultureInfo]::InvariantCulture)
 }
 
-function Get-ObservationCallKey($Call, $Activity) {
-    $session = if ($Activity.session_id) { $Activity.session_id } else { $Call.session_id }
-    $id = if ($Activity.activity -eq 'tool') { $Activity.tool_call_id } else { $Activity.agent_id }
-    if ($id) { return "$($Call.runtime)|$session|$($Activity.activity)|$id" }
-}
-
 function Format-ObservationCalls($Calls, $Owners) {
     $details = [Collections.Generic.List[string]]::new()
     $tools = [Collections.Generic.List[string]]::new()
@@ -2768,7 +2841,7 @@ function Format-ObservationCalls($Calls, $Owners) {
         $trail = @(foreach ($item in $call.activities) {
             if ($item.activity -in @('tool','agent')) {
                 $key = Get-ObservationCallKey $call $item
-                if ($key -and $Owners[$key] -ceq $id) { $counts[$item.activity][$key] = $true }
+                if ($key -and $Owners[$key].Count -eq 1 -and $Owners[$key][$id]) { $counts[$item.activity][$key] = $true }
                 continue
             }
             if ($activities[$item.activity]) { $totals[$item.activity]++ }
@@ -2881,18 +2954,8 @@ function Format-ObservationReport($Summary, [int] $Number = 1, [string] $From, [
         $at -and $at -cgt $Summary.RetainedSince -and $at -cge $since -and $at -cle $until
     }
     $byId = @{}
-    $owners = @{}
-    foreach ($call in $Summary.Invocations) {
-        $byId[$call.invocation_id] = $call
-        # A filter must not resolve an ownership conflict by hiding one of the claims.
-        foreach ($item in $call.activities) {
-            if ($item.activity -notin @('agent','tool')) { continue }
-            $key = Get-ObservationCallKey $call $item
-            if (-not $key) { continue }
-            if ($owners.ContainsKey($key) -and $owners[$key] -cne $call.invocation_id) { $owners[$key] = $null }
-            else { $owners[$key] = $call.invocation_id }
-        }
-    }
+    foreach ($call in $Summary.Invocations) { $byId[$call.invocation_id] = $call }
+    $owners = if ($Summary.Owners -is [Collections.IDictionary]) { $Summary.Owners } else { Get-ObservationCallOwners $Summary.Invocations }
     $groups = @{}
     $period = @{}
     foreach ($kind in 'Invocations','Batches','Executions','Hooks') {

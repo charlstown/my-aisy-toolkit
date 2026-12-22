@@ -1950,6 +1950,107 @@ try {
     Assert-True ($report.Contains('invalid_event / 1') -and -not $report.Contains($future.invocation_id)) 'unsupported schema excluded'
   }
 
+  Test-Case 'Report resolves hook owners across archived calls, partial segment loss and UTC filters' {
+    $main = New-CommittedRepo 'hook owners'
+    [void] (Invoke-Installer $main 'Enable' 'both')
+    $session = Get-SessionRepo $main $main
+    $history = Join-Path (Split-Path -Parent $session.Script) 'history.json'
+    $start = @{ event = 'start'; skill = 'aisy-digest'; session_id = 's-shared' }
+    $end = @{ event = 'end'; outcome = 'completed'; evidence = 'goal_met' }
+    $agent = @{ hook_event_name = 'PostToolUse'; tool_name = 'Agent'; session_id = 's-shared' }
+    $claims = @(@{ activity = 'agent'; agent_id = 'a-shared' }, @{ activity = 'tool'; tool_call_id = 't-shared' })
+    $first = Invoke-Signal $session 'claude' $start -ExpectId
+    $activity = @{ event = 'activity'; invocation_id = $first }
+    foreach ($claim in $claims) { Invoke-Signal $session 'claude' ($activity + $claim) }
+    Invoke-Signal $session 'claude' ($activity + @{ activity = 'tool'; tool_call_id = 't-cross' })
+    Invoke-Signal $session 'claude' ($activity + @{ activity = 'agent'; agent_id = 'a-unique' })
+    Invoke-Observer $session 'claude' ($agent + @{ duration_ms = 9; tool_response = @{ agentId = 'a-shared'
+      usage = @{ input_tokens = 23; output_tokens = 19 } } })
+    Invoke-Observer $session 'claude' @{ hook_event_name = 'PostToolUseFailure'; tool_name = 'Read'
+      session_id = 's-shared'; tool_use_id = 't-shared'; duration_ms = 11 }
+    # The same result can point to incompatible calls through two different ID fields.
+    Invoke-Observer $session 'claude' ($agent + @{ duration_ms = 13; tool_use_id = 't-cross'; agent_id = 'a-cross' })
+    foreach ($n in 0, 17) {
+      Invoke-Observer $session 'claude' ($agent + @{ duration_ms = $n; tool_response = @{ agentId = 'a-unique'
+        usage = @{ input_tokens = 41; output_tokens = $n; cache_read_input_tokens = 0 } } })
+    }
+    Invoke-Signal $session 'claude' ($end + @{ invocation_id = $first })
+    $second = Invoke-Signal $session 'claude' $start -ExpectId
+    $activity = @{ event = 'activity'; invocation_id = $second }
+    foreach ($claim in $claims) { Invoke-Signal $session 'claude' ($activity + $claim) }
+    Invoke-Signal $session 'claude' ($activity + @{ activity = 'agent'; agent_id = 'a-cross' })
+    Invoke-Signal $session 'claude' ($activity + @{ activity = 'tool'; session_id = 's-other'; tool_call_id = 't-shared' })
+    Invoke-Observer $session 'claude' @{ hook_event_name = 'PostToolUse'; session_id = 's-other'
+      tool_name = 'Read'; tool_use_id = 't-shared'; duration_ms = 31 }
+    Invoke-Signal $session 'claude' ($end + @{ invocation_id = $second })
+    $other = Invoke-Signal $session 'codex' $start -ExpectId
+    Invoke-Signal $session 'codex' @{ event = 'activity'; invocation_id = $other; activity = 'agent'; agent_id = 'a-unique' }
+    Invoke-Signal $session 'codex' ($end + @{ invocation_id = $other })
+
+    $events = Get-LogRecords $session
+    $firstClose = ($events | Where-Object { $_.invocation_id -ceq $first -and $_.event -eq 'end' }).observed_at
+    $secondClose = ($events | Where-Object { $_.invocation_id -ceq $second -and $_.event -eq 'end' }).observed_at
+    $at = ($events | Where-Object { $_.duration_ms -eq 9 }).observed_at
+    $original = Get-Bytes $history
+    foreach ($stage in 'all', 'one lost', 'all lost', 'repeat', 'legacy') {
+      if ($stage -eq 'legacy') {
+        # Old v1 snapshots could contain the same hook under both owners. With no
+        # surviving source the reader must still recognize one unassigned event.
+        $stored = Read-JsonFile $history
+        Assert-Equal 3 $stored.ambiguous_hooks.Count 'only disputed events outside invocation groups'
+        foreach ($group in $stored.groups) {
+          foreach ($call in $group.Invocations) {
+            if ($call.invocation_id -in @($first,$second)) { $call.hooks += $stored.ambiguous_hooks }
+          }
+        }
+        [void] $stored.Remove('ambiguous_hooks')
+        Write-Text $history ($stored | ConvertTo-Json -Compress -Depth 16)
+        $original = Get-Bytes $history
+      }
+      if ($stage -in @('one lost','all lost')) {
+        foreach ($log in Get-LogFiles $session) {
+          if ($stage -eq 'all lost' -or [IO.File]::ReadAllText($log.FullName).Contains($first)) {
+            [IO.File]::SetLastWriteTimeUtc($log.FullName, [DateTime]::UtcNow.AddDays(-9))
+          }
+        }
+        Invoke-Observer $session 'claude' @{ hook_event_name = 'SessionStart'; session_id = 's-purge' }
+        $text = Get-LogText $session
+        Assert-True (-not $text.Contains($first)) 'first invocation segment expired'
+        Assert-Equal ($stage -eq 'one lost') $text.Contains($second) 'second segment'
+        Assert-Equal ($stage -eq 'one lost') $text.Contains('PostToolUse') 'native segment'
+      }
+      $report = Invoke-Installer $main 'Report'
+      Assert-Equal '3' ([regex]::Match($report, 'ambiguous_call / (\d+)').Groups[1].Value) "$stage conflicts"
+      Assert-True ($report.Contains('claude / PostToolUse / completed / 2') -and
+        $report.Contains('claude / PostToolUseFailure / failed / 1')) "$stage one entry per unassigned event"
+      Assert-True ($report -cnotmatch '\| (Agent|PostToolUseFailure) \| (9|11|13) \|') "$stage no ambiguous metrics"
+      foreach ($n in 0, 17) {
+        $row = "| $first | Agent | $n | 41 | $n | sin datos | 0 |"
+        Assert-Equal 1 ([regex]::Matches($report, [regex]::Escape($row)).Count) "$stage distinct results of one agent"
+      }
+      Assert-True ($report.Contains("| $second | PostToolUse | 31 |")) "$stage a separate session can reuse a tool ID"
+      Assert-Equal $original (Get-Bytes $history) "$stage immutable archive"
+      if ($stage -ne 'one lost') { continue }
+      foreach ($close in $firstClose, $secondClose) {
+        $filtered = Invoke-Installer $main 'Report' -From $close -To $close
+        Assert-ReportRate $filtered 'Finalizaci\xF3n' '1/1' 0
+        Assert-True ($filtered.Contains('ambiguous_call / 3') -and $filtered.Contains('Hooks sin atribuir en el periodo (0)') -and
+          $filtered -cnotmatch '\| (Agent|PostToolUseFailure) \| (9|11|13) \|') 'a single visible claimant does not resolve a conflict'
+      }
+      $filtered = Invoke-Installer $main 'Report' -From $at -To $at
+      Assert-True ($filtered.Contains('Hooks sin atribuir en el periodo (1)') -and
+        $filtered.Contains('claude / PostToolUse / completed / 1')) 'the hook counts once at its own UTC instant'
+    }
+    # A lingering hook must not attach to a reused ID across ClearHistory.
+    Invoke-Observer $session 'claude' ($agent + @{ duration_ms = 9; agent_id = 'a-shared' })
+    [void] (Invoke-Installer $main 'ClearHistory')
+    $fresh = Invoke-Signal $session 'claude' $start -ExpectId
+    Invoke-Signal $session 'claude' @{ event = 'activity'; invocation_id = $fresh; activity = 'agent'; agent_id = 'a-shared' }
+    Invoke-Signal $session 'claude' ($end + @{ invocation_id = $fresh })
+    $cleared = Invoke-Installer $main 'Report'
+    Assert-True ($cleared.Contains("| $fresh | completed |") -and $cleared -cnotmatch 'ambiguous_call|PostToolUse|Agent|input_tokens') 'cleared hooks stay out'
+  }
+
   Test-Case 'Report expires work from its original closure even with fresh files and retained sources' {
     $main = New-CommittedRepo 'retention'
     $plan = '20261219-sample'
