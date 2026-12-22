@@ -211,3 +211,17 @@ Antes del cambio, `New-ReviewedReport 'reopen' -PlannerOrigin -InterruptAfterRev
 - Con las funciones de `Set-Observability.ps1` hasta `# --- Main`, pasaron 17 aserciones en memoria sobre `Merge-ObservationHistory`, `Read-ObservationHistory`, `Save-ObservationHistory` y `Update-ObservationHistory -Clear`. Incluyeron el salto directo al nuevo cierre sin atribuirlo a la invocación anterior, una consolidación tardía del ciclo antiguo, el vencimiento exacto, la retirada física de la evidencia pendiente y el rechazo de texto libre anidado.
 
 La suite completa queda para T10.
+
+## T05 · Ciclo 2
+
+En `d08951e`, con Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1, pasaron 3/3 casos de `.github/scripts/verify-observability.ps1`. Ejecuté el bloque de [R2 privacidad](#r2-privacidad) con este filtro en memoria y comprobé la ruta del directorio temporal antes de retirarlo. Cada caso usó los scripts reales con señales sintéticas en un repositorio Git desechable distinto.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(Report requires new verified work|Report preserves both|Report respects live)") { return }'
+```
+
+- `Invoke-Installer $main 'Report'` acreditó como `partial` la tarea nueva vinculada al registro v1. Los cierres sin actividad, con commit inexistente, solo despacho, commit anterior o tarea bloqueada quedaron en `unknown`. La tasa fue 0/1 con `missing_proof / 5` incluso al releer un histórico que marcaba esos cinco cierres como parciales, con y sin los JSONL y el worktree de origen.
+- Dos series con la misma clave mantuvieron sus identidades. Dos lecturas tras retirar el worktree conservaron dos lotes, tres rondas, 1/2 aprobaciones iniciales y 2/2 finales. El informe separó intervención, decisión y reanudación de los dos hallazgos de T02, uno con motivo de verificación y otro sin atribuir.
+- Cambiar `PASS` a `in_progress` en la memoria vigente dejó sin acreditar el cierre archivado y produjo `invalid_review / 1`. Tras `ClearHistory`, una nueva invocación sobre el mismo plan no recuperó los cierres borrados.
+
+Para D1–D8, la reutilización de rutas y los conflictos de atribución se conserva la evidencia de [T05](#t05--lectura-de-actividad-y-retrabajo) y del [segundo hallazgo de la ronda 2](#lote-2--ciclo-1--ronda-2--hallazgo-2). La suite completa queda para T10.

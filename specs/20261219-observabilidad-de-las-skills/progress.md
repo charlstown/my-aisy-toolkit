@@ -30,8 +30,8 @@ Evidencia: [T04](plan.md)
 
 ### T05
 
-Estado: blocked
-Resumen: Lote 2, ciclo 1, ronda 2 (0aed673). Exigir trabajo recién verificado y vinculado para acreditar partial en aisy-implement-feature también en históricos. Sin evidencia, registrar unknown y missing_proof. Ampliar las regresiones de T08.
+Estado: x
+Resumen: Se verificó la vinculación del trabajo parcial con Git. El lector separa series e intervenciones, respeta las revisiones vigentes y excluye del denominador los casos sin prueba.
 Evidencia: [T05](plan.md)
 
 ### T06
