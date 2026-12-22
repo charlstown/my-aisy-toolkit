@@ -238,3 +238,21 @@ $filter = 'if ($Name -notmatch "^Report keeps finding origins") { return }'
 - Con `retentionDays = 1` vencieron los hallazgos del cierre de dos días antes sin alterar el histórico. Con el plazo original, el nuevo cierre conservó la versión verificada `v1.2.3`. La consulta previa a la retirada del worktree y las dos posteriores mostraron un lote, tres rondas, dos hallazgos, 0/1 aprobaciones iniciales y 1/1 finales. Los bytes de `history.json` no variaron. Simular `cleared_at` en el primer cierre impidió recuperar los hallazgos y conservó la aprobación posterior.
 
 `git diff --exit-code 55648aa..HEAD -- .github/scripts/verify-observability.ps1 ai-toolkit/observability` confirmó que siguen vigentes los [controles de la corrección](#lote-2--ciclo-1--ronda-2--hallazgo-2) sobre la salida de la vista activa, el vencimiento original y el borrado sin alterar las fuentes. La suite completa queda para T10.
+
+## Lote 2 · Ciclo 2 · Ronda 1 · Hallazgo 1
+
+En Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1 ejecuté el bloque de [R2 privacidad](#r2-privacidad) sobre `.github/scripts/verify-observability.ps1`. Cada pase usó los scripts reales, señales sintéticas y los repositorios Git desechables del verificador. Antes de retirar cada temporal comprobé la ruta absoluta, el directorio padre, el nombre y la ausencia de redirección.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(Report respects live|Report preserves both|setup-observability)") { return }'
+$filter = 'if ($Name -notmatch "^(Report checks archived|Report requires new verified work)") { return }'
+$filter = 'if ($Name -notmatch "^(Report requires each implementation|Report expires work)") { return }'
+```
+
+Antes de corregir el lector, `Report respects live` reprodujo la tasa 1/1 al caducar el JSONL con el dictamen aún en `in_progress`. Tras la corrección pasaron 3/3, 2/2 y 2/2 controles, respectivamente.
+
+- Con el dictamen editado, `Report` mantuvo `unknown`, la finalización sin datos, ninguna aprobación final e `invalid_review / 1` antes y después de envejecer el segmento nueve días y ejecutar `SessionStart`. Al restaurar `PASS` volvió 1/1 aun sin el JSONL. El histórico conservó sus bytes. `ClearHistory` impidió recuperar los cierres borrados.
+- Tras caducar los segmentos de tres invocaciones con dos planes en worktrees distintos, dejar el segundo plan pendiente retiró la entrega completa y la parcial que dependían de él. El primer plan mantuvo su parcial verificado, con tasa global 0/1 y `missing_proof / 2`. Tras restaurar el segundo plan y retirar su worktree se mantuvo el 1/3 inicial. Una copia pendiente en otro worktree de la misma rama conservó ese 1/3.
+- Se mantuvieron la tarea parcial acreditada por el registro v1, la caducidad desde el cierre, las tres rondas de dos lotes tras la retirada y ambas huellas SHA-256 LF. Pasó el parser de los dos scripts modificados. Con las funciones de `Set-Observability.ps1` cargadas hasta `# --- Main`, `Test-ObservationDelivery $call $call $plans @()` pasó nueve comprobaciones en memoria sobre evidencia parcial independiente, rechazo de un despacho aislado, procedencia de la revisión y conservación de las pruebas archivadas.
+
+La suite completa queda para T10.

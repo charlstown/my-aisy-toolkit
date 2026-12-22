@@ -1767,6 +1767,68 @@ try {
     Assert-ReportRate (Invoke-Installer $main 'Report') 'Finalizaci\xF3n' '1/3' 4
   }
 
+  Test-Case 'Report checks archived deliveries against each original plan and worktree' {
+    $main = New-CommittedRepo 'multi-delivery'
+    $tree = New-LinkedWorktree $main 'multi-worker'
+    $first = '20261219-first'
+    $second = '20261219-second'
+    $commits = @{}
+    foreach ($plan in $first, $second) {
+      $path = if ($plan -eq $first) { $main } else { $tree }
+      [void] (Invoke-TestGit $path @('checkout', '-q', '-b', $plan))
+      $file = Join-Path $path "specs\$plan\plan.md"
+      Write-Text (Join-Path $path "specs\$plan\requirements.md") "# $marker"
+      Write-TestPlan $file $plan
+      $pending = [IO.File]::ReadAllText($file)
+      $done = $pending.Replace('[ ]', '[x]') + "`n  - Evidence: verified."
+      Write-Text $file $done
+      $commits[$plan] = Save-TestRevision $path "feature: $plan T01 Update specs"
+    }
+    [void] (Invoke-Installer $main 'Enable' 'codex')
+    $session = Get-SessionRepo $main $main
+    $worker = Get-SessionRepo $main $tree
+    $ids = @{}
+    foreach ($case in 'both', 'first', 'second') {
+      $id = Invoke-Signal $session 'codex' @{ event = 'start'; skill = 'aisy-implement-feature' } -ExpectId
+      $ids[$case] = $id
+      $activity = @{ invocation_id = $id; event = 'activity' }
+      foreach ($plan in $first, $second) {
+        Invoke-Signal $session 'codex' ($activity + @{ activity = 'selection'; plan = $plan })
+      }
+      if ($case -ne 'second') {
+        Invoke-Signal $session 'codex' ($activity + @{ activity = 'delivery'; plan = $first; commit = $commits[$first] })
+      }
+      if ($case -ne 'first') {
+        Invoke-Signal $worker 'codex' ($activity + @{ activity = 'delivery'; plan = $second; commit = $commits[$second] })
+      }
+      $outcome = if ($case -eq 'both') { 'completed' } else { 'partial' }
+      Invoke-Signal $session 'codex' @{ event = 'end'; invocation_id = $id; outcome = $outcome; evidence = 'verified' }
+    }
+
+    $history = Join-Path $main '.git\aisy\observability\history.json'
+    $snapshot = Get-Bytes $history
+    foreach ($log in Get-LogFiles $session) { [IO.File]::SetLastWriteTimeUtc($log.FullName, [DateTime]::UtcNow.AddDays(-9)) }
+    Invoke-Observer $session 'codex' @{ hook_event_name = 'SessionStart'; session_id = 'expire' }
+    Assert-True (-not (Get-LogText $session).Contains('invocation_id')) 'multi-plan segments expired'
+    Assert-ReportRate (Invoke-Installer $main 'Report') 'Finalizaci\xF3n' '1/3' 0
+    Write-Text $file $pending
+    $report = Invoke-Installer $main 'Report'
+    Assert-ReportRate $report 'Finalizaci\xF3n' '0/1' 2
+    Assert-True ($report.Contains("| $($ids.both) | unknown | sin datos |")) 'second delivery invalidates completion'
+    Assert-True ($report.Contains("| $($ids.second) | unknown | sin datos |")) 'only delivered plan is pending'
+    Assert-True ($report.Contains("| $($ids.first) | partial | verified |")) 'unrelated partial stays verified'
+    Assert-True ($report.Contains('missing_proof / 2')) 'one proof gap per affected closure'
+
+    Write-Text $file $done
+    [void] (Invoke-TestGit $main @('worktree', 'remove', $tree))
+    Assert-ReportRate (Invoke-Installer $main 'Report') 'Finalizaci\xF3n' '1/3' 0
+    $other = New-LinkedWorktree $main 'other-worker'
+    [void] (Invoke-TestGit $other @('checkout', '-q', $second))
+    Write-Text (Join-Path $other "specs\$second\plan.md") $pending
+    Assert-ReportRate (Invoke-Installer $main 'Report') 'Finalizaci\xF3n' '1/3' 0
+    Assert-Equal $snapshot (Get-Bytes $history) 'replacing the worker leaves the archive intact'
+  }
+
   Test-Case 'Report requires new verified work for partial implementation, including archived closures' {
     $main = New-CommittedRepo 'partials'
     $tree = New-LinkedWorktree $main 'partials-linked'
@@ -2257,12 +2319,28 @@ try {
     $tree = $sample.Session.Root
     $progress = [IO.File]::ReadAllText($sample.Progress)
     Write-Text $sample.Progress $progress.Replace('Resultado: PASS', 'Resultado: in_progress')
-    $unverified = Invoke-Installer $tree 'Report'
-    Assert-ReportRate $unverified 'Aprobaci\xF3n final' 'no disponible' 0
-    Assert-ReportRate $unverified 'Finalizaci\xF3n' 'no disponible' 1
-    Assert-True ($unverified.Contains("| $($sample.Id) | unknown | sin datos |")) 'live review contradicts archived delivery'
-    Assert-True ($unverified.Contains('invalid_review / 1')) 'an uncommitted verdict must not use a previous approval'
+    $history = Get-Bytes $sample.History
+    $segments = @{}
+    foreach ($stage in 'live', 'expired') {
+      if ($stage -eq 'expired') {
+        foreach ($log in Get-LogFiles $sample.Session) {
+          $segments[$log.FullName] = [IO.File]::ReadAllBytes($log.FullName)
+          [IO.File]::SetLastWriteTimeUtc($log.FullName, [DateTime]::UtcNow.AddDays(-9))
+        }
+        Invoke-Observer $sample.Session 'codex' @{ hook_event_name = 'SessionStart'; session_id = 'expire' }
+        Assert-True (-not (Get-LogText $sample.Session).Contains($sample.Id)) 'invocation segment expired'
+      }
+      $unverified = Invoke-Installer $tree 'Report'
+      Assert-ReportRate $unverified 'Aprobaci\xF3n final' 'no disponible' 0
+      Assert-ReportRate $unverified 'Finalizaci\xF3n' 'no disponible' 1
+      Assert-True ($unverified.Contains("| $($sample.Id) | unknown | sin datos |")) "$stage review contradicts archived delivery"
+      Assert-True ($unverified.Contains('invalid_review / 1')) "$stage uncommitted verdict"
+      Assert-Equal $history (Get-Bytes $sample.History) "$stage review changes only the report"
+    }
     Write-Text $sample.Progress $progress
+    Assert-ReportRate (Invoke-Installer $tree 'Report') 'Finalizaci\xF3n' '1/1' 0
+    # Keep the original invocation available to exercise replay protection after ClearHistory.
+    foreach ($path in $segments.Keys) { [IO.File]::WriteAllBytes($path, $segments[$path]) }
     $sources = @((Join-Path $tree 'specs'), (Join-Path $tree '.aisy\execution'), $sample.Session.Logs)
     $snapshot = Get-Snapshot $sources
     $archive = [IO.File]::ReadAllText($sample.History) | ConvertFrom-Json

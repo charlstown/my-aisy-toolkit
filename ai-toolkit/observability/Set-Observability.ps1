@@ -1318,7 +1318,7 @@ function Read-ObservationEvent($Item) {
 }
 
 # Recheck the evidence retained across segments. A missing baseline cannot become a successful delivery.
-function Test-ObservationDelivery($Call, $End) {
+function Test-ObservationDelivery($Call, $End, $LivePlans, $Batches) {
     if ($End.outcome -notin @('completed','partial')) { return $true }
     if ($End.outcome -eq 'completed' -and (($End.evidence -eq 'goal_met') -ne
         ($Call.skill -in @('aisy-for-dummies','aisy-digest')))) { return $false }
@@ -1357,6 +1357,15 @@ function Test-ObservationDelivery($Call, $End) {
                     $selected[$item.plan] -cge $item.observed_at) {
                     if ($partial) { continue }
                     return $false
+                }
+                # Recheck archived deliveries only in their original, still authoritative worktree.
+                # A partial can still have independent proof from another plan or a completed task.
+                if ($LivePlans) {
+                    $plan = $LivePlans["$($item.worktree_id)|$($item.plan)"]
+                    if ($plan -and -not (Test-ImplementationDelivery $plan $item.commit $Batches)) {
+                        if ($partial) { continue }
+                        return $false
+                    }
                 }
                 $delivered[$item.plan] = $true
             }
@@ -2033,6 +2042,18 @@ function Test-ImplementationCommit($Plan, $Commit, $Batches) {
     return $true
 }
 
+# Live signals and retained deliveries share one Git and review check per revision and plan.
+function Test-ImplementationDelivery($Plan, $Commit, $Batches) {
+    if (-not $Commit -or -not $Plan.head -or $Plan.invalid_review) { return $false }
+    if (-not $Plan.deliveries) { $Plan.deliveries = @{} }
+    if (-not $Plan.deliveries.ContainsKey($Commit)) {
+        $root = $Plan.path
+        $Plan.deliveries[$Commit] = -not (Invoke-Git @('-C', $root, '--no-replace-objects', 'merge-base',
+            '--is-ancestor', $Commit, $Plan.head)).Code -and (Test-ImplementationCommit $Plan $Commit $Batches)
+    }
+    return $Plan.deliveries[$Commit]
+}
+
 # Join only explicit relationships. A batch belongs to the invocation that recorded its closing
 # verdict. Rounds retain their own origin across resumptions, independently of the causal skill.
 function Connect-ObservationEvidence($Data, $Plans) {
@@ -2088,7 +2109,7 @@ function Connect-ObservationEvidence($Data, $Plans) {
                     $expected = if ($item.activity -eq 'correction') { $finding.correction } else { $round.commit }
                     if (($item.activity -in @('review','finding','correction') -or $item.commit) -and
                         (-not $expected -or $item.commit -cne $expected)) { throw 'different verdict or correction' }
-                } elseif ($item.commit) {
+                } elseif ($item.commit -and -not ($item.activity -eq 'delivery' -and $call.skill -eq 'aisy-implement-feature')) {
                     if (-not $plan.head -or (Invoke-Git @('-C', $root, '--no-replace-objects', 'merge-base',
                         '--is-ancestor', $item.commit, $plan.head)).Code) { throw 'different branch' }
                     if ($item.task -and $item.activity -eq 'artifact' -and ($partial -or -not $execution)) {
@@ -2105,7 +2126,7 @@ function Connect-ObservationEvidence($Data, $Plans) {
                     }
                 }
                 if ($item.activity -eq 'delivery' -and $call.skill -eq 'aisy-implement-feature' -and
-                    -not (Test-ImplementationCommit $plan $item.commit $Data.Batches)) { throw 'unverified delivery' }
+                    -not (Test-ImplementationDelivery $plan $item.commit $Data.Batches)) { throw 'unverified delivery' }
                 $item.linked = $true
             } catch { $Data.Coverage.unlinked++; continue }
             if ($execution -or $item.activity -eq 'review') {
@@ -2159,7 +2180,8 @@ function Connect-ObservationEvidence($Data, $Plans) {
 # Public reader for both consolidation and on-demand reports. FocusInvocation limits
 # expensive plan/history lookups to plans signalled by that invocation. Logs remain
 # clone-wide so ambiguity and verified causal links are checked against all retained invocations.
-function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes = 60, [string] $FocusInvocation) {
+function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes = 60, [string] $FocusInvocation,
+    [hashtable] $LivePlans) {
     $root = [IO.Path]::GetFullPath((Invoke-Git @('-C', $Repository, 'rev-parse', '--show-toplevel')).Lines[0])
     $commonDirectory = [IO.Path]::GetFullPath((Invoke-Git @('-C', $root, 'rev-parse', '--path-format=absolute', '--git-common-dir')).Lines[0])
     $data = @{ Coverage = @{}; Worktrees = @{}; Excluded = @{} }
@@ -2204,6 +2226,9 @@ function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes
         })
         foreach ($plan in Get-ObservationPlans $trees $data.Coverage $focus) {
             $plans[$plan.id] = $plan
+            if ($null -ne $LivePlans -and $plan.source -eq 'worktree') {
+                $LivePlans["$($plan.worktree_id)|$($plan.id)"] = $plan
+            }
             foreach ($task in $plan.tasks.Values) {
                 $data.Tasks.Add(@{ plan = $plan.id; task = $task.task; batch = $task.batch; state = $task.state
                     human = $task.human; worktree_id = $plan.worktree_id; source = $plan.source })
@@ -2219,7 +2244,7 @@ function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes
             $call.outcome = $call.end.outcome
             $call.evidence = $call.end.evidence
         } else {
-            if ($call.skill -eq 'aisy-implement-feature' -and $call.end.outcome -eq 'partial') { $call.missing_proof = $true }
+            if ($call.skill -eq 'aisy-implement-feature') { $call.missing_proof = $true }
             $data.Coverage.missing_proof++
         }
         $call.Remove('end')
@@ -2349,7 +2374,7 @@ function Read-ObservationHistory($History) {
                     # Earlier readers could retain an unverified completion or partial delivery.
                     if ($kind -eq 'Invocations' -and $row.skill -eq 'aisy-implement-feature' -and
                         $row.outcome -in @('completed','partial') -and -not (Test-ObservationDelivery $row $row)) {
-                        if ($row.outcome -eq 'partial') { $row.missing_proof = $true }
+                        $row.missing_proof = $true
                         $row.outcome = 'unknown'
                         [void] $row.Remove('evidence')
                         $History.Changed = $true
@@ -2582,7 +2607,8 @@ function Update-ObservationHistory([string] $Repository, [string] $FocusInvocati
 # Read-only report input. The retained population includes unresolved starts (unknown outcome).
 # Active contains only work attached to a live worktree, never a fallback branch or main copy.
 function Get-ObservationSummary([string] $Repository = $root, [int] $TimeoutMinutes = 60) {
-    $data = Get-ObservationData -Repository $Repository -TimeoutMinutes $TimeoutMinutes
+    $livePlans = @{}
+    $data = Get-ObservationData -Repository $Repository -TimeoutMinutes $TimeoutMinutes -LivePlans $livePlans
     $history = New-ObservationHistory $Repository
     Read-ObservationHistory $history
     Merge-ObservationHistory $history $data
@@ -2593,28 +2619,21 @@ function Get-ObservationSummary([string] $Repository = $root, [int] $TimeoutMinu
     $summary.Active.Tasks = $summary.Tasks
     # A missing or invalid review on the authoritative live plan cannot be replaced by an old
     # approval. This is a read-time exclusion only. Retiring the origin leaves the archive intact.
-    $livePlans = @{}
     $liveBatches = @{}
-    foreach ($task in $summary.Tasks) { $livePlans["$($task.worktree_id)|$($task.plan)"] = $true }
     foreach ($call in $data.Invocations) {
         $old = $history.Invocations[$call.invocation_id]
-        # Count a partial proof gap once from the archive, including after its log expires.
-        # A retired worktree can also prevent re-linking a previously verified result.
-        if ($call.missing_proof -and ($old.missing_proof -or $old.outcome -eq 'partial')) {
+        # Count each proof gap once, from the retained evidence even after the log expires.
+        if ($call.missing_proof -and ($old.missing_proof -or $old.outcome -in @('completed','partial'))) {
             $summary.Coverage.missing_proof--
-        }
-        if ($old.skill -ne 'aisy-implement-feature' -or $old.outcome -ne 'completed' -or
-            $call.closed_at -cne $old.closed_at -or $call.outcome -ne 'unknown') { continue }
-        foreach ($item in $call.activities) {
-            if ($item.activity -eq 'delivery' -and $item.linked -eq $false -and
-                $livePlans["$($item.worktree_id)|$($item.plan)"]) {
-                $old.outcome = 'unknown'
-                [void] $old.Remove('evidence')
-                break
-            }
         }
     }
     foreach ($row in $history.Invocations.Values) {
+        if ($row.skill -eq 'aisy-implement-feature' -and $row.outcome -in @('completed','partial') -and
+            -not (Test-ObservationDelivery $row $row $livePlans $data.Batches)) {
+            $row.outcome = 'unknown'
+            [void] $row.Remove('evidence')
+            $row.missing_proof = $true
+        }
         if ($row.missing_proof) { $summary.Coverage.missing_proof++ }
     }
     if (-not $summary.Coverage.missing_proof) { $summary.Coverage.Remove('missing_proof') }
