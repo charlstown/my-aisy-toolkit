@@ -225,3 +225,16 @@ $filter = 'if ($Name -notmatch "^(Report requires new verified work|Report prese
 - Cambiar `PASS` a `in_progress` en la memoria vigente dejó sin acreditar el cierre archivado y produjo `invalid_review / 1`. Tras `ClearHistory`, una nueva invocación sobre el mismo plan no recuperó los cierres borrados.
 
 Para D1–D8, la reutilización de rutas y los conflictos de atribución se conserva la evidencia de [T05](#t05--lectura-de-actividad-y-retrabajo) y del [segundo hallazgo de la ronda 2](#lote-2--ciclo-1--ronda-2--hallazgo-2). La suite completa queda para T10.
+
+## T06 · Ciclo 2
+
+En `423bf06`, con Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1, pasó 1/1 caso de `.github/scripts/verify-observability.ps1`. Ejecuté el bloque de [R2 privacidad](#r2-privacidad) con este filtro en memoria, los scripts reales y señales sintéticas. Comprobé las rutas del worktree de prueba y del repositorio Git desechable antes de retirarlos.
+
+```powershell
+$filter = 'if ($Name -notmatch "^Report keeps finding origins") { return }'
+```
+
+- Al reabrir el lote tras caducar el JSONL del planificador, `Report` mantuvo el motivo `verification` de `aisy-plan-feature` en Claude antes y después de consolidar. El segundo hallazgo siguió sin atribuir por conflicto de autoría y motivo.
+- Con `retentionDays = 1` vencieron los hallazgos del cierre de dos días antes sin alterar el histórico. Con el plazo original, el nuevo cierre conservó la versión verificada `v1.2.3`. La consulta previa a la retirada del worktree y las dos posteriores mostraron un lote, tres rondas, dos hallazgos, 0/1 aprobaciones iniciales y 1/1 finales. Los bytes de `history.json` no variaron. Simular `cleared_at` en el primer cierre impidió recuperar los hallazgos y conservó la aprobación posterior.
+
+`git diff --exit-code 55648aa..HEAD -- .github/scripts/verify-observability.ps1 ai-toolkit/observability` confirmó que siguen vigentes los [controles de la corrección](#lote-2--ciclo-1--ronda-2--hallazgo-2) sobre la salida de la vista activa, el vencimiento original y el borrado sin alterar las fuentes. La suite completa queda para T10.

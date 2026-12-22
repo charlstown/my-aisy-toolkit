@@ -36,8 +36,8 @@ Evidencia: [T05](plan.md)
 
 ### T06
 
-Estado: blocked
-Resumen: Lote 2, ciclo 1, ronda 2 (0aed673). Conservar la autoría acreditada de los hallazgos entre ciclos sin el segmento causal, respetando conflictos, corte y retención. Ampliar T08 con reapertura y retirada del worktree, verificando el recuento único.
+Estado: x
+Resumen: La reapertura conserva la atribución acreditada y los conflictos con su vencimiento. El informe cuenta un lote tras el cierre y respeta el corte de borrado.
 Evidencia: [T06](plan.md)
 
 ### T07
