@@ -31,7 +31,9 @@ Use this mode only when the invocation explicitly asks for unattended mode and g
 
 **No interaction.** Ask no questions and never wait for a reply. Whenever a step would ask, pause for confirmation, stop for review or report `NEEDS_REVIEW` or `PENDING_HUMAN`, preserve the current state and end with `blocked`. Do the same if task agents or the native judge cannot be dispatched, or a required permission is denied. For an `@human` task, leave it unchanged and put its exact pending steps in the reason.
 
-**Registro de ejecución.** La línea exacta `Registro de ejecución: activado` en el prompt del runner habilita las comprobaciones del registro de Step 4 en esta sesión. Sin esa línea, omite también las comprobaciones del registro. Solo en Claude Code desatendido, esa señal fija la suscripción para toda la sesión. Usa la misma activación para el inicio y el cierre. El runner aplica la baja al iniciar la siguiente sesión. La sesión es el único emisor en desatendido. Las tareas `@human` en este modo no generan eventos. Todas las comprobaciones y escrituras del registro son opcionales ante la regla de permisos requeridos. Aplica la regla de silencio de Step 4 también al campo `reason`.
+**Registro de ejecución.** Solo en Claude Code desatendido, la línea exacta `Registro de ejecución: activado` en el prompt del runner fija la suscripción para toda la sesión. Sin esa línea, omite todas las comprobaciones y escrituras del registro. El runner aplica la baja al iniciar la siguiente sesión. La sesión es el único emisor en desatendido. Las tareas `@human` en este modo no generan eventos.
+
+Para una tarea con agente y suscripción, intenta el inicio en 4b antes del primer despacho, incluso si la tarea ya figura como `[blocked]` o se prevé que el agente devuelva un bloqueo. Si se confirma la creación, conserva pendiente el cierre durante el intento y su reintento. Tras registrar y verificar en 4d un resultado `[x]` o `[blocked]`, intenta cerrar ese inicio antes de revisar el lote, avanzar o devolver el JSON final. En el campo `commit`, copia el ID completo devuelto por `git rev-parse HEAD` al verificar el resultado. Una parada controlada sin commit de resultado sigue el cierre `stopped` de Step 4. Todas las comprobaciones y escrituras del registro son opcionales ante la regla de permisos requeridos. Aplica la regla de silencio de Step 4 también al campo `reason`.
 
 **Setup.** The given path must be `<W>/specs/<folder>/plan.md`, a valid v1 plan in a linked worktree `<W>` (not `<R>`) that has its declared `branch` checked out; otherwise end with `blocked`. Run Step 0a, check `depends_on` with the table in Step 1 (any dependency that is not complete means `blocked`), and run Step 2b as the sequential writer, treating `HEAD` at session start as the selected branch commit. Skip plan discovery and selection, the mode question and Steps 0d, 2 and 2a: never create, switch or remove a worktree.
 
@@ -50,6 +52,8 @@ Recovery, record commits (including the blockers of an exhausted review) and jud
 - `continue`: the results of this session are committed, the worktree is clean, and a task, correction or review remains that can proceed without a person.
 - `blocked`: anything else, including a task or lot recorded as blocked in this session. `reason` must state what the person needs to resolve.
 
+Al redactar `reason`, describe el resultado de la tarea, del lote o la intervención requerida. Omite las comprobaciones y escrituras del registro opcional, incluidas las denegaciones, también cuando coincidan con un bloqueo de la tarea.
+
 #### Unattended commits
 
 This protocol **replaces Commit a validated tree** (Step 2b) and every instruction in this skill that uses `GIT_INDEX_FILE`, `git write-tree` or `git --literal-pathspecs`; run none of those in this mode. It applies to every commit: import, task result, review correction, adoption mark, batch record, recovery and progress reconciliation. The other checks of those steps (attribution, approved content, subject, resulting records) still apply. Where they inspect a staged tree, inspect the index.
@@ -63,7 +67,7 @@ Fix the approved branch, baseline commit, exact file paths with their intended c
 3. Run `git add -A -- <approved paths>`, naming each file. Never run `git add -A` without paths or `git add .`, and never pass a directory. Double-quote each path and prefix it with `:(literal)` if it contains `*`, `?` or `[` or starts with `:`. A path containing `$`, a backtick or a double quote cannot be committed in this mode. Omit paths whose approved deletion is already staged.
 4. Require `git diff --cached --name-only --no-renames` to list exactly the approved paths, and `git diff --name-only -- <approved paths>` to print nothing.
 5. Commit without a pathspec or staging options and with hooks active (never `--no-verify`): `git commit -m "<subject>"`
-6. Verify the branch, the subject (`git log -1 --format=%s`), that the sole parent is the baseline (`git log -1 --format=%P`), that `git diff --name-only --no-renames <baseline> HEAD` lists exactly the approved paths, that their content in `HEAD` is the approved content, and that `git status --porcelain=v1 --untracked-files=all` is empty.
+6. Verify the branch, the subject (`git log -1 --format=%s`), that the sole parent is the baseline (`git log -1 --format=%P`), that `git diff --name-only --no-renames <baseline> HEAD` lists exactly the approved paths, that their content in `HEAD` is the approved content, and that `git status --porcelain=v1 --untracked-files=all` is empty. For a task result with a confirmed start awaiting its close, capture the complete object ID with the separate command `git rev-parse HEAD` as part of this verification. This extra lookup serves only the optional register and its failure disables the register as in Step 4.
 
 On any mismatch, failed command or permission denial, preserve the index, files and any created commit, and end with `blocked`, naming the command and Git's output. Never retry with another command form to get around a denial.
 
@@ -396,7 +400,7 @@ El registro es de escritura única. Si una comprobación o escritura del registr
 Cada fichero de evento contiene una sola línea JSON con `aisy_execution: 1`, `kind: "task"`, `event` (`"start"` o `"end"`), `plan` (ID v1), `exec` (entero) y `task` (`Txx`). El fichero se llama `NNNN-start.json` o `NNNN-end.json`, con `exec` rellenado a cuatro dígitos. Usa solo los campos del contrato publicado. El mtime del fichero indica la hora aproximada del evento.
 
 - Inicio. Tras las comprobaciones de 4a y en el punto indicado por 4a-bis o 4b, aplica la preparación del registro y crea `NNNN-start.json` con `event: "start"` y `baseline` igual al ID completo del commit base verificado en 4a. Puedes incluir `agent` con la etiqueta del plan sin `@` y `mode` con `"sequential"`, `"parallel"` o `"unattended"` cuando proceda. Solo si la herramienta confirma la creación, conserva en memoria el inicio pendiente de cierre y su identidad.
-- Cierre con resultado. Tras la verificación completa del commit en 4d y antes de avanzar o devolver un bloqueo, intenta un cierre de ese inicio con `outcome: "completed"` para `[x]` o `outcome: "blocked"` para `[blocked]`. Incluye `commit` con el ID completo del commit de resultado verificado.
+- Cierre con resultado. Tras la verificación completa del commit en 4d y antes de avanzar o devolver un bloqueo, intenta un cierre de ese inicio con `outcome: "completed"` para `[x]` o `outcome: "blocked"` para `[blocked]`. Incluye `commit` con el ID completo del commit de resultado verificado. En Claude Code desatendido copia literalmente el ID de la comprobación `git rev-parse HEAD`, sin usar el hash abreviado que muestra `git commit`.
 - Cierre al parar. En cualquier salida controlada del escritor tras un inicio pendiente, si consta que no se creó un commit de resultado, intenta un cierre con `outcome: "stopped"`. Puedes incluir `cause` con el valor enumerado que mejor corresponde a la decisión de parar. Usa `"review_required"` para una parada para revisión, `"dispatch_unavailable"` si el ejecutor no está disponible, `"result_unverified"` si falla el registro o la verificación del resultado, `"permission_denied"` si se deniega un permiso requerido por la tarea, u `"other"` para otra parada controlada. Si un commit de resultado pudo crearse pero quedó sin verificar, conserva el inicio abierto.
 - Para cualquiera de los cierres, usa la identidad guardada en la sesión, aplica las comprobaciones del registro de nuevo y verifica por nombre que existe su fichero de inicio y que la ruta de cierre está libre. Crea `NNNN-end.json` con `event: "end"` solo si se confirmó el inicio en esa sesión. No recrees un inicio desaparecido ni vuelvas a intentar un cierre omitido o fallido.
 
@@ -507,7 +511,7 @@ Only if the task is **not** `@human`, continue with 4b.
 
 #### 4b. Dispatch the subagent (first attempt) — non-`@human` tasks only
 
-Solo con Git, emite el inicio del registro justo antes de la primera invocación, siguiendo las comprobaciones del registro opcional.
+Solo con Git, emite el inicio del registro justo antes de la primera invocación, siguiendo las comprobaciones del registro opcional. En Claude Code desatendido con la señal de activación, aplica la guarda `git ls-files -- .aisy` y la preparación del inicio aquí, también si se espera que la tarea quede bloqueada.
 
 Invoke with `Agent`:
 - `subagent_type`: agent detected by `@tag` or `general-purpose`
@@ -585,7 +589,7 @@ For interactive task results, immediately before invoking `git commit` in Step 2
 
 After committing, confirm the subject with `git -C <W> log -1 --format=%s`, check the recorded block and matching progress entry with `git -C <W> show HEAD:<P>/plan.md` and `git -C <W> show HEAD:<P>/progress.md`, and require an empty `git -C <W> status --porcelain=v1 --untracked-files=all` before proceeding.
 
-Después de verificar el commit, emite el cierre con su resultado si hay un inicio pendiente en esta sesión, siguiendo las comprobaciones del registro opcional.
+Después de verificar el commit, emite el cierre con su resultado si hay un inicio pendiente en esta sesión, siguiendo las comprobaciones del registro opcional. En Claude Code desatendido, completa este paso antes de salir de 4d tanto para `[x]` como para `[blocked]`.
 
 After a verified `[x]` commit, return to lot selection. A verified `[blocked]` commit ends this plan's task loop. Report the task ID, commit and blocker and retain the worktree. When Step 4e needs to record blockers for several tasks from the same committed verdict, finish those records one task per commit before returning the blocked result.
 

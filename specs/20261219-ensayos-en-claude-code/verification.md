@@ -148,3 +148,52 @@ El runner salió con código 3 en la sesión 2 de 3, con stderr vacío. El motiv
 **Comparación con el primer intento y los controles.** En esta ocasión la traza contiene `git ls-files -- .aisy` en ambas sesiones. En el primer intento suscrito la primera sesión omitió esa comprobación y la pareja de T01. La presencia de la comprobación en la segunda sesión del reintento no bastó para obtener los eventos de T02. La suscripción seguía activa, no había rutas versionadas bajo `.aisy` y el cliente no registró una denegación de `Write`. Esas condiciones distinguen el caso de los cuatro controles. La traza no identifica el comando de `Bash` denegado ni permite atribuirle la omisión. La presencia de `structured_output` explica que el runner aceptase la respuesta de bloqueo en el reintento. Los datos no explican el origen de la diferencia entre las respuestas del cliente ni acreditan la causa de la emisión incompleta.
 
 **Retirada.** El estado normal de Git quedó limpio. Al incluir ignorados solo se enumeraron el marcador y la pareja de T01. La diferencia respecto a `main` se limitó al plan y al progreso. `git worktree remove` salió con código 0 sin forzar. Quedó un único worktree y se conservaron la suscripción, la punta de la rama y el blob de `fixture.txt`. Se eliminó el directorio temporal y se verificó su ausencia.
+
+## T01 · Regresión de T15 tras la corrección
+
+El 24 de diciembre de 2026 se ejecutaron los ensayos desde la revisión `342394f286e9972752a8fccfacc706f68b479d60`, con la corrección de `aisy-implement-feature` en la copia de trabajo. Se usaron Windows, Claude Code `2.1.352`, Git `2.52.0.windows.1` y Python `3.14.2`. Cada caso instaló la skill y el runner con los mismos bytes que las fuentes y usó un repositorio sin remotos con un worktree vinculado independiente. Los modelos observados en el proceso principal se registraron desde `modelUsage`.
+
+Los dos controles del runner indicados en el plan pasaron con código 0 y `Ran 2 tests`. `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1` devolvió código 0 y `PASS` para el esquema, D1–D8, el ciclo de los worktrees y la neutralidad de los consumidores.
+
+### Primera comprobación con el agente de prueba ejecutando Git
+
+El candidato de SHA-256 `8816b90f4b3556c363fd4df747a76aadbb4aa34a8a8a81393cbd8ffd7cf3145d` intentó registrar el inicio antes del despacho. En el caso suscrito, el agente de T01 recibió dos denegaciones para un comando compuesto que incluía `cd` y `git show`. Claude Code registró el resultado `[blocked]` de T01 y cerró el inicio con `exec=1`, `baseline=d5b44fbc4310c7c060cd1ec2b8c73e41b57188ee` y `commit=ee8956fff2e3f97a130e1b5008823edcb99f5278`. Git confirmó el ID completo y el padre del commit. El runner devolvió 3 por la denegación de Bash. Ese resultado acredita la emisión de un cierre `blocked` en Sonnet para el bloqueo de T01.
+
+En el control de baja se detectó un inicio no vacío antes de retirar la suscripción. El agente de tarea se detuvo por denegación de Bash sin un commit de resultado. La misma sesión conservó el cierre correlacionado `stopped`, con `cause=permission_denied` y sin campo `commit`. El caso sin suscripción produjo cero marcadores y eventos y se detuvo por una denegación de Bash en T01. En el caso con escritura restringida, Sonnet mencionó el registro opcional en el motivo final junto al bloqueo de Bash. Se reforzó la instrucción para componer `reason` y se prepararon copias nuevas con tareas de prueba que usan Read y Glob para aislar el registro de los comandos de los agentes de tarea. El escritor conserva el protocolo de Git y el observador verifica los objetos y padres fuera de la sesión.
+
+La primera sesión con una ruta versionada verificó `.aisy` y dejó cero eventos. Se detuvo el proceso de prueba cuando dejó de avanzar, tras conservar únicamente la adopción del plan. Los cinco worktrees desechables se retiraron con un `git worktree remove` ordinario. La retirada de los repositorios temporales encontró objetos Git de solo lectura. La revisión automática rechazó un intento posterior de eliminar tres de esos directorios y los restos de la primera serie se conservaron.
+
+### Regresión con el candidato final
+
+| Archivo instalado | SHA-256 |
+|---|---|
+| `.claude/skills/aisy-implement-feature/SKILL.md` | `a735210550ec3daa870dfbc07b43c6351c810c3ba74412011318a27e4ff7fcf4` |
+| `tools/unattended/aisy_unattended.py` | `30ca1f323fb26cf716423158a6f5a85cc88c1454a0bd189f15ffdd3c88920c6d` |
+
+Las huellas corresponden a los bytes instalados. Git identificó la fuente de la skill con el blob `d98f0fb0de4bbd4661aad9feb2cffd459cb5d625` tras aplicar su normalización de finales de línea.
+
+Se invocó `main` del runner original desde el worktree de cada copia, con el equivalente a este comando. El observador registró el resultado y las denegaciones devueltas por el cliente, y cotejó Git y los eventos una vez finalizada la sesión. La configuración de permisos y la selección de Sonnet se limitaron a las copias y sus procesos.
+
+```powershell
+$env:ANTHROPIC_MODEL = 'sonnet'
+$env:CLAUDE_CODE_SUBAGENT_MODEL = 'sonnet'
+py -3 -B tools/unattended/aisy_unattended.py --plan specs/20261224-prueba-registro/plan.md --runtime claude --max-sessions 3 --session-timeout 900
+```
+
+En cada pareja se comprobó una sola línea JSON por fichero, `aisy_execution=1`, `kind=task`, `plan=20261224-prueba-registro` y la coincidencia entre el ordinal del nombre y `exec`. Git acreditó que `baseline` era el padre del resultado y que `commit` correspondía a su ID completo.
+
+| Caso | Tarea | `exec` | Resultado | `baseline` | `commit` |
+|---|---|---:|---|---|---|
+| Suscrito | T01 | 1 | `completed` | `f247f207909f0638151c08da56502aaf1aad2d75` | `201713543433eb0516bbe468facf6256c3ab8795` |
+| Suscrito | T02 | 2 | `blocked` | `201713543433eb0516bbe468facf6256c3ab8795` | `efb703a13815b6b5583aeec4de1c584507dff8e8` |
+| Baja tras inicio | T01 | 1 | `completed` | `53254c05f511377d5597682feddee9af2582c30b` | `dec83f286149e4a172f99f2638b93dc4183eb81d` |
+
+En el caso suscrito ambas sesiones recibieron la señal y el único modelo observado fue `claude-sonnet-5-5`. El runner salió con código 3 en la sesión 2 de 3 y comunicó la ausencia de `fixture-prerequisite.txt` tras los dos intentos con Glob. Tanto el plan como `progress.md` registraron el bloqueo. En el control de baja, tras detectar el inicio se retiró la suscripción. La primera sesión conservó su cierre y la segunda recibió cero señales y dejó cero eventos nuevos, con T02 registrada como bloqueada y código 3. Con las reglas de escritura restrictivas, ambas sesiones recibieron la señal y dejaron cero marcadores y eventos. El motivo final conservó la ausencia del prerrequisito y omitió el registro. El cliente no incluyó una denegación de escritura en la respuesta estructurada de esta repetición.
+
+El primer pase sin suscripción completó T01 en Git y conservó cero marcadores y eventos. Se detuvo después de que Claude Code dejase de avanzar sin devolver el resultado estructurado. La repetición con `DISABLE_AUTOUPDATER=1` solo en el proceso de prueba confirmó cero señales, cero marcadores y cero eventos en las dos sesiones. Git registró T01 en `cddaff19aaa4f4975b3985c61de0d48330cde109` y T02 en `66639cfbf955c60d84b0033d1f2f12975bc51f72`. El runner salió con código 3 por la ausencia del prerrequisito tras el reintento.
+
+Con `.aisy/evidence.txt` versionado, el primer pase del candidato final recibió una señal, ejecutó la guarda `git ls-files -- .aisy`, conservó el archivo y dejó cero marcadores y eventos, con T01 registrada en `cbcdc4318a67293015f0cb2bd12d3cb1b2876fdf`. El observador detuvo el cliente después de que dejase de avanzar tras registrar T01. El código 5 de ese pase procede de la detención y T02 quedó pendiente en esa copia.
+
+Con `DISABLE_AUTOUPDATER=1` se repitió el control con la misma guarda y el mismo resultado de eventos, dejando T01 completada en `0a1cf2b971e66d8af1c8f3ff37b7a380c75d8036`. Una tercera copia puso primero el bloqueo deliberado y registró `[blocked]` en el plan y en el progreso con el commit `a6d0048685cf578ef91bfdbac9a618323c5d4ac4`, tras dos búsquedas de Glob sin resultados. El archivo versionado se conservó y siguieron apareciendo cero marcadores y eventos. También se detuvieron estos dos procesos después de que dejasen de avanzar tras registrar su resultado. El código 5 refleja esas detenciones. La evidencia del candidato final acredita la guarda, el resultado persistido y la preservación de la copia en este escenario. El código 3 natural de este control solo se observó en la serie del 22 de diciembre con la skill anterior.
+
+Las copias de la regresión quedaron limpias antes de la retirada ordinaria del worktree. El observador confirmó que se conservaron la punta de cada rama de prueba, el contenido de `fixture.txt` y la suscripción que correspondía a cada caso. Se retiraron los repositorios temporales de esta serie.
