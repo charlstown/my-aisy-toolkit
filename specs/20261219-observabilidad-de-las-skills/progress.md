@@ -80,24 +80,5 @@ Resultado: PASS
 
 Tareas: T05, T06, T07, T08
 Base: 9233158db9a74cb82da81d2e3ac1574ed980e079
-Ciclo: 2
-Estado: blocked
-Motivo: Agotadas dos rondas. T05 debe distinguir los planes vigentes inválidos de los retirados y T06 mantener los conflictos de ejecución y dictamen cuando caduquen segmentos.
-
-#### Ronda 1
-
-Punta: 6b69b7a159eae4a564912a2ec3e8f60144a6e181
-Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
-Resultado: CHANGES_REQUESTED
-
-1. T05 · Set-Observability.ps1:2596–2624 y verify-observability.ps1:2255. Al caducar el JSONL, un cierre archivado vuelve a completed y 1/1 aun con una revisión vigente invalidada. Contrastar las entregas archivadas del mismo plan y worktree con las fuentes vigentes. Conservar unknown ante contradicción y proteger el histórico válido al retirar el worktree. Probar la caducidad en T08.
-2. T06 · Set-Observability.ps1:1439–1464,2421–2436,2773–2783. Con dos propietarios incompatibles y un único hook, al perder un segmento el informe duplica la duración y los tokens. Resolver la propiedad sobre las actividades conservadas y las recién leídas, mantener el conflicto y dejar el evento una sola vez sin atribución. Probar la pérdida parcial de segmentos y los filtros temporales en T08.
-
-#### Ronda 2
-
-Punta: feeb6f59998a4a63e63f61c50a77b645e7f0a5d8
-Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
-Resultado: CHANGES_REQUESTED
-
-1. T05 · Set-Observability.ps1:1564–1573,2201–2202,2710–2722. Con PASS cambiado a in_progress y [blocked] sin Reason, el lector descarta la procedencia del plan vigente inválido y recupera 1/1 cierres y aprobaciones del histórico. Distinguir origen inválido de retirado, mantener sin acreditar las entregas y aprobaciones contradictorias y probar la restauración en T08.
-2. T06 · Set-Observability.ps1:2104–2110,2403–2405,2530–2574. Al caducar solo un segmento, una ejecución y un dictamen reclamados por dos invocaciones se atribuyen a la superviviente pese a conflict = true en el histórico. Conservar ambos conflictos y su cobertura durante la combinación e impedir la atribución. Probar pérdida parcial, reconsolidación y relectura en T08.
+Ciclo: 3
+Estado: pending
