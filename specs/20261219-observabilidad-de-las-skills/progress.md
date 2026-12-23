@@ -82,3 +82,9 @@ Tareas: T05, T06, T07, T08
 Base: 9233158db9a74cb82da81d2e3ac1574ed980e079
 Ciclo: 3
 Estado: pending
+
+#### Ronda 1
+
+Punta: 3b7d9ed9f6386cba452b50f173a16e8599a3ddd3
+Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
+Resultado: in_progress
