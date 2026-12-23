@@ -2051,6 +2051,60 @@ try {
     Assert-True ($cleared.Contains("| $fresh | completed |") -and $cleared -cnotmatch 'ambiguous_call|PostToolUse|Agent|input_tokens') 'cleared hooks stay out'
   }
 
+  Test-Case 'Report preserves conflicting task and verdict owners after partial segment expiry and consolidation' {
+    $sample = New-ReviewedReport 'work owners'
+    $session = $sample.Session
+    $original = (Read-JsonFile $sample.History).groups
+    $attempt = @($original.Executions | Where-Object { $_ })[0]
+    $batch = @($original.Batches | Where-Object { $_ })[0]
+    Assert-Equal $sample.Id $attempt.invocation_id 'first task claimant'
+    Assert-Equal $sample.Id $batch.invocation_id 'first verdict claimant'
+    $second = Invoke-Signal $session 'codex' @{ event = 'start'; skill = 'aisy-implement-feature'
+      skill_file = Join-Path $root 'ai-toolkit/skills/implement-feature/SKILL.md' } -ExpectId
+    $activity = @{ invocation_id = $second; event = 'activity'; plan = $sample.Plan }
+    Invoke-Signal $session 'codex' ($activity + @{ activity = 'task'; task = 'T01'; exec = 1; commit = $attempt.commit })
+    Invoke-Signal $session 'codex' ($activity + @{ activity = 'review'; batch = 1; cycle = 1; round = 1
+      commit = $batch.rounds[0].commit })
+
+    foreach ($stage in 'both claimants', 'one segment lost', 'reconsolidated', 'reread', 'retired') {
+      if ($stage -eq 'one segment lost') {
+        foreach ($log in Get-LogFiles $session) {
+          if ((Read-Records $log.FullName)[0].invocation_id -ceq $sample.Id) {
+            [IO.File]::SetLastWriteTimeUtc($log.FullName, [DateTime]::UtcNow.AddDays(-9))
+          }
+        }
+        Invoke-Observer $session 'codex' @{ hook_event_name = 'SessionStart'; session_id = 's-work-owners' }
+        $live = @(Get-LogRecords $session)
+        Assert-True ($sample.Id -cnotin $live.invocation_id) 'first claimant segment expired'
+        Assert-Equal 2 @($live | Where-Object { $_.invocation_id -ceq $second -and $_.activity -in @('task','review') }).Count 'second claims survive'
+      } elseif ($stage -eq 'reconsolidated') {
+        Invoke-Signal $session 'codex' ($activity + @{ activity = 'selection' })
+      } elseif ($stage -eq 'retired') {
+        [void] (Invoke-TestGit $sample.Main @('worktree', 'remove', $session.Root))
+      }
+
+      $archive = Get-Bytes $sample.History
+      $report = Invoke-Installer $sample.Main 'Report'
+      $stored = (Read-JsonFile $sample.History).groups
+      $savedAttempts = @($stored.Executions | Where-Object { $_ })
+      $savedBatches = @($stored.Batches | Where-Object { $_ })
+      Assert-Equal 1 $savedAttempts.Count "$stage one archived execution"
+      Assert-Equal 1 $savedBatches.Count "$stage one archived batch"
+      Assert-True ($savedAttempts[0].conflict -and -not $savedAttempts[0].invocation_id -and -not $savedAttempts[0].skill) "$stage execution conflict"
+      Assert-True ($savedBatches[0].rounds[0].conflict -and -not $savedBatches[0].rounds[0].invocation_id -and
+        -not $savedBatches[0].invocation_id -and -not $savedBatches[0].skill) "$stage verdict conflict"
+      Assert-Equal $attempt.closed_at $savedAttempts[0].closed_at "$stage original execution expiry"
+      Assert-Equal $batch.closed_at $savedBatches[0].closed_at "$stage original verdict expiry"
+      Assert-Equal '2' ([regex]::Match($report, '(?m)^- conflict / (\d+)').Groups[1].Value) "$stage conflict coverage"
+      Assert-True ($report.Contains('acreditada 0 de 1. Ejecuciones de tarea vinculadas 0 de 1.')) "$stage coverage excludes the disputed links"
+      $unassigned = @(($report -csplit '(?m)^### ') -cmatch '^Sin atribuir a una skill')
+      Assert-Equal 1 $unassigned.Count "$stage one unattributed group"
+      Assert-True ($unassigned[0].Contains("| $($sample.Plan) T01 |") -and
+        $unassigned[0].Contains("| $($sample.Plan) L1 | 1 | 1 | PASS | 0 | sin datos | sin datos |")) "$stage work remains unattributed"
+      Assert-Equal $archive (Get-Bytes $sample.History) "$stage report preserves archive"
+    }
+  }
+
   Test-Case 'Report expires work from its original closure even with fresh files and retained sources' {
     $main = New-CommittedRepo 'retention'
     $plan = '20261219-sample'

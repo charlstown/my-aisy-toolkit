@@ -2119,7 +2119,6 @@ function Connect-ObservationEvidence($Data, $Plans) {
                 if ($target.invocation_id -and $target.invocation_id -cne $call.invocation_id) {
                     $target.Remove('invocation_id')
                     $target.conflict = $true
-                    $Data.Coverage.conflict++
                 } elseif (-not $target.conflict) { $target.invocation_id = $call.invocation_id }
             }
             if ($item.activity -notin @('finding','correction')) { continue }
@@ -2158,7 +2157,6 @@ function Connect-ObservationEvidence($Data, $Plans) {
     foreach ($batch in $Data.Batches) {
         $last = $batch.rounds[$batch.rounds.Count - 1]
         if ($last.cycle -eq $batch.cycle) { $batch.invocation_id = $last.invocation_id }
-        if (-not $batch.invocation_id) { $Data.Coverage.unattributed_batch++ }
     }
 }
 
@@ -2397,6 +2395,20 @@ function Copy-ObservationDimensions($Row, $Owner) {
     }
 }
 
+# Once two claims disagree, losing a log segment cannot identify an owner.
+function Merge-ObservationOwner($Row, $Prior) {
+    if ($Prior.conflict -or $Row.conflict -or ($Prior.invocation_id -and $Row.invocation_id -and
+        $Prior.invocation_id -cne $Row.invocation_id)) {
+        $Row.conflict = $true
+        foreach ($field in 'invocation_id','skill','skill_sha256','toolkit_version','runtime') {
+            [void] $Row.Remove($field)
+        }
+    } elseif ($Prior.invocation_id -and -not $Row.invocation_id) {
+        $Row.invocation_id = $Prior.invocation_id
+        Copy-ObservationDimensions $Row $Prior
+    }
+}
+
 # A finding belongs to a verified intervention, independently of the final verdict. A later
 # consolidation can still see that verdict after the intervention's log segment has expired.
 function Merge-ObservationFindings($Batch, $Old, $Calls, $Since) {
@@ -2410,9 +2422,7 @@ function Merge-ObservationFindings($Batch, $Old, $Calls, $Since) {
             $round.findings = @()
             continue
         }
-        if ($prior.invocation_id -and -not $round.invocation_id -and -not $round.conflict) {
-            $round.invocation_id = $prior.invocation_id
-        }
+        Merge-ObservationOwner $round $prior
         foreach ($finding in $round.findings) {
             $saved = if ($prior) { $prior.findings[$finding.finding - 1] }
             if ($saved.task -and -not $finding.task) { $finding.task = $saved.task }
@@ -2553,6 +2563,8 @@ function Merge-ObservationHistory($History, $Data, [string] $FocusInvocation) {
                 $prior = if ($old) { $old } else { $History.Reopened[$key] }
                 if ($prior -and (-not $row.worktree_id -or $prior.cycle -gt $row.cycle)) { continue }
                 Merge-ObservationFindings $row $prior $calls $History.Since
+                $last = $row.rounds[-1]
+                if ($last.cycle -eq $row.cycle -and $last.conflict) { [void] $row.Remove('invocation_id') }
                 if ($prior -and (-not $old -or $old.cycle -lt $row.cycle)) {
                     # Preserve only earlier rounds, with the original expiry. The reopened batch
                     # has no current verdict or closer until its new cycle actually closes.
@@ -2566,7 +2578,7 @@ function Merge-ObservationHistory($History, $Data, [string] $FocusInvocation) {
                     $History.Changed = $true
                     $old = $null
                 }
-            }
+            } elseif ($old) { Merge-ObservationOwner $row $old }
             if (-not $row.closed_at) { continue }
             if ($old) {
                 $row.closed_at = $old.closed_at
@@ -2744,6 +2756,17 @@ function Get-ObservationSummary([string] $Repository = $root, [int] $TimeoutMinu
         }
         $summary[$kind] = $items.ToArray()
         $summary.Active[$kind] = $active.ToArray()
+    }
+    # Count the deduplicated retained work, including disputes absent from surviving logs.
+    foreach ($attempt in $summary.Executions) {
+        if ($attempt.conflict) { $summary.Coverage.conflict++ }
+    }
+    foreach ($batch in $summary.Batches) {
+        if (-not $batch.invocation_id) { $summary.Coverage.unattributed_batch++ }
+        foreach ($round in $batch.rounds) {
+            if ($round.conflict -and $round.closed_at -cgt $history.Since -and
+                $round.closed_at -cle $history.Until) { $summary.Coverage.conflict++ }
+        }
     }
     return $summary
 }
