@@ -32,6 +32,8 @@ Preparar repositorios desechables con la skill candidata instalada y registrar e
 
 El flujo Verify de la PR mantiene los controles de Windows. Si un hallazgo requiere modificar producción, llevarlo al escritor para ajustar el plan y acotar la regresión al comportamiento afectado antes de repetir los ensayos pertinentes. Los delegados devuelven evidencias y pueden registrarlas en `verification.md`. El escritor actualiza los registros del plan, crea los commits verificados y gestiona la entrega de la rama. El seguimiento humano en #90 y #106 usa issues existentes.
 
+La persona autorizó ampliar T01 para corregir la fuente distribuible de `aisy-implement-feature` y verificar la regresión de T15 en Claude Code. La corrección debe asegurar que la ejecución desatendida suscrita intenta registrar el inicio y, tras verificar el commit, su cierre con el ID completo de Git, también en la salida por bloqueo. Repetir el caso suscrito y los controles afectados en copias desechables, y conservar las evidencias anteriores y la regla de silencio ante fallos opcionales.
+
 - Review · Lote 1 · Contrastar T01 a T03 con los resultados, trazas y commits exigidos. Comprobar la versión de Claude Code, la revisión del toolkit, la huella de la skill instalada y los límites de la evidencia.
 - Review · Lote 1 · Verificar que T04 y T05 mantienen separados los dictámenes de los lotes de prueba, el seguimiento en GitHub y la aprobación de este lote. Contrastar el resumen enlazado y las evidencias del registro.
 - Review · Lote 1 · Verificar la alineación de T06 en la rama de la feature y la trazabilidad de los documentos afectados, incluidos los que ya reflejaban la entrega.

@@ -71,6 +71,7 @@ Acceptance Scenarios:
 - FR-004: Documentar las dos series de T17, la ausencia de eventos del coordinador, los resultados de las guardas, el cotejo de Git común y la retirada de los worktrees.
 - FR-005: Cotejar los tres escenarios del juez nativo con despachos, commits y `progress.md`. Registrar el resumen de esos escenarios en #90, enlazarlo desde #106 y mantener separadas las evidencias del registro.
 - FR-006: Anotar para los ensayos de registro la versión de Claude Code, la revisión del toolkit, el SHA-256 de la skill instalada y la evidencia del resultado. Para T16, registrar los datos por modo de permisos.
+- FR-007: Corregir la fuente distribuible de `aisy-implement-feature` para que intente emitir inicio y cierre correlacionados en Claude Code desatendido con suscripción, incluido el resultado `blocked` con el ID completo del commit verificado. Mantener el contrato de baja entre sesiones y la continuidad silenciosa si falla una escritura opcional. Verificar la regresión en T15.
 
 ### Key Entities
 
@@ -95,7 +96,7 @@ Acceptance Scenarios:
 
 ## Existing Behavior & Coverage
 
-- Change boundary: La skill de `aisy-implement-feature` ya distingue la señal por sesión del runner en Claude Code desatendido de la comprobación por escritura en la ejecución interactiva. El trabajo pendiente es verificar esos contratos y el juez nativo en sesiones reales y recoger sus evidencias.
+- Change boundary: La skill de `aisy-implement-feature` ya distingue la señal por sesión del runner en Claude Code desatendido de la comprobación por escritura en la ejecución interactiva. La ampliación autorizada cubre la corrección del registro desatendido de FR-007 y su regresión. El plan también verifica esos contratos y el juez nativo en sesiones reales y recoge sus evidencias.
 - Related coverage: `.github/scripts/verify-execution-record.ps1` comprueba con fixtures el esquema, `stopped` sin commit y la interacción del registro ignorado con la retirada de worktrees. En `tools/unattended/test_aisy_unattended.py`, `test_each_session_receives_the_plan_through_its_runtime_adapter` verifica la activación y la baja en prompts sucesivos. `test_blocked_exits_3_reports_reason_and_stops` verifica código `3`, motivo de bloqueo y un único despacho con un adaptador simulado.
 - Inspection limits: El [diagnóstico y la verificación del plan anterior](https://github.com/charlstown/my-aisy-toolkit/blob/41ed3fabb715885097b6a405ce366c121db911a6/specs/20261217-registro-en-claude-code/verification.md) documentan la causa histórica y el límite de cuota que impidió completar T15 y T17 con la corrección. La cobertura simulada no acredita la ejecución real de T15 a T17 ni los dictámenes pendientes en Claude Code.
 
