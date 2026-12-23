@@ -30,8 +30,8 @@ Evidencia: [T04](plan.md)
 
 ### T05
 
-Estado: blocked
-Resumen: Lote 2, ciclo 2, ronda 2 (b890978). Distinguir planes vigentes inválidos de fuentes retiradas. No acreditar entregas y aprobaciones que contradicen la copia vigente. Probar restauración en T08.
+Estado: x
+Resumen: El lector mantiene el histórico sin acreditar cierres ni aprobaciones mientras la fuente vigente sea inválida. Verificada su restauración en el candidato combinado.
 Evidencia: [T05](plan.md)
 
 ### T06
