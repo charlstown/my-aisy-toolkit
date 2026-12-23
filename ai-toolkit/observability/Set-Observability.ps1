@@ -1516,24 +1516,30 @@ function Read-PlanTasks([string] $Text, $Source) {
 }
 
 # Resolve exactly one source per ID. An invalid preferred copy must never be replaced with a stale one.
-function Get-ObservationPlans($Trees, $Coverage, $Focus) {
+function Get-ObservationPlans($Trees, $Coverage, $Focus, $LivePlans) {
     $candidates = @{}
     foreach ($tree in $Trees) {
         $specs = Join-Path $tree.Path 'specs'
         if (-not [IO.Directory]::Exists($specs) -or -not (Test-PlainPath $specs)) { continue }
         foreach ($dir in Get-ChildItem -LiteralPath $specs -Directory) {
             if (-not (Test-PlainPath $dir.FullName) -or -not [IO.File]::Exists((Join-Path $dir.FullName 'plan.md'))) { continue }
-            try {
-                $copy = @{ path = $tree.Path; folder = "specs/$($dir.Name)" }
-                $header = Read-PlanHeader (Read-PlanFile $copy 'plan') $copy.folder
-                if (-not $header) { throw 'invalid plan header' }
-                if ($Focus -and -not $Focus.ContainsKey($header.id)) { continue }
-                if (-not $candidates[$header.id]) { $candidates[$header.id] = @{} }
-                $candidates[$header.id]["$($header.folder)|$($header.branch)"] = $header
-            } catch { $Coverage.invalid_plan++ }
+            $copy = @{ path = $tree.Path; folder = "specs/$($dir.Name)" }
+            try { $header = Read-PlanHeader (Read-PlanFile $copy 'plan') $copy.folder } catch { $header = $null }
+            if (-not $header) {
+                if (-not $tree.Branch -or -not $tree.Head) { $Coverage.invalid_plan++; continue }
+                # A committed header can identify the origin. Its task or review state cannot replace
+                # the invalid working copy on the declared branch.
+                $committedCopy = @{ head = $tree.Head; folder = $copy.folder }
+                $header = Read-PlanHeader (Read-PlanFile $committedCopy 'plan') $copy.folder
+                if ($header.branch -cne $tree.Branch) { $Coverage.invalid_plan++; continue }
+            }
+            if ($Focus -and -not $Focus.ContainsKey($header.id)) { continue }
+            if (-not $candidates[$header.id]) { $candidates[$header.id] = @{} }
+            $candidates[$header.id]["$($header.folder)|$($header.branch)"] = $header
         }
     }
     foreach ($id in $candidates.Keys) {
+        $source = $null
         try {
             if ($candidates[$id].Count -ne 1) { throw 'ambiguous plan' }
             $source = @($candidates[$id].Values)[0]
@@ -1570,7 +1576,14 @@ function Get-ObservationPlans($Trees, $Coverage, $Focus) {
             $source.progress = Read-PlanFile $source 'progress'
             $source.results = @{}
             $source
-        } catch { $Coverage.invalid_plan++ }
+        } catch {
+            $Coverage.invalid_plan++
+            if ($source) { $source.invalid_plan = $true }
+        }
+        if ($null -ne $LivePlans -and $source.source -eq 'worktree') {
+            # Include the source identity even when its plan failed validation.
+            $LivePlans["$($source.worktree_id)|$($source.id)"] = $source
+        }
     }
 }
 
@@ -2016,7 +2029,7 @@ function Test-ImplementationCommit($Plan, $Commit, $Batches) {
 
 # Live signals and retained deliveries share one Git and review check per revision and plan.
 function Test-ImplementationDelivery($Plan, $Commit, $Batches) {
-    if (-not $Commit -or -not $Plan.head -or $Plan.invalid_review) { return $false }
+    if (-not $Commit -or -not $Plan.head -or $Plan.invalid_plan -or $Plan.invalid_review) { return $false }
     if (-not $Plan.deliveries) { $Plan.deliveries = @{} }
     if (-not $Plan.deliveries.ContainsKey($Commit)) {
         $root = $Plan.path
@@ -2196,11 +2209,8 @@ function Get-ObservationData([string] $Repository = $root, [int] $TimeoutMinutes
                 $tree
             } catch { $data.Coverage.unreadable++ }
         })
-        foreach ($plan in Get-ObservationPlans $trees $data.Coverage $focus) {
+        foreach ($plan in Get-ObservationPlans $trees $data.Coverage $focus $LivePlans) {
             $plans[$plan.id] = $plan
-            if ($null -ne $LivePlans -and $plan.source -eq 'worktree') {
-                $LivePlans["$($plan.worktree_id)|$($plan.id)"] = $plan
-            }
             foreach ($task in $plan.tasks.Values) {
                 $data.Tasks.Add(@{ plan = $plan.id; task = $task.task; batch = $task.batch; state = $task.state
                     human = $task.human; worktree_id = $plan.worktree_id; source = $plan.source })

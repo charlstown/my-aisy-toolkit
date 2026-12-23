@@ -65,7 +65,7 @@ Both SHA-256 values must match (case does not matter):
 
 | File | SHA-256 |
 |---|---|
-| `Set-Observability.ps1` | `9c80131fa8c385633ba321b8f3fd02ba292e2db7dac233cd6d696450d7adc272` |
+| `Set-Observability.ps1` | `c149a046a21a0112cee652edc3a85515a441211338a2fd03e66a89c7831e30fa` |
 | `Observe.ps1` | `d004ba44e097006a48e647a667de9d588b629be40a0fab5370e33a20045847c0` |
 
 If a download fails or a hash differs, report the method and the cause and stop. Run nothing.

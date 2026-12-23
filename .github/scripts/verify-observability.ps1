@@ -2438,8 +2438,23 @@ try {
       Assert-True ($unverified.Contains('invalid_review / 1')) "$stage uncommitted verdict"
       Assert-Equal $history (Get-Bytes $sample.History) "$stage review changes only the report"
     }
+    $planFile = Join-Path $tree "specs\$($sample.Plan)\plan.md"
+    $plan = [IO.File]::ReadAllText($planFile)
+    # The origin still exists when its task block or plan header becomes invalid.
+    foreach ($invalid in $plan.Replace('- [x] T01', '- [blocked] T01'), $plan.Replace('aisy_plan: 1', 'aisy_plan: 2')) {
+      Write-Text $planFile $invalid
+      $unverified = Invoke-Installer $tree 'Report'
+      Assert-ReportRate $unverified 'Aprobaci\xF3n final' 'no disponible' 0
+      Assert-ReportRate $unverified 'Finalizaci\xF3n' 'no disponible' 1
+      Assert-True ($unverified.Contains("| $($sample.Id) | unknown | sin datos |")) 'invalid plan contradicts archived delivery'
+      Assert-True ($unverified.Contains('invalid_plan / 1')) 'invalid plan is reported'
+      Assert-Equal $history (Get-Bytes $sample.History) 'invalid plan changes only the report'
+    }
+    Write-Text $planFile $plan
     Write-Text $sample.Progress $progress
-    Assert-ReportRate (Invoke-Installer $tree 'Report') 'Finalizaci\xF3n' '1/1' 0
+    $restored = Invoke-Installer $tree 'Report'
+    Assert-ReportRate $restored 'Aprobaci\xF3n final' '1/1' 0
+    Assert-ReportRate $restored 'Finalizaci\xF3n' '1/1' 0
     # Keep the original invocation available to exercise replay protection after ClearHistory.
     foreach ($path in $segments.Keys) { [IO.File]::WriteAllBytes($path, $segments[$path]) }
     $sources = @((Join-Path $tree 'specs'), (Join-Path $tree '.aisy\execution'), $sample.Session.Logs)
