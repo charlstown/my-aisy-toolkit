@@ -36,8 +36,8 @@ Evidencia: [T05](plan.md)
 
 ### T06
 
-Estado: blocked
-Resumen: Lote 2, ciclo 2, ronda 2 (b890978). Conservar los conflictos de ejecución y dictamen del histórico si caduca uno de los segmentos, reflejarlos en cobertura e impedir atribuciones a la invocación superviviente. Probar reconsolidación y relectura en T08.
+Estado: x
+Resumen: Los conflictos históricos de ejecución y dictamen se conservan tras caducidad parcial, reconsolidación y relectura. Verificado ClearHistory con preservación de fuentes.
 Evidencia: [T06](plan.md)
 
 ### T07
