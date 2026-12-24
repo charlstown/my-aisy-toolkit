@@ -306,3 +306,42 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-
 | Convención de prefijos | 0 | Pasaron los destinos, lanzadores y comandos públicos de las 15 skills del catálogo. |
 
 Los controles ejecutaron los scripts reales con señales sintéticas y repositorios desechables o comprobaron los contratos estáticos de instalación. El ensayo interactivo de Codex corresponde a T11. La validación interactiva de Claude Code sigue abierta en [#111](https://github.com/charlstown/my-aisy-toolkit/issues/111). La verificación en CI corresponde a la PR.
+
+## T11 · Experiencia real en Codex
+
+El 24 de diciembre de 2026 probé la revisión `cb4aa97bc22f1d8b5918d19e7c0f77c43e275806` con Codex CLI 0.179.0 autenticado, Windows PowerShell 5.1 y Git 2.52.0.windows.1. Usé dos clones Git y dos perfiles temporales independientes. El cliente ejecutó el bootstrap y el lanzador mediante el app-server local por stdio. El operador de ensayo respondió en turnos separados y aprobó únicamente los comandos concretos de instalación y Git de las copias desechables. Se usó `workspace-write`, aprobación `on-request` y sandbox Windows `unelevated`. En el clon del flujo de features, el operador revisó y aceptó los siete hooks en el diálogo nativo de Codex después de cotejar sus comandos y los pines de los scripts.
+
+### Instalación, consentimiento y actualización
+
+El servidor HTTP de ensayo escuchó solo en loopback. Cambié el prefijo de descargas `https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/` por su equivalente local. El servidor entregó un `git -c core.autocrlf=false archive` de la revisión candidata. Inspeccioné los sufijos de las URL públicas del bootstrap, catálogo, lanzador, guía y scripts. El primer tanteo con `core.autocrlf=true` exportó CRLF y produjo huellas distintas a las publicadas. Lo descarté para las comprobaciones del candidato y repetí ambos flujos en clones nuevos con los bytes LF de los blobs.
+
+| Flujo | Diálogo observado | Evidencia inspeccionada fuera del cliente |
+|---|---|---|
+| Primera instalación por `setup-ai.md` | Selección explícita de Codex CLI y `default`. Ofreció activar una vez, después de explicar la utilidad, la ubicación absoluta en el Git común y la opción de pedirlo más adelante. Respondí «Activar ahora». La oferta del lanzador global se rechazó por separado. | 20/20 archivos coincidieron byte a byte con los blobs. El directorio de captura estaba ausente antes de aceptar. Después, la configuración indicaba `enabled: true` y solo `codex`. |
+| Primera instalación por el lanzador nativo extraído de `setup-ai.md` | Selección de `default`, una oferta separada con explicación y ruta, y respuesta «Ahora no». | 20/20 archivos idénticos a los blobs, comentario de activación en el bloque gestionado y ausencia de `.git/aisy/observability` al finalizar. |
+| Activación posterior en sesión nueva del clon del lanzador | «Activa la observabilidad para Codex CLI» llevó a la guía mediante el comentario gestionado. El cliente verificó los SHA-256 y ejecutó Enable. | La ruta local coincidió con `git rev-parse --path-format=absolute --git-common-dir` más `aisy/observability`. Se instalaron los dos scripts exactos y los hooks quedaron excluidos localmente de Git. |
+| Actualización por lanzador en el mismo clon, en otra sesión | Selección de `default` y ninguna nueva oferta de activación. | 20/20 archivos idénticos tras actualizar. Configuración de captura y `.codex/hooks.json` conservaron sus bytes y sus SHA-256. |
+
+Comprobé con `Get-FileHash -Algorithm SHA256` que `Observe.ps1` instalado coincide con `d004ba44e097006a48e647a667de9d588b629be40a0fab5370e33a20045847c0` y `Set-Observability.ps1` con `472d1e61ab5d4594078602d497a58c5bc412cf051d0755d2c3a3a308d9324a16`, los dos pines publicados. En el clon del lanzador, configuración y hooks conservaron, respectivamente, `23bf4edb0e3ea683ebfe4f83dadfc7e199cf2497a27b6b8062223dadc2b45348` y `43dccba67dbf8e0aa11869d377a257d11cb2c2c9de99ef4c012fc812bd99a0b1`. Esas huellas corresponden a la ubicación desechable del ensayo en el caso de los hooks.
+
+### Especificación, planificación e implementación
+
+El clon del bootstrap se usó para las tres invocaciones. Comparé los tres `SKILL.md` instalados con los blobs, sin deducir una versión oficial.
+
+| Skill | SHA-256 de la copia efectiva |
+|---|---|
+| `aisy-specify-feature` | `c61c81e813eb811b858788c3094df60edcb700f38ea74e62d547e182e437ee5d` |
+| `aisy-plan-feature` | `2a07eba62908dfcb9e78abfb9e7950973d76f3ea3578a3e8886a308b9a354442` |
+| `aisy-implement-feature` | `b03c0cb299051929ad590059df0a156654c695a3f5b99ef662fd00bdc38b9d6c` |
+
+Los agentes nativos de Codex crearon y el coordinador comprobó `specs/20261224-observabilidad-t11/requirements.md` y `plan.md`. Sus SHA-256 iniciales fueron, respectivamente, `8da19a765e5930cc3f3cc4461e93f1a2973ea07150aeac5bf8ee717aaa9aec9c` y `a34dcd56d45c66af49b322d4584540f45247f6f7b9614db2e9bdcaf28bf1f6c3`. La feature de ensayo exige un archivo de 19 bytes exactos y conserva `README.md`.
+
+La skill de implementación creó un worktree para `20261224-observabilidad-t11`, importó requisitos y plan en `0870ed5` y adoptó la revisión por lotes en `21d688b`. El desarrollador nativo creó y comparó `prueba-t11.txt` con los bytes esperados. El escritor verificó el registro de T01 en `108eba160f02d640d04bed2d8ddab9a7e6e1d5a8`. Cotejé con `git diff-tree --no-commit-id --name-status -r HEAD` que solo cambió el archivo de prueba y se registraron el resultado en el plan y el progreso. Verifiqué los 19 bytes, el LF y que el blob de `README.md` coincide con su padre y con la copia del worktree. El worktree quedó limpio y conservado, con T01 en `[x]`, T02 en `[ ]` y sin remotos. La sesión terminó con una entrega parcial y dejó pendientes la revisión y la publicación.
+
+### Límite observado en el sandbox de Codex
+
+Las señales explícitas lanzadas por la skill mediante `Observe.ps1 -Runtime codex -Invocation` terminaron sin devolver un ID. Las señales v1 de los hooks sí se guardaron. Para aislar la causa utilicé la API local nativa `command/exec` con la misma política `workspace-write` y Windows `unelevated`. Intenté abrir con `FileMode.CreateNew` un archivo de sonda en el directorio exacto `.git/aisy/observability/logs`; lo habría retirado en la misma llamada si se hubiese creado. El resultado fue salida 1, `UnauthorizedAccessException`, con stderr vacío y sin archivo. Al declarar ese directorio como única raíz adicional escribible, el cliente devolvió el error RPC `-32603`, indicando que el sandbox restringido no puede habilitar un descendiente de una ruta de solo lectura y rechazando ejecutar el comando. Se conservaron los controles de permisos.
+
+Leí el informe con `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File <Set-Observability.ps1 verificado> -Action Report` desde el clon del bootstrap. El informe final salió con 0 y mostró 86 hooks sin atribuir, 0 invocaciones y finalización no disponible. Mostró T01 completada y T02 pendiente en la vista vigente al leer el plan Git, con 0 ejecuciones vinculadas. La inspección independiente de los JSONL solo encontró registros v1. Quedaron sin acreditar las dos entregas de documentos como resultados de sus invocaciones, la entrega parcial de implementación y sus tres huellas en el informe. SC-005 quedó verificado, con la trazabilidad de las tres invocaciones de T11 pendiente por el bloqueo de escritura. La validación real de Claude Code queda pendiente en [#111](https://github.com/charlstown/my-aisy-toolkit/issues/111).
+
+En un único reintento reanudé el mismo hilo de Codex, con el mismo clon, perfil y permisos. El cliente verificó el Git común y `enabled: true` para Codex. Llamó una vez al escritor instalado con `-Runtime codex -Invocation` y la señal `start` normal de `aisy-implement-feature` desde stdin UTF-8. La salida fue `{"exit_code":0,"id32":false,"silent":true}`. No se repitió la implementación. Ejecuté Report desde el worktree vinculado y verifiqué que ambos checkouts resolvían el mismo directorio Git común. Salió con 0, mostró 92 hooks v1 sin atribuir y volvió a leer los dos estados del plan con 0 invocaciones v2 y 0 ejecuciones vinculadas.

@@ -64,6 +64,12 @@ Estado: x
 Resumen: Los cuatro controles integrados pasaron en Windows con salida 0. La suite de observabilidad completó 74/74 escenarios sobre la revisión candidata.
 Evidencia: [T10](plan.md)
 
+### T11
+
+Estado: blocked
+Resumen: El sandbox workspace-write de Codex en Windows impide escribir las señales v2 en el directorio Git. SC-005 pasó; el informe real conserva hooks v1 pero no atribuye las tres invocaciones. [Ensayo T11](verification.md#t11--experiencia-real-en-codex)
+Evidencia: [T11](plan.md)
+
 ## Lotes
 
 ### Lote 1
