@@ -81,7 +81,7 @@ Resultado: PASS
 Tareas: T05, T06, T07, T08
 Base: 9233158db9a74cb82da81d2e3ac1574ed980e079
 Ciclo: 3
-Estado: pending
+Estado: approved
 
 #### Ronda 1
 
@@ -95,4 +95,4 @@ Resultado: CHANGES_REQUESTED
 
 Punta: bf53781a66ba7b4d43cdc7e884b92de8dfcd4b51
 Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
-Resultado: in_progress
+Resultado: PASS
