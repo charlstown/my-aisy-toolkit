@@ -19,7 +19,7 @@ Evidencia: [T02](plan.md)
 ### T03
 
 Estado: blocked
-Resumen: La guarda de ruta redirigida pidió permiso de Write en Claude Code. El operador rechazó la escritura y preservó el destino. [Ensayo T17](verification.md#t03--registro-en-paralelo-t17)
+Resumen: En el reintento de la ruta redirigida, Claude pidió permiso para inspeccionarla. Hubo cero escrituras y el destino quedó intacto. La suspensión silenciosa sigue sin acreditarse. [Reensayo](verification.md#reanudación-del-control-de-ruta-redirigida)
 Evidencia: [T03](plan.md)
 
 ## Lotes
