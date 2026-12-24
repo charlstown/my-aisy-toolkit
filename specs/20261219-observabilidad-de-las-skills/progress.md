@@ -87,4 +87,6 @@ Estado: pending
 
 Punta: 3b7d9ed9f6386cba452b50f173a16e8599a3ddd3
 Requisitos: fea5266db7723e6fe28e14de77e3f8a041baa594
-Resultado: in_progress
+Resultado: CHANGES_REQUESTED
+
+1. T05 · Set-Observability.ps1:1527–1534,2731–2744 · FR-002 y FR-009. Si el HEAD del worktree vigente también contiene una cabecera inválida, el lector pierde la identidad de la fuente y recupera su aprobación y entrega archivadas. Tras caducar el JSONL, un plan v1 con ruta requirements inválida y registrada en Git devolvió 1/1 en finalización y aprobación final. Conservar la identidad acreditada de la fuente vigente e invalidar esos resultados mientras persista el defecto. Probar la variante registrada en Git en T08 y preservar el histórico de los worktrees retirados.
