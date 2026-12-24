@@ -67,7 +67,7 @@ Acceptance Scenarios:
 
 - FR-001: Completar T15, T16 y T17 en sesiones reales de Claude Code con la skill candidata instalada. Reutilizar la preparación y las comprobaciones comunes sin cruzar los modos de permisos, las guardas y las variantes de suscripción que son independientes.
 - FR-002: Cotejar cada pareja de eventos de T15 con Git, sus identificadores y su resultado. Verificar los controles de suscripción, `.aisy` versionado, escritura denegada y baja entre sesiones, junto con resultado, reintentos, limpieza y código de salida.
-- FR-003: Dejar evidencia de T16 por modo de permisos, incluyendo orden del inicio y de la petición humana, cierre `stopped` sin `commit`, continuidad sin reintento tras la denegación y control sin suscripción.
+- FR-003: Dejar evidencia de T16 por modo de permisos, incluyendo orden del inicio y de la petición humana, cierre `stopped` sin `commit`, continuidad sin reintento tras la denegación y control sin suscripción. Registrar las respuestas del operador automatizado al diálogo real de Claude Code en las copias desechables.
 - FR-004: Documentar las dos series de T17, la ausencia de eventos del coordinador, los resultados de las guardas, el cotejo de Git común y la retirada de los worktrees.
 - FR-005: Cotejar los tres escenarios del juez nativo con despachos, commits y `progress.md`. Registrar el resumen de esos escenarios en #90, enlazarlo desde #106 y mantener separadas las evidencias del registro.
 - FR-006: Anotar para los ensayos de registro la versión de Claude Code, la revisión del toolkit, el SHA-256 de la skill instalada y la evidencia del resultado. Para T16, registrar los datos por modo de permisos.
@@ -91,7 +91,7 @@ Acceptance Scenarios:
 ## Assumptions
 
 - La corrección integrada en [PR #107](https://github.com/charlstown/my-aisy-toolkit/pull/107) es la base de la verificación. La [PR #108](https://github.com/charlstown/my-aisy-toolkit/pull/108) retiró la carpeta histórica del plan. El seguimiento conserva el vínculo F3.7.
-- El ejecutor desatendido y los worktrees se prueban en repositorios de ensayo. T16 requiere una persona que observe la secuencia y deniegue una escritura opcional.
+- El ejecutor desatendido y los worktrees se prueban en repositorios de ensayo. Para T16, la persona autorizó que un operador automatizado observe el cliente real y responda a sus peticiones de permiso en las copias desechables.
 - La evidencia de Codex en [#99](https://github.com/charlstown/my-aisy-toolkit/issues/99) sirve de referencia para el cotejo. El alcance de estos ensayos es Claude Code.
 
 ## Existing Behavior & Coverage
