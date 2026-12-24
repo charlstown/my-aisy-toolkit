@@ -58,6 +58,12 @@ Estado: x
 Resumen: El bootstrap y ambos lanzadores ofrecen activación voluntaria en la primera instalación. La guía reutiliza decisiones y documenta activación posterior, informe y borrado.
 Evidencia: [T09](plan.md)
 
+### T10
+
+Estado: x
+Resumen: Los cuatro controles integrados pasaron en Windows con salida 0. La suite de observabilidad completó 74/74 escenarios sobre la revisión candidata.
+Evidencia: [T10](plan.md)
+
 ## Lotes
 
 ### Lote 1

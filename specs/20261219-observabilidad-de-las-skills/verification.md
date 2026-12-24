@@ -286,3 +286,23 @@ $filter = 'if ($Name -notmatch "^(Enable installs under|Enable is idempotent|Rep
 ```
 
 Pasaron 5/5 casos con salida 0. Los scripts reales instalaron ambas copias bajo el directorio Git en repositorios desechables, actualizaron hooks idempotentemente, filtraron el informe por UTC y por clon, y limpiaron los agregados sin borrar las fuentes ni reconstruirlas en la siguiente lectura. También coincidieron las dos huellas SHA-256 LF publicadas. `git diff --check` salió con 0. La interacción real del instalador, la reactivación en otra sesión y la actualización quedan para T11.
+
+## T10 · Controles integrados de Windows
+
+El 24 de diciembre de 2026 probé la revisión `0592b1bac2c6c171dbe733772e1150b94ee95f14` desde la raíz de su worktree en Windows 11 Home x64 (compilación 26300), con Windows PowerShell 5.1.26100.10248 y Git 2.52.0.windows.1. Ejecuté una sola pasada de cada comando.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-observability.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-install-matrix.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-prefix.ps1
+```
+
+| Control | Salida | Resultado |
+|---|---:|---|
+| Observabilidad | 0 | Pasaron 74 controles, incluidos privacidad, activación, concurrencia, informes, atribución, caducidad e histórico tras la retirada del worktree. Coincidieron las huellas SHA-256 LF publicadas. |
+| Registro de ejecución | 0 | Pasaron los ejemplos y el esquema v1, la derivación D1–D8, el ciclo de vida de worktrees y la neutralidad del consumidor. |
+| Matriz de instalación | 0 | Pasaron 59 verificaciones de destinos y perfiles para Claude Code y Codex, además de la oferta inicial y el comentario gestionado de activación. |
+| Convención de prefijos | 0 | Pasaron los destinos, lanzadores y comandos públicos de las 15 skills del catálogo. |
+
+Los controles ejecutaron los scripts reales con señales sintéticas y repositorios desechables o comprobaron los contratos estáticos de instalación. El ensayo interactivo de Codex corresponde a T11. La validación interactiva de Claude Code sigue abierta en [#111](https://github.com/charlstown/my-aisy-toolkit/issues/111). La verificación en CI corresponde a la PR.
