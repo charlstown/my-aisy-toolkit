@@ -67,7 +67,7 @@ Evidencia: [T10](plan.md)
 ### T11
 
 Estado: blocked
-Resumen: El sandbox workspace-write de Codex en Windows impide escribir las señales v2 en el directorio Git. SC-005 pasó; el informe real conserva hooks v1 pero no atribuye las tres invocaciones. [Ensayo T11](verification.md#t11--experiencia-real-en-codex)
+Resumen: Codex en Windows con workspace-write deniega la escritura de señales v2 en el Git común tanto con unelevated como con MXC. Informe del reintento: 117 hooks v1 y cero invocaciones v2. [Contraste de motores](verification.md#reanudación-de-t11--contraste-de-motores-windows)
 Evidencia: [T11](plan.md)
 
 ## Lotes
