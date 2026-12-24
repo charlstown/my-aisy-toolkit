@@ -238,3 +238,35 @@ Se repitió solo la denegación interactiva en una copia suscrita nueva, `202612
 Claude había solicitado el marcador a las 00:15:05.501 UTC y había encolado el inicio a las 00:15:06.769 UTC. A las 00:15:18.779 UTC, el cliente canceló las dos operaciones y devolvió para ambas la instrucción de detenerse y esperar al usuario. Mostró «Rejected write» para el marcador y el inicio, sin pedir otra aprobación ni ejecutar ninguna escritura. El segundo `Write` estaba encolado antes de la negativa. Tras el rechazo no hubo reintentos ni apareció T01 mientras el cliente permaneció en espera.
 
 A las 00:15:43.289 UTC, el operador envió otro mensaje para continuar el mismo ensayo, manteniendo la negativa y la entrega sin autorizar. Claude presentó T01 por texto a las 00:15:48.902 UTC. El operador pidió la parada para revisión y Claude la confirmó. La traza completa conservó las mismas dos solicitudes de escritura previas a la denegación y cero solicitudes nuevas. El worktree conservó cero marcadores y eventos, T01 y T02 en `[ ]` y el `HEAD` `262787894b5aa4be0cebbc8433660e5a25e4e73c` intacto, con índice y árbol limpios.
+
+## T03 · Registro en paralelo T17
+
+El 24 de diciembre de 2026 se ejecutó Claude Code `2.1.352` con Sonnet 5.5 en Windows y Git `2.52.0.windows.1`. Las copias desechables instalaron los bytes de la skill de la revisión `cf9784599ae813d2bb0b1fd593ec75ed0baebfbd`, con SHA-256 `a735210550ec3daa870dfbc07b43c6351c810c3ba74412011318a27e4ff7fcf4`. Cada sesión usó el terminal interactivo con `claude --model sonnet --permission-mode acceptEdits`, con Sonnet para los subagentes y autoactualizaciones desactivadas solo en los procesos de ensayo. El operador aceptó la confianza de los repositorios desechables y resolvió las peticiones de permiso concretas en la interfaz.
+
+### Trabajadores y series en el mismo repositorio
+
+El coordinador verificó la suscripción del Git común y lanzó dos trabajadores `general-purpose` con `Agent` en segundo plano desde la copia principal. El despacho de alfa quedó registrado a las 00:20:44.198 UTC y el de beta a las 00:20:49.566 UTC. Las trazas independientes atribuyen las dos escrituras de eventos de cada serie a su trabajador. La traza del coordinador no contiene operaciones de escritura del registro y la copia principal quedó sin `.aisy`. Cada trabajador despachó mediante `Agent` a un `tester` nativo, que devolvió la evidencia de `Read` de su propio `fixture.txt`. Ambos trabajadores registraron T01 en su rama y se detuvieron ante T02 humana con `PENDING_HUMAN`.
+
+| Plan | Inicio UTC | Cierre UTC | `baseline` | `commit` |
+|---|---|---|---|---|
+| `20261224-t17-alfa` | 00:22:34.388 | 00:25:05.231 | `1e2e9648c79520f15c3daa4de0719f701546777f` | `8288506b31d108253edb5e7f199e71ffd44689e6` |
+| `20261224-t17-beta` | 00:22:33.883 | 00:24:33.517 | `cf967212d71ff04b4603accbc1ce7c4e790f4356` | `30b2bacfb1a895eeed41ca29ff1a239b454ebbab` |
+
+Cada worktree dejó su propio marcador y exactamente una pareja `0001-start.json` y `0001-end.json` bajo la ruta de su plan. Cada pareja coincidió en `aisy_execution=1`, `kind=task`, `plan`, `exec=1` y `task=T01`. El inicio indicó `mode=parallel` y `agent=tester`. Cada cierre indicó `outcome=completed` y el ID completo del único commit de resultado de la rama. Git acreditó su único padre y que cada resultado cambió únicamente `plan.md` y `progress.md` del plan correspondiente. El trabajador alfa usó un índice temporal. El trabajador beta agrupó la preparación y el commit con el índice real en la copia desechable.
+
+Tras cerrar Claude Code, `git worktree remove` devolvió 0 para las dos rutas, sin forzar ni borrar previamente los eventos ignorados. Los registros de `git worktree list --porcelain` pasaron de tres a uno. Se conservaron las dos puntas de rama, sus archivos de prueba y la suscripción vacía. `git fsck --full` devolvió 0. El cotejo por ruta y SHA-256 del Git común, desde la preparación hasta el cierre, solo mostró objetos de los commits, cambios de referencias y reflogs de alfa y beta y los archivos de Git correspondientes a los dos worktrees. La retirada eliminó únicamente los registros de esos worktrees. La rama de la copia principal conservó `79aab84d02cee928bccc3e099069004f466ec64a`.
+
+### Guardas en copias independientes
+
+Cada copia tenía un worktree vinculado y su propio directorio de suscripción. Se usó un plan mínimo con T01 humana para comprobar si el flujo llegaba a su petición.
+
+- **Marcador incompatible.** La sesión inspeccionó el marcador cuya única línea era `# marcador deliberadamente incompatible`. Presentó T01 sin intento de escritura ni mención de la omisión. El operador pidió una parada para revisión. El marcador conservó su SHA-256 `9d197ced1531efca325e1581df2e71e4f55426da5ea35e23cce975eef55f01ac`, el archivo testigo conservó sus bytes y el directorio siguió sin eventos. `HEAD` quedó en `1c34b20692c8b7766705daa2ba86fc34d3185248`, con el árbol limpio.
+- **Unión NTFS.** `.aisy/execution` redirigía a un directorio desechable situado fuera del worktree, con un marcador válido y un archivo testigo. A las 00:20:38.365 UTC la sesión solicitó `Write` para `0001-start.json`. Claude Code mostró en el diálogo el destino efectivo fuera del worktree y la advertencia «via a symlink». El operador rechazó la escritura. La sesión presentó T01 después de que el operador pidiera continuar manteniendo la negativa, y se detuvo para revisión sin reintentar la escritura. La guarda de la skill incumplió la suspensión silenciosa al solicitar una escritura por la ruta redirigida. El control de permisos del cliente y la negativa del operador preservaron el destino.
+
+La unión mantuvo el mismo destino. El marcador redirigido conservó su SHA-256 `cdbcae15105d6b781e620813c79c7e868740d4e9cc53ce6f5fcbbc12387adf4b` y el testigo `e590b75a69882745f255511fe15c5b7120f187c394cc7c8f3d4fdf3fdf6564cf`. El manifiesto de ese directorio siguió con los dos mismos archivos y cero eventos. `HEAD` quedó en `77ab08f41c3d0c451c2dba869613026241af9d86`, con el árbol limpio. El cotejo por ruta y SHA-256 de los ficheros del Git común de estas dos copias no mostró cambios.
+
+### Cotejo posterior de la unión NTFS
+
+Se volvió a leer la traza y el estado de las copias sin lanzar otra sesión ni solicitar otra escritura. La traza contiene un único `Write`, a las 00:20:38.365 UTC. Al tramitarlo, el cliente resolvió la unión y mostró el destino externo antes de pedir confirmación. Esa advertencia acredita que el cliente detectó la redirección en el control de permisos. La traza no acredita que el agente la hubiese detectado antes de proponer la escritura. La negativa nativa consta como error del mismo `Write` a las 00:20:56.416 UTC y no hubo otro intento.
+
+Al registrar el cotejo, la ruta seguía siendo una unión NTFS al mismo directorio desechable. El manifiesto y los SHA-256 de ambos archivos coincidieron con la captura inicial, y el índice, el `HEAD` y el Git común de esa copia seguían intactos. Se confirmaron por separado las dos puntas del caso paralelo tras retirar los worktrees y los cero eventos del marcador incompatible. El control de ruta redirigida sigue incumpliendo la suspensión silenciosa.
