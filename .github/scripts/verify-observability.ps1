@@ -2506,6 +2506,32 @@ try {
     }
     Write-Text $planFile $plan
     Write-Text $sample.Progress $progress
+    $approvedHead = Invoke-TestGit $tree @('rev-parse', 'HEAD')
+
+    # Two successive committed bad headers must not obscure this worktree's archived provenance.
+    Write-Text $planFile $plan.Replace('aisy_plan: 1', 'aisy_plan: 2')
+    [void] (Save-TestRevision $tree 'first invalid header')
+    $badPath = $plan.Replace("specs/$($sample.Plan)/requirements.md", "specs/$($sample.Plan)/other.md")
+    Write-Text $planFile $badPath
+    [void] (Save-TestRevision $tree 'second invalid header')
+    $unverified = Invoke-Installer $tree 'Report'
+    Assert-ReportRate $unverified 'Aprobaci\xF3n final' 'no disponible' 0
+    Assert-ReportRate $unverified 'Finalizaci\xF3n' 'no disponible' 1
+    Assert-True ($unverified.Contains("| $($sample.Id) | unknown | sin datos |")) 'committed invalid plan contradicts archived delivery'
+    Assert-True ($unverified.Contains('invalid_plan / 1')) 'committed invalid plan is reported'
+    Assert-Equal $history (Get-Bytes $sample.History) 'committed invalid plan changes only the report'
+
+    # This file was removed and added for another plan. It cannot inherit the earlier identity.
+    [IO.File]::Delete($planFile)
+    [void] (Save-TestRevision $tree 'retire original plan')
+    Write-Text $planFile $badPath.Replace("id: $($sample.Plan)", 'id: 20261219-replacement')
+    [void] (Save-TestRevision $tree 'add a different invalid plan at the same path')
+    $replacement = Invoke-Installer $tree 'Report'
+    Assert-ReportRate $replacement 'Aprobaci\xF3n final' '1/1' 0
+    Assert-ReportRate $replacement 'Finalizaci\xF3n' '1/1' 0
+
+    # Return the disposable branch to its exact reviewed tip.
+    [void] (Invoke-TestGit $tree @('reset', '--keep', $approvedHead))
     $restored = Invoke-Installer $tree 'Report'
     Assert-ReportRate $restored 'Aprobaci\xF3n final' '1/1' 0
     Assert-ReportRate $restored 'Finalizaci\xF3n' '1/1' 0

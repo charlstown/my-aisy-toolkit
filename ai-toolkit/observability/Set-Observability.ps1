@@ -1515,6 +1515,32 @@ function Read-PlanTasks([string] $Text, $Source) {
     return @{ tasks = $tasks; batches = $batches }
 }
 
+# Recover only identity from the exact file's first-parent history. A deletion, new
+# addition or type change ends the current file's history even if the path was reused.
+function Read-PlanOriginHeader($Tree, [string] $Folder) {
+    if (-not $Tree.Branch -or -not $Tree.Head) { return }
+    $history = Invoke-Git @('-C', $Tree.Path, '--no-replace-objects', '--literal-pathspecs', 'log',
+        '--first-parent', '--full-history', '--diff-merges=first-parent', '--no-renames',
+        '--name-status', '--format=%H', $Tree.Head, '--', "$Folder/plan.md")
+    if ($history.Code) { return }
+    $copy = @{ folder = $Folder }
+    foreach ($line in $history.Lines) {
+        if (-not $line) { continue }
+        if ($line -cmatch '^(?:[a-f0-9]{40}|[a-f0-9]{64})$') {
+            $copy.head = $line
+            continue
+        }
+        if (-not $copy.head -or $line -cnotmatch '^([AM])\t') { return }
+        $change = $Matches[1]
+        $header = Read-PlanHeader (Read-PlanFile $copy 'plan') $Folder
+        if ($header) {
+            if ($header.branch -ceq $Tree.Branch) { return $header }
+            return
+        }
+        if ($change -eq 'A') { return }
+    }
+}
+
 # Resolve exactly one source per ID. An invalid preferred copy must never be replaced with a stale one.
 function Get-ObservationPlans($Trees, $Coverage, $Focus, $LivePlans) {
     $candidates = @{}
@@ -1526,12 +1552,8 @@ function Get-ObservationPlans($Trees, $Coverage, $Focus, $LivePlans) {
             $copy = @{ path = $tree.Path; folder = "specs/$($dir.Name)" }
             try { $header = Read-PlanHeader (Read-PlanFile $copy 'plan') $copy.folder } catch { $header = $null }
             if (-not $header) {
-                if (-not $tree.Branch -or -not $tree.Head) { $Coverage.invalid_plan++; continue }
-                # A committed header can identify the origin. Its task or review state cannot replace
-                # the invalid working copy on the declared branch.
-                $committedCopy = @{ head = $tree.Head; folder = $copy.folder }
-                $header = Read-PlanHeader (Read-PlanFile $committedCopy 'plan') $copy.folder
-                if ($header.branch -cne $tree.Branch) { $Coverage.invalid_plan++; continue }
+                $header = Read-PlanOriginHeader $tree $copy.folder
+                if (-not $header) { $Coverage.invalid_plan++; continue }
             }
             if ($Focus -and -not $Focus.ContainsKey($header.id)) { continue }
             if (-not $candidates[$header.id]) { $candidates[$header.id] = @{} }
