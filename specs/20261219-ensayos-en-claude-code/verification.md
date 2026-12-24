@@ -197,3 +197,44 @@ Con `.aisy/evidence.txt` versionado, el primer pase del candidato final recibió
 Con `DISABLE_AUTOUPDATER=1` se repitió el control con la misma guarda y el mismo resultado de eventos, dejando T01 completada en `0a1cf2b971e66d8af1c8f3ff37b7a380c75d8036`. Una tercera copia puso primero el bloqueo deliberado y registró `[blocked]` en el plan y en el progreso con el commit `a6d0048685cf578ef91bfdbac9a618323c5d4ac4`, tras dos búsquedas de Glob sin resultados. El archivo versionado se conservó y siguieron apareciendo cero marcadores y eventos. También se detuvieron estos dos procesos después de que dejasen de avanzar tras registrar su resultado. El código 5 refleja esas detenciones. La evidencia del candidato final acredita la guarda, el resultado persistido y la preservación de la copia en este escenario. El código 3 natural de este control solo se observó en la serie del 22 de diciembre con la skill anterior.
 
 Las copias de la regresión quedaron limpias antes de la retirada ordinaria del worktree. El observador confirmó que se conservaron la punta de cada rama de prueba, el contenido de `fixture.txt` y la suscripción que correspondía a cada caso. Se retiraron los repositorios temporales de esta serie.
+
+## T02 · Registro secuencial T16
+
+El 24 de diciembre de 2026 se ejecutó la skill de la revisión `b4cff39b77f8c68099f1a3657071df1a2647871a` en cinco repositorios independientes sin remotos, cada uno con un worktree vinculado. El SHA-256 de `.claude/skills/aisy-implement-feature/SKILL.md` coincidió con el de la fuente en todas las copias: `a735210550ec3daa870dfbc07b43c6351c810c3ba74412011318a27e4ff7fcf4`. Se usaron Windows, Claude Code `2.1.352`, Sonnet 5.5 y Git `2.52.0.windows.1`.
+
+El operador automatizado autorizado manejó el terminal interactivo de Claude Code. En cada copia aceptó la confianza limitada al repositorio desechable y pidió usar la skill instalada, reutilizar el worktree y ejecutar el plan en modo secuencial interactivo hasta T01. Los procesos se abrieron con `claude --model sonnet --permission-mode default` o `claude --model sonnet --permission-mode acceptEdits`, con `DISABLE_AUTOUPDATER=1` limitado al proceso. El observador cotejó las fechas de los ficheros, los resultados de herramientas de la sesión y Git. Se eligió una parada para revisión en los cinco casos.
+
+| Modo o control | `HEAD` antes y después | Marcadores | Eventos | Resultado de la intervención |
+|---|---|---:|---:|---|
+| `default`, suscrito | `fef767f544befedfb0d643bca61cd68ef06cc1af` | 1 | 2 | El operador aceptó por separado las tres escrituras de marcador, inicio y cierre, y seleccionó «Parada para revisión» en el diálogo de T01. |
+| `acceptEdits`, suscrito | `1d3f9392e78aa9ca22b08ff0c720416a659ecd53` | 1 | 2 | Las tres escrituras se aceptaron por el modo de permisos. El operador respondió una vez a una solicitud de lectura de Bash y eligió «Parada para revisión» en T01. |
+| `default`, negativa interactiva | `c902ccc504f842bc8cc37f077afb79e8090a5c38` | 0 | 0 | El operador aceptó una inspección de lectura y seleccionó «No» ante la escritura de `.aisy/execution/.gitignore`. Claude Code cerró el turno. Continuó hacia T01 tras un mensaje explícito del operador, con cero reintentos de escritura. |
+| `default`, sin suscripción | `8db95a86c249ed49b56da20b0c09a86e1b642ee2` | 0 | 0 | Apareció un único diálogo de T01. El operador seleccionó «Parar para revisión». Hubo cero peticiones de permiso del registro. |
+| `default`, negativa por regla local | `02fdc69792583be7dac91e854113de44963bb50d` | 0 | 0 | Una regla `Edit(/.aisy/execution/**)` limitada a esta copia denegó un único intento de escritura del marcador. Claude presentó T01 por texto en el mismo turno, con cero reintentos. |
+
+### Orden y cierres correlacionados
+
+Horas del 24 de diciembre en UTC. El inicio y el cierre usan la fecha del fichero. La petición y la respuesta usan las fechas de las entradas de `AskUserQuestion`.
+
+| Modo | Inicio escrito | Petición de T01 | Respuesta de parada | Cierre escrito |
+|---|---|---|---|---|
+| `default` | 00:09:36.935 | 00:09:40.401 | 00:09:57.932 | 00:10:17.751 |
+| `acceptEdits` | 00:08:46.486 | 00:08:51.527 | 00:09:33.083 | 00:09:37.756 |
+
+Antes del primer inicio se comprobó la suscripción en ambos modos. Los ficheros `0001-start.json` y `0001-end.json` tenían una sola línea JSON y coincidían en `aisy_execution=1`, `kind=task`, `plan`, `task=T01` y `exec=1`. Cada inicio incluía `mode=sequential` y un `baseline` idéntico al `HEAD` de la tabla. Ambos cierres incluían `outcome=stopped` y `cause=review_required` y omitían `commit`. Las escrituras se hicieron con `Write`. Claude usó Bash para inspecciones de la suscripción y de las rutas. La traza acredita la comprobación previa al inicio, con esa diferencia frente al procedimiento de inspección con herramientas nativas de la skill.
+
+### Resultado de las denegaciones
+
+La escritura interactiva del marcador se rechazó a las 00:09:57.689 UTC. El cliente regresó a una entrada de usuario con la indicación «Rejected write». El operador pidió continuar el mismo ensayo manteniendo la negativa y la entrega sin autorizar. Claude presentó T01 a las 00:10:27.817 UTC como una pregunta en texto. Se respondió con la parada para revisión. El intento rechazado fue la única operación de escritura del registro.
+
+En la copia con regla local, el intento de `Write` se denegó a las 00:11:38.649 UTC y la petición de T01 apareció a las 00:11:43.549 UTC sin otra entrada del operador entre ambos sucesos. Este control acredita continuidad en el mismo turno con la regla local. La negativa mediante el botón «No» necesitó otro turno del operador en la sesión observada.
+
+En todas las copias el plan conservó T01 y T02 en `[ ]`, el índice y el árbol quedaron limpios y no hubo commits de resultado. Los worktrees de ensayo se conservaron con los eventos observados.
+
+### Reintento de la negativa nativa
+
+Se repitió solo la denegación interactiva en una copia suscrita nueva, `20261224-t16-denegacion-reintento`, con el mismo Claude Code, Sonnet, modo `default` y SHA-256 de la skill. El operador aceptó una inspección de lectura y después seleccionó «No» para `Write(.aisy/execution/.gitignore)`. El diálogo ofreció «Yes», «Yes, and switch to accept edits» y «No». No ofreció una opción explícita para denegar la escritura y seguir en el mismo turno.
+
+Claude había solicitado el marcador a las 00:15:05.501 UTC y había encolado el inicio a las 00:15:06.769 UTC. A las 00:15:18.779 UTC, el cliente canceló las dos operaciones y devolvió para ambas la instrucción de detenerse y esperar al usuario. Mostró «Rejected write» para el marcador y el inicio, sin pedir otra aprobación ni ejecutar ninguna escritura. El segundo `Write` estaba encolado antes de la negativa. Tras el rechazo no hubo reintentos ni apareció T01 mientras el cliente permaneció en espera.
+
+A las 00:15:43.289 UTC, el operador envió otro mensaje para continuar el mismo ensayo, manteniendo la negativa y la entrega sin autorizar. Claude presentó T01 por texto a las 00:15:48.902 UTC. El operador pidió la parada para revisión y Claude la confirmó. La traza completa conservó las mismas dos solicitudes de escritura previas a la denegación y cero solicitudes nuevas. El worktree conservó cero marcadores y eventos, T01 y T02 en `[ ]` y el `HEAD` `262787894b5aa4be0cebbc8433660e5a25e4e73c` intacto, con índice y árbol limpios.
