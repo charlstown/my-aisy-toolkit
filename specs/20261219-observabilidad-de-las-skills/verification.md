@@ -274,3 +274,15 @@ Antes de corregir el lector, `Report resolves hook owners` perdió los tres conf
 - Con las funciones de `Set-Observability.ps1` hasta `# --- Main`, `Resolve-ObservationHooks $history $data` y `Assert-ObservationBase $bad` pasaron ocho comprobaciones en memoria. Cubrieron el lector sin histórico, un hook tardío, la unión de actividades conservadas y actuales, el recuento único, la persistencia del conflicto, el límite inferior exclusivo y el rechazo de texto libre. Los eventos en conflicto se conservan una sola vez en el campo opcional `ambiguous_hooks` y vencen desde su propio instante UTC porque carecen de un cierre atribuible.
 
 La suite completa queda para T10.
+
+## T09 · Instalación y activación voluntaria
+
+En Windows PowerShell 5.1.26100.10248 con Git 2.52.0.windows.1, `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-aisy-install-matrix.ps1` salió con 0. Verificó las 59 copias por destino y perfil, el contrato de primera instalación y consentimiento en las tres rutas, y el comentario del bloque gestionado que lleva a Enable. La comprobación de las instrucciones del instalador es estática.
+
+Ejecuté el bloque de [R2 privacidad](#r2-privacidad) con el siguiente filtro sobre `.github/scripts/verify-observability.ps1`.
+
+```powershell
+$filter = 'if ($Name -notmatch "^(Enable installs under|Enable is idempotent|Report distinguishes verified|Report respects live review edits|setup-observability)") { return }'
+```
+
+Pasaron 5/5 casos con salida 0. Los scripts reales instalaron ambas copias bajo el directorio Git en repositorios desechables, actualizaron hooks idempotentemente, filtraron el informe por UTC y por clon, y limpiaron los agregados sin borrar las fuentes ni reconstruirlas en la siguiente lectura. También coincidieron las dos huellas SHA-256 LF publicadas. `git diff --check` salió con 0. La interacción real del instalador, la reactivación en otra sesión y la actualización quedan para T11.

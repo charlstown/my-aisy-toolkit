@@ -1,6 +1,6 @@
 # Local observability (optional)
 
-Native hooks in Claude Code and Codex CLI that write structured events to JSONL files inside your repository's Git directory. It is off by default, needs no service or extra dependency, and `setup-ai.md` does not install it.
+Native hooks in Claude Code and Codex CLI write structured events to JSONL files inside your repository's Git directory. Reports combine them with verified skill invocations, plan results and review evidence. Capture is off by default. On the first compatible installation, `setup-ai.md` or the native launcher offers to enable it. Toolkit updates keep the repo's observability settings.
 
 | Runtime | Status |
 |---|---|
@@ -13,7 +13,7 @@ These versions are the reference used for testing, not a minimum. Capture requir
 
 ## Where the data is
 
-Script, config and logs are in `<git-common-dir>/aisy/observability/`, shared by every worktree of the clone. `<git-common-dir>` is the output of:
+Scripts, config, logs and retained aggregates are in `<git-common-dir>/aisy/observability/`, shared by every worktree of the clone. `<git-common-dir>` is the output of:
 
 ```
 git rev-parse --path-format=absolute --git-common-dir
@@ -22,6 +22,8 @@ git rev-parse --path-format=absolute --git-common-dir
 It is normally the `.git` folder of the main checkout, also when you work in a linked worktree. `.git` is hidden in Explorer: paste the path into its address bar.
 
 ## Enable, disable, remove, status
+
+If you deferred activation, ask your agent **Enable observability** in a new session. The managed repository instructions point it to the Enable action, and it asks for the runtime only if you have yet to specify one.
 
 Paste this into your agent, inside the repository, and pick an action:
 
@@ -35,7 +37,7 @@ The agent follows [setup-observability.md](setup-observability.md): it asks, dow
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File <folder>\Set-Observability.ps1 -Action Enable -Runtime claude
 ```
 
-`-Runtime` is `claude`, `codex` or `both`. It is required except for `Status` (default `both`) and `Repair` (ignored). `Enable`, `Disable` and `Remove` act on the whole clone, whichever worktree you run them from. `Disable -Worktree` is the only per-worktree action.
+`Enable`, `Disable` and `Remove` require `-Runtime claude`, `-Runtime codex` or `-Runtime both` and act on the whole clone, whichever worktree you run them from. `Disable -Worktree` scopes Disable to its current worktree. Omit `-Runtime` on Status, Report and ClearHistory.
 
 | Action | Effect |
 |---|---|
@@ -44,6 +46,8 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File <folder>\Set-Obser
 | `Disable -Worktree` | Stops capture only for sessions started in the current worktree. Hooks and config stay. There is no per-worktree enable: the next `Enable` for that runtime clears the mark. |
 | `Remove` | Like `Disable`, and also deletes the scripts, config and worktree marks once no runtime is enabled and no hook in any worktree runs the script. Logs and exclusions stay. |
 | `Status` | Writes nothing. Shows the data paths, the clone state (`enabled`, `paused`, `off` or `unknown`), whether each runtime captures in the current worktree and why not, and whether new worktrees inherit capture. |
+| `Report` | Prints the local Markdown report for the retained period. |
+| `ClearHistory` | Clears this clone's retained aggregates and records a cutoff. Original logs, execution records, plans and reviews are kept. |
 | `Repair` | Adds the hooks of the runtimes listed in `runtimes` to the current worktree only, also while capture is paused. It turns nothing on and clears no mark. The Git hook runs it; you can too. |
 
 A hooks file that Git tracks or does not ignore, that cannot be parsed as JSON, or that goes through a link, is left untouched. If a run fails, the files it changed are restored. When the script edits a JSON file it keeps every key and value, but re-indents it.
@@ -55,6 +59,14 @@ To pause capture in every worktree without removing hooks, set `"enabled": false
 Accept the workspace trust prompt in Claude Code. In Codex CLI, trust the project and review the hooks in `/hooks`. Codex stores trust for the hook command, so changing `Observe.ps1` does not trigger a new review.
 
 The hook command uses `-ExecutionPolicy RemoteSigned` for its own process. It will not run a script that carries a download mark, and a group policy can override it.
+
+## Reports and retained history
+
+Ask for an **observability report** from your checkout, or run the verified `Set-Observability.ps1 -Action Report` from the [setup guide](setup-observability.md). The default report covers the current clone and its retained period. It groups observed results, rework and approvals by skill, runtime and verified skill version, and identifies missing evidence. Use `-From` and `-To` for an inclusive UTC date or timestamp range and `-Repository "C:\one|D:\two"` for multiple clones.
+
+Closed work is aggregated locally for `retentionDays` (seven days by default), measured from closure. Aggregates survive the removal of their worktree until that deadline. To retire the current clone's aggregates immediately, ask to **clear observability history**, or use `-Action ClearHistory` with the verified installer. Later observations can populate new aggregates, and the cutoff prevents replay of work closed before the clear.
+
+For an existing capture installation, the verified download in the setup guide can run Report without reinstalling. If you also want to update the capture scripts and enable the chosen runtimes across the clone, request Enable. It installs both verified scripts together, resumes paused capture and clears exclusions for those runtimes.
 
 ## New worktrees
 

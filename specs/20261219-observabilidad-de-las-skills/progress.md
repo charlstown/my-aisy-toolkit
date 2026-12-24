@@ -52,6 +52,12 @@ Estado: x
 Resumen: Se añadieron cinco escenarios con el escritor, lector, histórico e informe reales en Git desechable y entradas sintéticas de ambos runtimes.
 Evidencia: [T08](plan.md)
 
+### T09
+
+Estado: x
+Resumen: El bootstrap y ambos lanzadores ofrecen activación voluntaria en la primera instalación. La guía reutiliza decisiones y documenta activación posterior, informe y borrado.
+Evidencia: [T09](plan.md)
+
 ## Lotes
 
 ### Lote 1

@@ -1,12 +1,12 @@
 # Set up optional local observability
 
-Turn local hook logging on or off for one repository, or check its status, by asking an AI agent to fetch and follow this file:
+Manage local hook capture, request a report or clear the retained aggregates by asking an AI agent to fetch and follow this file:
 
 ```
 Fetch and follow the observability setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/ai-toolkit/observability/setup-observability.md
 ```
 
-This is separate from `setup-ai.md`: nothing here is installed unless the user asks for it. Schema, queries and limitations are in the [observability README](https://github.com/charlstown/my-aisy-toolkit/blob/main/ai-toolkit/observability/README.md).
+The toolkit installer can offer to run this guide on a first installation. Activation requires an explicit yes or a direct request to enable it. You can also ask to enable it later from a new session. Schema, queries and limitations are in the [observability README](https://github.com/charlstown/my-aisy-toolkit/blob/main/ai-toolkit/observability/README.md).
 
 Native hooks were tested in interactive Codex CLI 0.174.0 with a simulated local provider and a temporary profile. Authenticated providers, subagent hooks, hook reloading and abrupt shutdown remain unverified. In real sessions (Claude Code 2.1.346 and Codex CLI, version not recorded; Git 2.52, `post-checkout` file route) a worktree made with `git worktree add` without Enable recorded events for both runtimes, with the current hooks and writer. Not verified: the Git config route of Git 2.54 or later, whether Codex asks to approve the hooks again in the new worktree, and Claude Code's trust dialog there.
 
@@ -16,11 +16,15 @@ Native hooks were tested in interactive Codex CLI 0.174.0 with a simulated local
 
 Your job is to ask, download, run and report. `Set-Observability.ps1` makes every change: do not edit hooks files, Git exclusions or the installed files yourself, never write global or user configuration (`~/.claude/`, `~/.codex/`), never change an execution policy, and never accept a trust prompt for the user.
 
-Capture needs Windows with `powershell.exe` and a Git repository. On another platform, say so and stop. Outside Git, say that there is no observability and there are no worktrees to run tasks in parallel, and stop.
+These scripts require Windows with `powershell.exe` and a Git working tree. Check the selected repository and resolve its absolute Git common directory with `git rev-parse --path-format=absolute --git-common-dir`. If a prerequisite is unavailable, explain the reason and return to the toolkit installer if it invoked this guide.
 
 ### Step 1 — ask
 
-Ask with `AskUserQuestion` in Claude Code or `ask_user_question` in Codex CLI when it is available and accepts all the options; otherwise ask conversationally and wait. In Codex, keep exactly one question pending per turn, with numbered options. Ask in the language of the user's last message (English if none can be detected). A missing or ambiguous answer is asked again; nothing is downloaded or written until every question is answered.
+Reuse the repository, action and runtime already confirmed for this request. When `setup-ai.md` or its launcher passes explicit Enable consent and the runtime that was offered, proceed with those choices. A direct request such as “Enable observability” also selects Enable. A direct request for an observability report selects Report, and an explicit request to clear retained aggregates selects ClearHistory. Finding this guide or choosing a toolkit profile alone gives no authorization to enable capture or erase history.
+
+Ask only for missing information, using `AskUserQuestion` in Claude Code or `ask_user_question` in Codex CLI when available and able to present the options. Otherwise ask conversationally and wait. In Codex, keep exactly one question pending per turn, with numbered options, and invite the user to reply by option or in their own words. Use the user's language (English if none can be detected). Resolve ambiguity before downloading or writing.
+
+When the action is missing, ask:
 
 ```
 What should I do with local observability in this repository?
@@ -30,9 +34,13 @@ What should I do with local observability in this repository?
   3. Disable only in this worktree (hooks and config stay; the next Enable for that runtime clears it)
   4. Remove (every worktree; also delete scripts and config once nothing uses them; keep logs)
   5. Status (show where the data is and whether it captures; changes nothing)
+  6. Report (summarize the retained local observations)
+  7. ClearHistory (erase this clone's retained aggregates; keep original records)
 ```
 
-For Status, skip the next question.
+Status, Report and ClearHistory take no runtime. Report defaults to the current clone and retained period. Reuse any repositories or UTC dates specified by the user. For ClearHistory, show which clone's aggregates will be cleared when asking for the action or clarifying its scope.
+
+For Enable, Disable and Remove, ask the next question only if the runtime is missing:
 
 ```
 Which agent?
@@ -42,7 +50,7 @@ Which agent?
   3. Both (only if you explicitly want both)
 ```
 
-Never infer the runtime from existing folders or from the agent you are running in.
+Use both runtimes only when explicitly selected. Runtime selection comes from the user's choice for this request or the installer offer they accepted.
 
 ### Step 2 — download and verify the scripts
 
@@ -72,17 +80,21 @@ If a download fails or a hash differs, report the method and the cause and stop.
 
 ### Step 3 — run
 
-From the repository the user selected, with `<folder>` from Step 2, `<Action>` = `Enable`, `Disable` or `Remove`, and `<runtime>` = `claude`, `codex` or `both`:
+From the repository the user selected, run the verified `Set-Observability.ps1` with the verified `Observe.ps1` next to it. For `Enable`, `Disable` or `Remove`, pass `-Runtime claude`, `-Runtime codex` or `-Runtime both`:
 
 ```
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<folder>\Set-Observability.ps1" -Action <Action> -Runtime <runtime>
 ```
 
-For "only in this worktree", run it from that worktree with `-Action Disable -Worktree`. For Status, use `-Action Status` without `-Runtime`.
+For "only in this worktree", run it from that worktree with `-Action Disable -Worktree` and the confirmed runtime. Use `-Action Status`, `-Action Report` or `-Action ClearHistory` without `-Runtime`.
 
-Except for Status, the script writes inside the repository, including its `.git` directory, so your agent may ask the user for permission. If it reports that the script is not signed, the file carries a download mark: tell the user and let them decide whether to inspect and unblock it.
+Report prints Markdown for the retained period and accepts `-From` and `-To` as inclusive UTC dates or timestamps. When the user requests other repositories, pass their checkout paths as a quoted, pipe-separated `-Repository` argument, for example `-Repository "C:\one|D:\two"`. Relay the report or save it only at a user-selected destination. Status and Report are read-only with respect to the repositories. ClearHistory clears the retained aggregates for the current clone, keeps the configuration, plans, reviews and original logs, and records the cutoff that prevents rebuilding the cleared aggregates from earlier work.
 
-Exit code 0 means done. Exit code 1 means a runtime or a worktree was skipped (the others are done), or the run failed and its changes were undone; the output says why. Do not work around it by hand. Delete `<folder>` afterwards.
+An authorized Enable installs or updates both verified scripts under the Git common directory and updates the hooks for the selected runtimes. Toolkit updates by themselves preserve observability settings. For an existing installation, use the verified scripts for Report immediately. Run Enable again only if the user requests an update that also enables capture in every worktree for their chosen runtimes. Enable resumes paused capture and clears those runtimes' worktree exclusions.
+
+Actions that write in the repository may need the user's permission. If Windows reports a download mark or an unsigned script, relay the diagnostic and let the user decide whether to inspect and unblock the downloaded files.
+
+Exit code 0 means the request was handled. Exit code 1 can indicate a failure or partial coverage, including a repository skipped by Report or a runtime or worktree skipped by Enable. Use the script output to identify the actual result. Remove the temporary download folder created in Step 2 afterwards.
 
 ### Step 4 — report
 
@@ -96,4 +108,4 @@ Relay the script's output, and add:
 - where the data is: `<git-common-dir>/aisy/observability/`, with `<git-common-dir>` from `git rev-parse --path-format=absolute --git-common-dir`. `.git` is hidden in Explorer: paste the path into its address bar;
 - that the hooks use an absolute path: after moving the repository, run `git worktree repair` if it has linked worktrees, then Enable again;
 - that the hooks files are excluded in `.git/info/exclude`, which the team cannot see: to commit one of them later, delete its line first;
-- how to disable, remove or check status (run these instructions again) and how to query the logs (see the observability README).
+- that the user can ask for a report or to disable, remove, check status or clear retained aggregates in a later session.
