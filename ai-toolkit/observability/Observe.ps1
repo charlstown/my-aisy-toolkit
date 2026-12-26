@@ -1,7 +1,9 @@
 # Arguments are read by hand: a param() binding error would reach stderr, and hooks must stay silent.
 # -Project is the Claude Code project root, used to confirm slash command skills and to find the session's worktree.
 # -Invocation selects the explicit skill protocol on stdin. Only a persisted start returns its new ID.
-$Invocation = $args.Count -eq 3 -and $args[2] -eq '-Invocation'
+# -Signal projects a Codex event inside the sandbox. Only the installed hook persists the result.
+$Signal = $args.Count -eq 3 -and $args[2] -ceq '-Signal' -and $args[1] -ceq 'codex'
+$Invocation = $Signal -or ($args.Count -eq 3 -and $args[2] -eq '-Invocation')
 $Runtime = if (($Invocation -or $args.Count -in @(2, 4)) -and $args[0] -eq '-Runtime') { [string] $args[1] }
 $Project = if ($args.Count -eq 4 -and $args[2] -eq '-Project') { [string] $args[3] }
 
@@ -309,7 +311,7 @@ $catalogSkills = @('aisy-constitution', 'aisy-product-spec', 'aisy-tech-spec', '
     'aisy-new-issue', 'aisy-quick-fix', 'aisy-specify-feature', 'aisy-plan-feature', 'aisy-implement-feature',
     'aisy-clean-feature', 'aisy-ui-spec', 'aisy-clarify-uix', 'aisy-digest', 'aisy-clarify', 'aisy-for-dummies')
 
-function Add-ActivityFields($Record, $Event, [string] $Root) {
+function Add-ActivityFields($Record, $Event, [string] $Root, $Receipt) {
     $activity = $Event.activity
     if ($activity -isnot [string] -or $activity -cnotin @('selection', 'iteration', 'retry', 'clarification',
         'decision', 'intervention', 'resume', 'task', 'review', 'finding', 'correction', 'agent', 'tool',
@@ -348,6 +350,23 @@ function Add-ActivityFields($Record, $Event, [string] $Root) {
     if (($Record.reason -or $Record.source_invocation_id) -and $activity -notin @('finding', 'correction')) {
         throw 'missing finding'
     }
+    if ($Receipt) {
+        # The originating process has already checked the files with its own sandbox permissions.
+        # Never pass a path supplied by a tool to a file API in the hook.
+        if ($Record.exec) {
+            if (-not $Receipt.series_id) { throw 'missing series' }
+            $Record['series_id'] = $Receipt.series_id
+        }
+        if ($activity -in @('baseline', 'artifact')) {
+            if (-not $Record.artifact -or -not $Receipt.artifact_id -or
+                ([bool]$Receipt.absent -eq [bool]$Receipt.artifact_sha256) -or
+                ($Receipt.absent -and $activity -ne 'baseline')) { throw 'invalid artifact' }
+            $Record['artifact_id'] = $Receipt.artifact_id
+            if ($Receipt.absent) { $Record['absent'] = $true }
+            else { $Record['artifact_sha256'] = $Receipt.artifact_sha256 }
+        }
+        return
+    }
     if ($Record.exec) {
         $series = Join-Path $Root ".aisy\execution\$($Record.plan)"
         $Record['series_id'] = Get-DirectoryId $series
@@ -355,7 +374,7 @@ function Add-ActivityFields($Record, $Event, [string] $Root) {
     if ($activity -in @('baseline', 'artifact')) { Add-ArtifactEvidence $Record $Event.artifact_file $Root }
 }
 
-function New-InvocationRecord($Event, $Config, [string] $Root, [string] $GitDirectory) {
+function New-InvocationRecord($Event, $Config, [string] $Root, [string] $GitDirectory, $Receipt) {
     if ($Event.event -isnot [string] -or $Event.event -cnotin @('start', 'activity', 'end')) { return }
     $record = [ordered]@{
         schema_version = 2
@@ -367,9 +386,9 @@ function New-InvocationRecord($Event, $Config, [string] $Root, [string] $GitDire
     }
     if ($Event.event -ceq 'start') {
         if ($Event.skill -isnot [string] -or $Event.skill -cnotin $catalogSkills) { return }
-        $record['invocation_id'] = [guid]::NewGuid().ToString('N')
+        $record['invocation_id'] = if ($Receipt) { $Receipt.invocation_id } else { [guid]::NewGuid().ToString('N') }
         $record['skill'] = $Event.skill
-        $hash = Get-SkillHash $Event.skill_file $Event.skill
+        $hash = if ($Receipt) { $Receipt.skill_sha256 } else { Get-SkillHash $Event.skill_file $Event.skill }
         if ($hash) {
             $record['skill_sha256'] = $hash
             $version = Get-ReleaseVersion $Config.releases $Event.skill $hash
@@ -406,13 +425,15 @@ function New-InvocationRecord($Event, $Config, [string] $Root, [string] $GitDire
             if (-not $label) { return }
             $record[$key] = $label
         }
-        if ($Event.event -ceq 'activity') { Add-ActivityFields $record $Event $Root }
+        if ($Event.event -ceq 'activity') { Add-ActivityFields $record $Event $Root $Receipt }
     }
     return $record
 }
 
 
-# Called with the per-invocation mutex held, including across rotation. Only an open invocation
+# A read-only probe in the sandbox may overlap the asynchronous hook. Allow that hook to
+# append or rotate while we read. Only the check under the hook's mutex authorizes a write.
+# The final check holds the per-invocation mutex, including across rotation. Only an open invocation
 # admits updates. A worker may send activity from another worktree, only the origin can close.
 function Test-InvocationTransition($Record, [string] $Directory, [string] $Key) {
     $start = $null
@@ -423,39 +444,45 @@ function Test-InvocationTransition($Record, [string] $Directory, [string] $Key) 
     $checkFiles = $Record.outcome -in @('completed', 'partial')
     foreach ($segment in Get-ChildItem -LiteralPath $Directory -Filter "$Key.*.jsonl" -File) {
         if ($Record.event -eq 'start' -or -not (Test-PlainPath $segment.FullName)) { return $false }
-        foreach ($line in [IO.File]::ReadLines($segment.FullName, $encoding)) {
-            if (-not $checkFiles -and $line.Contains('"event":"activity"')) { continue }
-            try { $item = $line | ConvertFrom-Json } catch { continue }
-            if ($item.schema_version -ne 2 -or $item.invocation_id -cne $Record.invocation_id -or
-                $item.runtime -cne $Runtime) { return $false }
-            if ($item.event -ceq 'end') { return $false }
-            if ($item.event -ceq 'start') {
-                if ($start) { return $false }
-                $start = $item
-            }
-            if (-not $checkFiles -or $item.event -cne 'activity') { continue }
-            # Rotated segments can be read in any order. Keep the first selection and last delivery per ID.
-            $plan = [string] $item.plan
-            if ($item.activity -ceq 'selection' -and
-                (-not $selections[$plan] -or $item.observed_at -clt $selections[$plan])) {
-                $selections[$plan] = $item.observed_at
-            }
-            if ($item.activity -ceq 'delivery' -and
-                (-not $deliveries[$plan] -or $item.observed_at -cgt $deliveries[$plan])) {
-                $deliveries[$plan] = $item.observed_at
-            }
-            if ($item.artifact_id) {
-                $id = "$($item.worktree_id)|$($item.plan)|$($item.artifact)|$($item.artifact_id)"
-                if ($item.activity -ceq 'baseline' -and
-                    (-not $baselines[$id] -or $item.observed_at -clt $baselines[$id].observed_at)) {
-                    $baselines[$id] = $item
+        $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+        $stream = [IO.File]::Open($segment.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, $share)
+        try {
+            $reader = [IO.StreamReader]::new($stream, $encoding)
+            while ($null -ne ($line = $reader.ReadLine())) {
+                if ($Record.signal_id -and $line.Contains('"signal_id":"' + $Record.signal_id + '"')) { return $false }
+                if (-not $checkFiles -and $line.Contains('"event":"activity"')) { continue }
+                try { $item = $line | ConvertFrom-Json } catch { continue }
+                if ($item.schema_version -ne 2 -or $item.invocation_id -cne $Record.invocation_id -or
+                    $item.runtime -cne $Runtime) { return $false }
+                if ($item.event -ceq 'end') { return $false }
+                if ($item.event -ceq 'start') {
+                    if ($start) { return $false }
+                    $start = $item
                 }
-                if ($item.activity -ceq 'artifact' -and
-                    (-not $artifacts[$id] -or $item.observed_at -cgt $artifacts[$id].observed_at)) {
-                    $artifacts[$id] = $item
+                if (-not $checkFiles -or $item.event -cne 'activity') { continue }
+                # Rotated segments can be read in any order. Keep the first selection and last delivery per ID.
+                $plan = [string] $item.plan
+                if ($item.activity -ceq 'selection' -and
+                    (-not $selections[$plan] -or $item.observed_at -clt $selections[$plan])) {
+                    $selections[$plan] = $item.observed_at
+                }
+                if ($item.activity -ceq 'delivery' -and
+                    (-not $deliveries[$plan] -or $item.observed_at -cgt $deliveries[$plan])) {
+                    $deliveries[$plan] = $item.observed_at
+                }
+                if ($item.artifact_id) {
+                    $id = "$($item.worktree_id)|$($item.plan)|$($item.artifact)|$($item.artifact_id)"
+                    if ($item.activity -ceq 'baseline' -and
+                        (-not $baselines[$id] -or $item.observed_at -clt $baselines[$id].observed_at)) {
+                        $baselines[$id] = $item
+                    }
+                    if ($item.activity -ceq 'artifact' -and
+                        (-not $artifacts[$id] -or $item.observed_at -cgt $artifacts[$id].observed_at)) {
+                        $artifacts[$id] = $item
+                    }
                 }
             }
-        }
+        } finally { $stream.Dispose() }
     }
     if ($Record.event -eq 'start') { return $true }
     if (-not $start) { return $false }
@@ -516,35 +543,92 @@ function Remove-ExpiredSegments([string] $Directory, [DateTime] $Cutoff) {
     }
 }
 
-try {
-    if ($Runtime -cnotin @('claude', 'codex')) { return }
-    # Capture is off unless the local config says exactly "enabled": true. Check it before reading the event.
-    $configPath = Join-Path $PSScriptRoot 'config.local.json'
-    if (-not (Test-PlainPath $PSScriptRoot) -or -not (Test-PlainPath $configPath) -or
-        -not [IO.File]::Exists($configPath)) { return }
-    $configText = [IO.File]::ReadAllText($configPath)
-    $config = ConvertFrom-JsonObject $configText
-    if ($config.enabled -isnot [bool] -or -not $config.enabled) { return }
-    # Installations from before "runtimes" existed have no such key and keep capturing both.
-    if ($config.ContainsKey('runtimes') -and
-        ($config['runtimes'] -isnot [array] -or $Runtime -cnotin $config['runtimes'])) { return }
-    if ($Invocation) {
-        foreach ($name in $config['runtimes']) {
-            if ($name -isnot [string] -or $name -cnotin @('codex', 'claude')) { return }
+# Pair this single command with its receipt, including the sandbox's file evidence. The
+# fingerprint is a consistency check. The trusted hook still validates every field and origin.
+function Get-ReceiptHash($Receipt, [string] $Json) {
+    $parts = foreach ($key in 'invocation_id','signal_id','worktree_id','skill_sha256','series_id',
+        'artifact_id','artifact_sha256','absent') { [string] $Receipt[$key] }
+    return Get-Sha256 $encoding.GetBytes("$configText|$Json|$($parts -join '|')")
+}
+
+# Only accept the dedicated one-line PowerShell pipeline. Its standard input is data, never code.
+# The receipt binds the request and its file evidence to this clone's current configuration.
+function Receive-CodexSignal($Hook, [string] $SessionGit) {
+    if ($Hook.tool_name -isnot [string] -or $Hook.hook_event_name -cne 'PostToolUse' -or $Hook.tool_name -cne 'Bash' -or
+        $Hook.tool_input.command -isnot [string] -or $Hook.tool_response -isnot [string] -or
+        $Hook.tool_response.Length -gt 1024 -or $Hook.tool_response -cnotmatch '^AISY2 (\{[ -~]+\})\r?\n?\z') { return }
+    $reply = $Matches[1]
+    $command = $Hook.tool_input.command
+    if ($command.Length -gt 8192 -or
+        $command -cnotmatch "^'(\{[ -&(-~]+\})' \| powershell\.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File '([^'\r\n]+)' -Runtime codex -Signal\z") { return }
+    $json = $Matches[1]
+    if ($Matches[2].Replace('/', '\') -ne $PSCommandPath -or -not (Test-InvocationOrigin $SessionGit)) { return }
+    $receipt = ConvertFrom-JsonObject $reply
+    foreach ($key in 'signal_id','invocation_id') {
+        if ($receipt[$key] -isnot [string] -or $receipt[$key] -cnotmatch '^[a-f0-9]{32}\z') { return }
+    }
+    foreach ($key in 'skill_sha256','artifact_id','artifact_sha256','series_id','worktree_id') {
+        if ($receipt.ContainsKey($key) -and ($receipt[$key] -isnot [string] -or
+            $receipt[$key] -cnotmatch '^[a-f0-9]{64}\z')) { return }
+    }
+    if ($receipt.ContainsKey('absent') -and ($receipt.absent -isnot [bool] -or -not $receipt.absent)) { return }
+    if ($receipt.request -isnot [string] -or $receipt.request -cne (Get-ReceiptHash $receipt $json)) { return }
+    # A worker can issue its command in a linked worktree. Match only Git metadata in this clone.
+    $origin = $SessionGit
+    if ($receipt.worktree_id -isnot [string]) { return }
+    if ($receipt.worktree_id -cne (Get-DirectoryId $origin)) {
+        $common = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($PSScriptRoot))
+        $entries = Join-Path $common 'worktrees'
+        if (-not (Test-PlainPath $entries)) { return }
+        $origin = $null
+        foreach ($candidate in @($common) + @([IO.Directory]::GetDirectories($entries))) {
+            if ((Test-PlainPath $candidate) -and (Get-DirectoryId $candidate) -ceq $receipt.worktree_id) {
+                $origin = $candidate
+                break
+            }
+        }
+        if (-not $origin -or -not (Test-InvocationOrigin $origin)) { return }
+    }
+    if (Test-WorktreeExcluded $origin) { return }
+    $event = ConvertFrom-JsonObject $json
+    foreach ($key in 'skill_file','artifact_file') { [void] $event.Remove($key) }
+    if ($event.event -cin @('start','activity')) {
+        if (-not $event.ContainsKey('session_id')) { $event['session_id'] = $Hook.session_id }
+        if (-not $event.ContainsKey('execution_id')) { $event['execution_id'] = $Hook.turn_id }
+    }
+    $record = New-InvocationRecord $event $config '' $origin $receipt
+    if (-not $record -or $record.invocation_id -cne $receipt.invocation_id) { return }
+    $record['signal_id'] = $receipt.signal_id
+    Write-Observation $record $true $origin
+}
+
+# PostToolUse is asynchronous. Wait briefly for the preceding start or required evidence,
+# without holding the writer mutex. A missing hook or late delivery just loses capture.
+function Send-CodexSignal($Record, [string] $Json) {
+    if ($Json.Length -gt 7000 -or $Json -cnotmatch '^\{[ -&(-~]+\}\z') { return }
+    if ($Record.event -ne 'start') {
+        $dir = Join-Path $PSScriptRoot 'logs'
+        if (-not (Test-PlainPath $dir)) { return }
+        $key = Get-WriterKey $dir "invocation/$($Record.invocation_id)"
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        while (-not ([IO.Directory]::Exists($dir) -and (Test-InvocationTransition $Record $dir $key))) {
+            if ($timer.ElapsedMilliseconds -ge 1200) { return }
+            Start-Sleep -Milliseconds 100
         }
     }
-    $worktreeRoot = $null
-    $gitDirectory = Get-SessionGitDirectory ([ref] $worktreeRoot)
-    if (Test-WorktreeExcluded $gitDirectory) { return }
-    if ($Invocation -and (-not [Console]::IsInputRedirected -or -not (Test-InvocationOrigin $gitDirectory))) { return }
-    $eventData = ConvertFrom-JsonObject (Read-StandardInput)
-    if ($Invocation) {
-        $record = New-InvocationRecord $eventData $config $worktreeRoot $gitDirectory
-    } else {
-        $record = New-Record $eventData ($config.level -ceq 'diagnostic')
+    $receipt = [ordered]@{
+        invocation_id = $Record.invocation_id
+        signal_id = [guid]::NewGuid().ToString('N')
+        worktree_id = $Record.worktree_id
     }
-    if (-not $record) { return }
+    foreach ($key in 'skill_sha256','series_id','artifact_id','artifact_sha256','absent') {
+        if ($Record.Contains($key)) { $receipt[$key] = $Record[$key] }
+    }
+    $receipt['request'] = Get-ReceiptHash $receipt $Json
+    Write-Output ('AISY2 ' + ($receipt | ConvertTo-Json -Compress))
+}
 
+function Write-Observation($Record, [bool] $Invocation, [string] $GitDirectory) {
     $rotationBytes = 10MB
     if (($config.rotationBytes -is [int] -or $config.rotationBytes -is [long]) -and $config.rotationBytes -gt 0) {
         $rotationBytes = $config.rotationBytes
@@ -602,7 +686,7 @@ try {
         } finally { $mutex.ReleaseMutex() }
     } finally { $mutex.Dispose() }
 
-    if ($Invocation -and $record.event -eq 'start') { Write-Output $record.invocation_id }
+    if ($Invocation -and -not $record.signal_id -and $record.event -eq 'start') { Write-Output $record.invocation_id }
     # Archive verified work while its sources still exist, even if the invocation never ends.
     # Selection also covers earlier closures when cleanup is about to retire a plan worktree.
     # Run after releasing the log lock. Older installations with just the writer keep logging.
@@ -625,6 +709,40 @@ try {
     if ($rotated) {
         Remove-ExpiredSegments $logDirectory ([DateTime]::UtcNow.AddDays(-$retentionDays))
     }
+}
+
+try {
+    if ($Runtime -cnotin @('claude', 'codex')) { return }
+    # Capture is off unless the local config says exactly "enabled": true. Check it before reading the event.
+    $configPath = Join-Path $PSScriptRoot 'config.local.json'
+    if (-not (Test-PlainPath $PSScriptRoot) -or -not (Test-PlainPath $configPath) -or
+        -not [IO.File]::Exists($configPath)) { return }
+    $configText = [IO.File]::ReadAllText($configPath)
+    $config = ConvertFrom-JsonObject $configText
+    if ($config.enabled -isnot [bool] -or -not $config.enabled) { return }
+    # Installations from before "runtimes" existed have no such key and keep capturing both.
+    if ($config.ContainsKey('runtimes') -and
+        ($config['runtimes'] -isnot [array] -or $Runtime -cnotin $config['runtimes'])) { return }
+    $worktreeRoot = $null
+    $gitDirectory = Get-SessionGitDirectory ([ref] $worktreeRoot)
+    if (Test-WorktreeExcluded $gitDirectory) { return }
+    if ($Invocation -and (-not [Console]::IsInputRedirected -or -not (Test-InvocationOrigin $gitDirectory))) { return }
+    $inputText = Read-StandardInput
+    $eventData = ConvertFrom-JsonObject $inputText
+    if (-not $Invocation) {
+        $record = New-Record $eventData ($config.level -ceq 'diagnostic')
+        if (-not $record) { return }
+        Write-Observation $record $false $gitDirectory
+        if ($Runtime -cne 'codex' -or $record.event -cne 'PostToolUse') { return }
+    }
+    foreach ($name in $config['runtimes']) {
+        if ($name -isnot [string] -or $name -cnotin @('codex', 'claude')) { return }
+    }
+    if (-not $Invocation) { Receive-CodexSignal $eventData $gitDirectory; return }
+    $record = New-InvocationRecord $eventData $config $worktreeRoot $gitDirectory
+    if (-not $record) { return }
+    if ($Signal) { Send-CodexSignal $record $inputText.TrimEnd([char[]]"`r`n"); return }
+    Write-Observation $record $true $gitDirectory
 } catch {
     # Hooks and explicit signals fail open and silently, including an unreadable input or output path.
 }

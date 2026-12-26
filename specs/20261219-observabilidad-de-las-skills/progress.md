@@ -70,6 +70,12 @@ Estado: blocked
 Resumen: Codex en Windows con workspace-write deniega la escritura de señales v2 en el Git común tanto con unelevated como con MXC. Informe del reintento: 117 hooks v1 y cero invocaciones v2. [Contraste de motores](verification.md#reanudación-de-t11--contraste-de-motores-windows)
 Evidencia: [T11](plan.md)
 
+### T13
+
+Estado: x
+Resumen: El escritor y las 15 skills usan el hook consentido de Codex sin ampliar permisos. Pasaron 76 controles y el transporte con proveedor simulado en ambos motores.
+Evidencia: [T13](plan.md)
+
 ## Lotes
 
 ### Lote 1

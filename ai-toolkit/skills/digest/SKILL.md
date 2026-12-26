@@ -17,9 +17,15 @@ Detecta el idioma del mensaje inicial (o más reciente) del usuario y conduce TO
 
 ## Observabilidad local opcional
 
-En Windows, desde el worktree de origen de confianza, localiza `<git-common-dir>/aisy/observability/Observe.ps1` con `git rev-parse --path-format=absolute --git-common-dir`. Usa solo el escritor instalado con soporte de `-Invocation` y `"enabled": true` en `config.local.json` junto a él. El escritor valida runtime y exclusiones. No actives la captura ni solicites permisos para ella. Solo el escritor gestiona los registros. Ante ausencia, denegación, error o falta de ID, continúa la skill sin captura ni avisos.
+En Windows, desde el worktree de origen de confianza, localiza `<git-common-dir>/aisy/observability/Observe.ps1` con `git rev-parse --path-format=absolute --git-common-dir`. Exige `"enabled": true` en el `config.local.json` adyacente. El escritor comprueba runtime y exclusiones. Nunca actives la captura, pidas acceso ni escribas logs directamente. Si falta, falla o se deniega, continúa sin avisos.
 
-Envía JSON UTF-8 por stdin a `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<writer>" -Runtime codex -Invocation` (usa `-Runtime claude` en Claude Code). Excluye conversación, secretos, argumentos y entradas o salidas de herramientas.
+Lee las primeras seis líneas del escritor instalado para detectar `-Signal` o `-Invocation` (usa `$args`, invisible para `Get-Command`). Si no admite ninguno, omite la captura. En Codex con `-Signal`, emite cada señal por separado y en orden desde su worktree de origen. Usa esta línea exacta de PowerShell con JSON compacto ASCII y rutas absolutas con `/`. Omite variables y comandos adicionales.
+
+```powershell
+'<json>' | powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File '<writer>' -Runtime codex -Signal
+```
+
+Sustituye ambos marcadores. Si el escritor contiene una comilla simple en la ruta, omite la captura. Usa el `invocation_id` del recibo `AISY2` de inicio. El hook PostToolUse guarda los datos de forma asíncrona. Si falta el recibo, continúa sin captura. En Claude Code o con un escritor de Codex anterior, exige soporte de `-Invocation` y envía cada objeto JSON UTF-8 por stdin a `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<writer>" -Runtime claude -Invocation` (usa `-Runtime codex` en Codex). Excluye conversación, secretos, argumentos y entradas o salidas de herramientas.
 
 - Al invocar la skill envía `{"event":"start","skill":"aisy-digest","skill_file":"<ruta absoluta del SKILL.md cargado>"}`. Omite `skill_file` si hay dudas. Conserva el `<id>` devuelto por stdout (32 dígitos hexadecimales) entre preguntas y reintentos. Inicia por separado cada invocación y continuación explícita tras una parada, incluso en el mismo turno.
 - Señala el cumplimiento del objetivo solo tras entregar en el chat la recomendación justificada, la alternativa y las fuentes o límites de la investigación. Verifica cualquier guardado solicitado en esta invocación en la ruta acordada.

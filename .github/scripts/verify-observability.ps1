@@ -58,11 +58,12 @@ function New-Repo($Config = @{ enabled = $true }) {
   return [pscustomobject]@{ Root = $path; Script = $copy; Logs = (Join-Path $directory 'logs') }
 }
 
-function Start-Observer($Repo, [string] $Runtime, [switch] $Invocation) {
+function Start-Observer($Repo, [string] $Runtime, [switch] $Invocation, [switch] $Signal) {
   $info = [Diagnostics.ProcessStartInfo]::new()
   $info.FileName = $powershell
   $info.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$($Repo.Script)`" -Runtime $Runtime"
-  if ($Invocation) { $info.Arguments += ' -Invocation' }
+  if ($Signal) { $info.Arguments += ' -Signal' }
+  elseif ($Invocation) { $info.Arguments += ' -Invocation' }
   elseif ($Runtime -eq 'claude') { $info.Arguments += " -Project `"$($Repo.Root)`"" }
   $info.WorkingDirectory = $Repo.Root
   return Start-Hook $info
@@ -121,6 +122,24 @@ function Invoke-Signal($Repo, [string] $Runtime, $Payload, [switch] $ExpectId) {
   $observer = Start-Observer $Repo $Runtime -Invocation
   Send-Payload $observer $Payload
   Wait-Observer $observer -ExpectId:$ExpectId
+}
+
+# Codex CLI 0.180.0 PostToolUse gives the literal PowerShell pipeline and its stdout.
+# Run the read-only sender separately to check what it can produce inside workspace-write.
+function New-CodexSignal($Repo, $Event, [switch] $Silent) {
+  $json = $Event | ConvertTo-Json -Compress
+  $observer = Start-Observer $Repo 'codex' -Signal
+  Send-Payload $observer $json
+  if ($Silent) { Wait-Observer $observer; return }
+  Assert-True ($observer.Process.WaitForExit(10000)) 'sender timeout'
+  Assert-Equal 0 $observer.Process.ExitCode 'sender exit'
+  Assert-Equal '' $observer.Errors.Result 'sender stderr'
+  $output = $observer.Output.Result
+  Assert-True ($output -cmatch '^AISY2 (\{[ -~]+\})\r?\n\z') 'single JSON receipt'
+  Assert-True (-not $output.Contains($marker)) 'sender exposed sensitive text'
+  $command = "'$json' | powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File '$($Repo.Script)' -Runtime codex -Signal"
+  return @{ hook_event_name = 'PostToolUse'; session_id = 's-sandbox'; turn_id = 't-sandbox'
+    tool_name = 'Bash'; tool_use_id = [guid]::NewGuid().ToString(); tool_input = @{ command = $command }; tool_response = $output }
 }
 
 function Get-LogFiles($Repo) {
@@ -629,6 +648,84 @@ try {
   # --- Explicit skill invocations ---
 
   $invocationFields = $envelope + @('worktree_id', 'invocation_id')
+
+  Test-Case 'Codex signal transport validates file evidence, orders a late start and deduplicates replay' {
+    $repo = New-Repo @{ enabled = $true; runtimes = @('codex'); rotationBytes = 1 }
+    $skill = Join-Path $repo.Root '.agents\skills\aisy-specify-feature\SKILL.md'
+    Write-Text $skill "---`nname: aisy-specify-feature`n---`n$marker"
+    $hash = (Get-FileHash -LiteralPath $skill -Algorithm SHA256).Hash.ToLowerInvariant()
+    $plan = '20261226-sandbox'
+    $file = Join-Path $repo.Root "specs\$plan\requirements.md"
+    $start = New-CodexSignal $repo @{ event = 'start'; skill = 'aisy-specify-feature'; skill_file = $skill }
+    $id = ($start.tool_response.Substring(6) | ConvertFrom-Json).invocation_id
+    Assert-Equal 0 @(Get-LogFiles $repo).Count 'sender cannot create logs'
+    Write-Text $skill "changed after projection"
+    $activity = @{ event = 'activity'; invocation_id = $id; plan = $plan }
+    $late = Start-Observer $repo 'codex'
+    Send-Payload $late $start
+    $selection = New-CodexSignal $repo ($activity + @{ activity = 'selection' })
+    Wait-Observer $late
+    Invoke-Observer $repo 'codex' $start
+    Invoke-Observer $repo 'codex' $selection
+    $document = $activity + @{ artifact = 'requirements'; artifact_file = $file }
+    $before = New-CodexSignal $repo ($document + @{ activity = 'baseline' })
+    Write-Text $file "# $marker"
+    Invoke-Observer $repo 'codex' $before
+    $after = New-CodexSignal $repo ($document + @{ activity = 'artifact' })
+    Invoke-Observer $repo 'codex' $after
+    Invoke-Observer $repo 'codex' $selection
+    Invoke-Observer $repo 'codex' (New-CodexSignal $repo ($activity + @{ activity = 'delivery' }))
+    $end = New-CodexSignal $repo @{ event = 'end'; invocation_id = $id; outcome = 'completed'; evidence = 'verified' }
+    Invoke-Observer $repo 'codex' $end
+    Invoke-Observer $repo 'codex' $end
+    $all = @(Get-LogRecords $repo)
+    $v2 = @($all | Where-Object schema_version -eq 2 | Sort-Object observed_at)
+    Assert-Equal 9 @($all | Where-Object schema_version -eq 1).Count 'native hooks preserved'
+    Assert-Equal 6 $v2.Count 'each explicit signal once across rotation'
+    Assert-Equal $hash $v2[0].skill_sha256 'sender checked effective copy'
+    Assert-Equal 's-sandbox' $v2[0].session_id 'native session'
+    Assert-Equal 't-sandbox' $v2[0].execution_id 'native turn'
+    Assert-Equal $true $v2[2].absent 'absence before generation'
+    Assert-Equal 'completed' $v2[-1].outcome 'document delivered'
+    Assert-Equal $id ($v2.invocation_id | Select-Object -Unique) 'one invocation'
+    Assert-True (-not (Get-LogText $repo).Contains($marker)) 'sensitive data in transport'
+    Assert-True (-not (Get-LogText $repo).Contains('Observe.ps1')) 'command persisted'
+  }
+
+  Test-Case 'Codex signal transport rejects unrelated commands, altered receipts and excluded senders' {
+    $repo = New-Repo @{ enabled = $true; runtimes = @('codex') }
+    $start = @{ event = 'start'; skill = 'aisy-digest' }
+    $one = New-CodexSignal $repo $start
+    $two = New-CodexSignal $repo $start
+    Assert-True ($one.tool_response -cne $two.tool_response) 'distinct receipts in a turn'
+    $command = $one.tool_input.command
+    $other = New-Repo
+    foreach ($bad in @("Write-Output '$marker'", "$command; echo $marker", $command.Replace('digest','clarify'),
+        $command.Replace($repo.Script,$other.Script))) {
+      $copy = $one.Clone()
+      $copy.tool_input = @{ command = $bad }
+      Invoke-Observer $repo 'codex' $copy
+    }
+    $copy = $one.Clone()
+    $copy.tool_response = $one.tool_response -creplace '"invocation_id":"[a-f0-9]{32}"','"invocation_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"'
+    Invoke-Observer $repo 'codex' $copy
+    $copy = $one.Clone()
+    $copy.tool_name = 'Skill'
+    Invoke-Observer $repo 'codex' $copy
+    Invoke-Observer $other 'codex' $one
+    Assert-Equal 0 @(Get-LogRecords $other | Where-Object schema_version -eq 2).Count 'foreign receipt'
+    $off = Join-Path $repo.Root '.git\aisy\observability-worktree\off.codex'
+    Write-Text $off ''
+    Invoke-Observer $repo 'codex' $one
+    New-CodexSignal $repo $start -Silent
+    Remove-Item -LiteralPath $off
+    Write-Text (Join-Path (Split-Path $repo.Script) 'config.local.json') '{"enabled":true,"level":"diagnostic"}'
+    Invoke-Observer $repo 'codex' $two
+    New-CodexSignal $repo @{ event = 'start'; skill = 'unknown' } -Silent
+    New-CodexSignal (New-Repo @{ enabled = $false }) $start -Silent
+    Assert-Equal 0 @(Get-LogRecords $repo | Where-Object schema_version -eq 2).Count 'invalid signal accepted'
+    Assert-True (-not (Get-LogText $repo).Contains($marker)) 'command content leaked'
+  }
 
   Test-Case 'two concurrent starts in one Codex turn keep separate activity and functional outcomes' {
     $repo = New-Repo

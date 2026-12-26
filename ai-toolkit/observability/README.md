@@ -5,7 +5,7 @@ Native hooks in Claude Code and Codex CLI write structured events to JSONL files
 | Runtime | Status |
 |---|---|
 | Claude Code | Verified on 2.1.339 with this adapter in non-interactive `claude -p` sessions (2026-12-08). Real sessions on 2.1.346, also in a new worktree, recorded events (2026-12-13). |
-| Codex CLI | Native hook capture tested on 0.174.0 in an interactive session with a simulated local provider (2026-12-08). The test used a temporary profile and the standard project and hook trust prompts. A real session in a new worktree recorded events (2026-12-13, version not recorded). |
+| Codex CLI | Native hook capture tested on 0.174.0 in an interactive session with a simulated local provider (2026-12-08). The test used a temporary profile and the standard project and hook trust prompts. A real session in a new worktree recorded events (2026-12-13, version not recorded). The v2 transport was tested on 0.180.0 under Windows `workspace-write` with a temporary profile, a simulated local provider and a trusted asynchronous `PostToolUse` hook (2026-12-26). |
 
 In the 2026-12-13 sessions (Git 2.52, `post-checkout` file route), a worktree made with `git worktree add` without `Enable` recorded events for both runtimes with the current hooks and writer. Not verified: the Git config route of Git 2.54 or later, whether Codex asks to approve the hooks again in the new worktree, and Claude Code's trust dialog there.
 
@@ -209,9 +209,15 @@ One JSON object per line, UTF-8. A field without valid data is omitted: there ar
 | Model and tokens | Subagents only, not the main session | Model on recorded events, token counts on `PostModelRequest` from the simulated provider |
 | Cost | No | No |
 
+## Explicit invocation signals (version 2)
+
+Each skill uses `Observe.ps1` when local capture is enabled. Claude Code uses `-Invocation` directly. Codex on Windows uses `-Signal` when the installed writer supports it. The sandbox reads the chosen skill and any evidence files, validates the signal and prints a receipt with identifiers and fingerprints. The trusted asynchronous `PostToolUse` hook accepts only the dedicated PowerShell pipeline for that installed writer. It checks the receipt against the request, clone, current configuration and exclusions, validates the fields again and deduplicates `signal_id`. It never executes the command or opens paths supplied by the tool. A receipt alone does not establish that the hook ran or the invocation finished.
+
+The hook keeps its ordinary v1 event. Separate v2 records track `start`, `activity` and `end` for one `invocation_id`. The feature specification and planning skills require before/after evidence and a matching selection and delivery. A missing close leaves the outcome unknown. Commands from an unsupported shell, overlapping asynchronous hooks, or changed permissions can leave gaps. Request Report to check coverage. Keep the existing sandbox restrictions and review hooks as usual.
+
 ## What is never logged
 
-Prompts, responses, tool input and output, command arguments, error messages, paths and transcripts. Of the tool input only the skill name is read. IDs and names that do not look like plain labels, or that look like secrets, are dropped.
+Prompts, responses, tool input and output, command arguments, error messages, paths and transcripts. For Codex invocation capture only validated structured metadata from a dedicated signal is retained. IDs and names that do not look like plain labels, or that look like secrets, are dropped.
 
 ## Limitations
 
@@ -220,5 +226,5 @@ Prompts, responses, tool input and output, command arguments, error messages, pa
 - **Line order is not event order.** Do not derive fine-grained timings from `observed_at`.
 - **Overhead.** Each event starts one PowerShell process (under 1 second of background work on the test machine).
 - **Cost is not recorded** by either runtime's hooks, and nothing is estimated.
-- **Codex CLI.** The interactive test observed `Stop` after the turn finished. Authenticated providers, subagent hooks, hook reloading and abrupt shutdown remain unverified. Codex cannot attribute recorded events to skills. In a bare repository Codex is skipped.
+- **Codex CLI.** The interactive test observed `Stop` after the turn finished. Authenticated providers, subagent hooks, hook reloading and abrupt shutdown remain unverified. Native hooks alone cannot attribute a turn to a skill. In a bare repository Codex is skipped.
 - If the Codex project already declares `[hooks]` in `.codex/config.toml`, Codex loads both sources and warns about it.

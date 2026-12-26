@@ -358,3 +358,32 @@ Con `codex -c windows.sandbox=<motor> sandbox --include-managed-config --permiss
 | `mxc` | Permitida | `UnauthorizedAccessException` | Salida 0, sin salida ni ID |
 
 El agente de la nueva sesión comprobó el soporte mediante `Get-Command`. Esa comprobación no reconoció `Invocation`, que el script procesa mediante `$args`. Las llamadas directas al protocolo comprobado separaron esa detección de la barrera de escritura compartida por ambos motores. Los hooks confiados conservaron los registros v1. El informe del worktree vinculado resolvió el mismo Git común que la raíz y salió con 0. Pasó de 92 a 117 hooks v1 sin atribuir, con 0 invocaciones v2 y 0 ejecuciones vinculadas. Mantuvo T01 completada y T02 pendiente en la vista vigente. La trazabilidad v2 sigue bloqueada con el perfil comprobado.
+
+## T13 · Señales de Codex con workspace-write
+
+El 26 de diciembre de 2026 probé la corrección sobre `d4ca5068e9260cfe6c29ec6f1f946ed658899cb7` en Windows, con PowerShell 5.1 y Codex CLI 0.180.0. El SHA-256 LF de `Observe.ps1` es `e04474ecadc40e6c22b4ef0711ce95c822e9cffae415eb1eb5a38d6392763238`. Las 15 skills consultan la cabecera del escritor para identificar sus argumentos posicionales. La vía directa de `-Invocation` se conserva para Claude Code y para versiones anteriores que la admitan.
+
+### Transporte y controles de integridad
+
+La llamada de Codex con `-Signal` valida la señal y calcula las huellas en el sandbox. Devuelve un recibo con identificadores y huellas. El hook asíncrono `PostToolUse` comprueba la línea dedicada al escritor instalado, la correspondencia del recibo, las exclusiones y la configuración antes de registrar los campos admitidos en el Git común. El hook conserva el evento v1, no ejecuta texto de la señal ni abre las rutas de archivos que contiene. La huella que asocia recibo y solicitud sirve para cotejar los datos. El límite de confianza sigue siendo el hook local que la persona revisa y habilita.
+
+En una versión intermedia de esta corrección, PowerShell agrupaba varias líneas del mismo segmento JSONL en un único objeto. Se observó pérdida de actividad y falló el control de dos inicios concurrentes. Corregí el recorrido con `ReadLine` y la apertura para lectura simultánea con escritura o rotación. Reinicié el control completo con la revisión corregida.
+
+En otro Git desechable, un inicio desde la raíz y una actividad desde un worktree vinculado conservaron dos identidades de origen dentro de la invocación `bd3055dd0e4f4979a02953baa3521328`. El marcador `off.codex` del segundo worktree impidió enviar una señal y persistir otra ya proyectada. La raíz conservó el cierre `partial`. La prueba usó los procesos PowerShell del emisor y del hook con entradas sintéticas.
+
+### Codex CLI con proveedor de respuestas simulado
+
+En un Git y perfil temporales, ejecuté `codex exec -c windows.sandbox=<motor> -s workspace-write --json` con un proveedor de respuestas de prueba en loopback. El perfil limitó la prueba al comando asíncrono de `PostToolUse` revisado para esa copia. El cliente entregó el comando PowerShell en `tool_input.command`, `tool_name` igual a `Bash` y la salida estándar en `tool_response`. El proveedor indicó seis llamadas al escritor más una escritura de `requirements.md` en la copia de prueba. La prueba partió de los bytes LF de `aisy-specify-feature` con SHA-256 `0a2d1df794dbc7020be355b19ec2c710a07ede69c182745b36e5ab2ecc7d41d2`.
+
+| Motor solicitado | Invocación | Plan de prueba | Hooks v1 | Eventos v2 | Informe |
+|---|---|---|---:|---:|---|
+| `unelevated` | `71a53d7b179c4aac944db62d79b1d028` | `20261226-t13-74a1ee78` | 7 | 6 | `completed`, `verified` |
+| `mxc` | `ef3a824786b84148a478428c6e7a0975` | `20261226-t13-3c64d71e` | 7 | 6 | `completed`, `verified` |
+
+En ambos casos, comprobé la secuencia `start`, `selection`, `baseline`, `artifact`, `delivery` y `end`. La línea base registró la ausencia del documento y su huella posterior coincidió con los bytes escritos, `4bfc3ff388ed443b361b83774f010041c7c418095663f4424c481e94727b314b`. `powershell -NoProfile -ExecutionPolicy RemoteSigned -File .git/aisy/observability/Set-Observability.ps1 -Action Report` terminó con 0 y distinguió las dos entregas con la misma huella de skill.
+
+El recibo no acredita la persistencia. El emisor espera brevemente a que el inicio o la evidencia necesaria sean visibles, con un límite de espera de 1,2 s. Un hook ausente, tardío o cancelado puede dejar un registro incompleto. El alcance de esta prueba es el transporte real con comandos programados. T11 comprueba el uso de las instrucciones por las tres skills con proveedor autenticado. La prueba real de Claude Code corresponde a [#111](https://github.com/charlstown/my-aisy-toolkit/issues/111).
+
+### Regresión en Windows
+
+Con los comandos de T10, `verify-execution-record.ps1`, `verify-aisy-install-matrix.ps1` y `verify-aisy-prefix.ps1` terminaron con 0. Se verificaron el contrato v1, los 59 destinos y combinaciones de instalación, la oferta de activación y los prefijos de las 15 skills. Las nuevas pruebas en `verify-observability.ps1` comprueban que el emisor no crea logs, la evidencia anterior a la escritura, el rechazo de comandos ajenos y recibos alterados, exclusiones, cambios de configuración y deduplicación a través de segmentos rotados. La pasada completa de `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-observability.ps1` finalizó con 76/76 controles aprobados y salida 0, incluidos los dos nuevos casos del transporte y los pines publicados.

@@ -8,6 +8,8 @@ Fetch and follow the observability setup instructions at https://raw.githubuserc
 
 The toolkit installer can offer to run this guide on a first installation. Activation requires an explicit yes or a direct request to enable it. You can also ask to enable it later from a new session. Schema, queries and limitations are in the [observability README](https://github.com/charlstown/my-aisy-toolkit/blob/main/ai-toolkit/observability/README.md).
 
+In Windows Codex sessions, update the skills and the installed writer together to capture invocations under `workspace-write`. The skills use `-Signal` to validate each event inside the sandbox. The existing trusted `PostToolUse` hook checks that dedicated command and receipt before storing metadata. No extra writable directories or permission changes are needed. Missing trust, a lost asynchronous hook or an incompatible shell can leave gaps. An invocation ID in the receipt identifies the attempt. Confirm actual capture with Report.
+
 Native hooks were tested in interactive Codex CLI 0.174.0 with a simulated local provider and a temporary profile. Authenticated providers, subagent hooks, hook reloading and abrupt shutdown remain unverified. In real sessions (Claude Code 2.1.346 and Codex CLI, version not recorded; Git 2.52, `post-checkout` file route) a worktree made with `git worktree add` without Enable recorded events for both runtimes, with the current hooks and writer. Not verified: the Git config route of Git 2.54 or later, whether Codex asks to approve the hooks again in the new worktree, and Claude Code's trust dialog there.
 
 ---
@@ -74,7 +76,7 @@ Both SHA-256 values must match (case does not matter):
 | File | SHA-256 |
 |---|---|
 | `Set-Observability.ps1` | `472d1e61ab5d4594078602d497a58c5bc412cf051d0755d2c3a3a308d9324a16` |
-| `Observe.ps1` | `d004ba44e097006a48e647a667de9d588b629be40a0fab5370e33a20045847c0` |
+| `Observe.ps1` | `e04474ecadc40e6c22b4ef0711ce95c822e9cffae415eb1eb5a38d6392763238` |
 
 If a download fails or a hash differs, report the method and the cause and stop. Run nothing.
 
