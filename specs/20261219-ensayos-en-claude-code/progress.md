@@ -41,3 +41,16 @@ Resumen: Actualizados Testing Strategy, ADR-019 y el contrato del registro. Prod
 Evidencia: [T06](plan.md)
 
 ## Lotes
+
+### Lote 1
+
+Tareas: T01, T02, T03, T04, T05, T06
+Base: fdac9f115ccf4366885816776406f77225972906
+Ciclo: 1
+Estado: pending
+
+#### Ronda 1
+
+Punta: 557f640ebd557e921fb14c1c9d4e2e5e41eaac0c
+Requisitos: 0d5b877b266d64c59054cb2ba453ddb057982b37
+Resultado: in_progress
