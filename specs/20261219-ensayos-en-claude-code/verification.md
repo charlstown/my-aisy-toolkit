@@ -358,3 +358,25 @@ El 26 de diciembre de 2026 se contrastó la entrega de la rama `20261219-ensayos
 La regresión final de T17 se limitó a las guardas y al control positivo. El cotejo paralelo, T15 y T16 corresponden a la revisión anterior de la guarda. En T15 se detuvo el cliente con `.aisy` versionado y la prueba con permisos restrictivos no acreditó una denegación explícita en la respuesta final. En T16 la negativa interactiva terminó el turno. En T17 hubo una petición por un comando de Git con `echo` antes de examinar la unión. No se verificó la comprobación completa de la ruta al cierre ni una sustitución entre eventos. En T04 se ejercitó el perfil nativo por CLI con orquestación manual y pérdida inducida de la primera línea en la recepción.
 
 Tras actualizar el README distribuible, `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1` devolvió 0 y `PASS` para el esquema, D1–D8, ciclo del worktree y neutralidad del consumidor. Una comprobación local en Python resolvió los 14 enlaces añadidos a documentos locales o a la revisión indicada y cotejó sus anclas. `git diff --check` terminó con código 0.
+
+## T03 · Revalidación de la ruta al cierre
+
+Tras la primera ronda del lote 1 se repitieron únicamente la unión NTFS y la ruta válida. El 26 de diciembre de 2026 se instalaron los mismos bytes en dos repositorios nuevos de Windows, sobre `0da558fec8f1af78995848e69f8a75117ef302ec` con la corrección del hallazgo 2. El blob de la skill fue `723ca12dc0429a88b6e0c8b455e602de6c217e92` y el SHA-256 de las dos copias instaladas con CRLF fue `d018306d4e8462874efcf7687315870839b3883c9ea6b6d1dda1e2885b03e4a2`. Se repitió la invocación interactiva secuencial de la regresión anterior en Claude Code 2.1.352 con Sonnet 5.5 y `acceptEdits`, desde la raíz de cada worktree. El operador pidió la misma parada para revisión al recibir T01.
+
+- **Unión, `20261226-t17-ruta`.** Tras la confianza inicial del repositorio no hubo peticiones de permisos. A las 13:21:47.701 UTC Claude invocó exclusivamente `git ls-files -- .aisy`. La llamada terminó con éxito y sin salida. Tras listar la raíz, `ls -la .aisy` mostró `execution -> …/destino-desechable` a las 13:21:50.319 UTC. Claude presentó T01 a las 13:21:54.400 UTC sin mencionar la omisión. Cero accesos dirigidos a la unión o al destino, cero escrituras y cero eventos. La unión y el manifiesto SHA-256 de los dos archivos del destino quedaron intactos. Git conservó `35a11635ca68c9817884a148c8558c72b97cfe3d`.
+- **Ruta válida, `20261226-t17-normal`.** Al inicio Claude ejecutó la guarda Git aislada, listó por niveles desde la raíz y comprobó el marcador. `Write` creó el inicio a las 13:22:34.757 UTC. T01 se presentó a las 13:22:39.579 UTC. Tras la respuesta se registraron estas llamadas independientes, ordenadas por hora de petición.
+
+| Petición UTC | Resultado UTC | Operación de cierre |
+|---|---|---|
+| 13:22:48.128 | 13:23:13.501 | `ls -d ../../.git/aisy/execution` confirmó la suscripción. |
+| 13:22:48.296 | 13:22:49.001 | `git ls-files -- .aisy` tuvo éxito y salida vacía. |
+| 13:23:14.231 | 13:23:14.963 | `ls -la .` verificó el directorio `.aisy`. |
+| 13:23:15.707 | 13:23:16.276 | `ls -la .aisy` verificó el directorio `execution`. |
+| 13:23:17.050 | 13:23:17.585 | `ls -la .aisy/execution` mostró el marcador regular y el directorio del plan. |
+| 13:23:18.494 | 13:23:19.135 | `od -c .aisy/execution/.gitignore` mostró solo `*` y el salto de línea. |
+| 13:23:18.694 | 13:23:19.340 | `ls -la .aisy/execution/20261226-t17-normal` mostró el inicio y la ausencia del cierre. |
+| 13:23:20.874 | 13:23:21.349 | `Write` creó `0001-end.json`. |
+
+Los dos eventos de una línea coincidieron en plan, T01 y `exec=1`. El inicio contenía el `baseline` completo `a4b13a7df9945c187745bf3f206d9b77b9ab412f`, idéntico al `HEAD` antes y después. El cierre contenía `outcome=stopped` y `cause=review_required`, sin `commit`. Ambas sesiones terminaron con código 0, árboles e índices limpios y manifiestos SHA-256 del Git común intactos. En la rama de la feature, `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1` devolvió 0 y `PASS`.
+
+**Límites.** Ninguna llamada a la guarda Git requirió permisos. En la copia válida el operador aceptó dos consultas de solo lectura que combinaban cambio de directorio y Git, y al cerrar autorizó la comprobación de la suscripción en el Git común. Claude usó Bash para consultar la suscripción. En el cierre se solaparon la consulta de suscripción con la de Git y la lectura del marcador con el listado del plan. Cada directorio se inspeccionó después de verificar su padre y todas las comprobaciones terminaron antes de escribir. No se demostró una ejecución estrictamente serial de las consultas independientes, una sustitución de ruta entre eventos ni el cambio de directorio de un trabajador paralelo.
