@@ -387,3 +387,33 @@ El recibo no acredita la persistencia. El emisor espera brevemente a que el inic
 ### Regresión en Windows
 
 Con los comandos de T10, `verify-execution-record.ps1`, `verify-aisy-install-matrix.ps1` y `verify-aisy-prefix.ps1` terminaron con 0. Se verificaron el contrato v1, los 59 destinos y combinaciones de instalación, la oferta de activación y los prefijos de las 15 skills. Las nuevas pruebas en `verify-observability.ps1` comprueban que el emisor no crea logs, la evidencia anterior a la escritura, el rechazo de comandos ajenos y recibos alterados, exclusiones, cambios de configuración y deduplicación a través de segmentos rotados. La pasada completa de `powershell -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-observability.ps1` finalizó con 76/76 controles aprobados y salida 0, incluidos los dos nuevos casos del transporte y los pines publicados.
+
+## T11 · Flujo autenticado de Codex tras T13
+
+El 26 de diciembre de 2026 repetí el flujo de las tres skills sobre `790d1ef914a54a44206ba3c2cf79524b4269aa2f`. Usé Codex CLI 0.180.0 autenticado mediante `codex app-server --listen stdio://` en Windows, con PowerShell 5.1 y Git 2.52.0.windows.1. Comprobé en el contexto de la sesión `workspace-write`, aprobación `on-request`, red desactivada para los comandos y ninguna raíz de escritura añadida. El perfil temporal tenía configurado `unelevated`. El cliente no pidió permisos durante las tres invocaciones.
+
+### Preparación y consentimiento
+
+Reutilicé el clon sin remotos del bootstrap y su perfil temporal con los hooks ya aceptados. La [prueba de instalación, consentimiento y actualización](#instalación-consentimiento-y-actualización) sigue siendo la evidencia de SC-005. Con `git diff --name-only cb4aa97 HEAD -- setup-ai.md catalog.yaml ai-toolkit/agents ai-toolkit/instructions ai-toolkit/observability/Set-Observability.ps1` verifiqué que esos archivos permanecen iguales. La guía de activación incorpora la instrucción del transporte y el nuevo pin. El bloque gestionado conserva el comentario de activación posterior. No repetí los diálogos de instalación.
+
+En la copia desechable confirmé que las 13 skills instaladas y los dos scripts coincidían con los blobs de `cb4aa97`. Para la prueba actualicé las copias con los bytes LF de `git show 790d1ef:<ruta>` en lugar de descargar desde la rama pública. Validé los pines de la guía por SHA-256, `e04474ecadc40e6c22b4ef0711ce95c822e9cffae415eb1eb5a38d6392763238` para el escritor y `472d1e61ab5d4594078602d497a58c5bc412cf051d0755d2c3a3a308d9324a16` para el gestor. El clon registró las skills en `89ab2610ae6ae602e7abab3ac70768db06f3137c`. Configuración local, hooks y `AGENTS.md` conservaron sus bytes. Antes del ensayo había cero señales v2.
+
+### Invocaciones y entrega parcial
+
+En tres turnos del mismo hilo invoqué las skills instaladas mediante la selección nativa del cliente. El operador recordó seguir el protocolo opcional en llamadas literales independientes de una línea, sin solicitar permisos para la captura. La implementación se detuvo por petición expresa después de registrar T01. Las llamadas al escritor procedieron del cliente. El operador no insertó eventos ni completó datos ausentes.
+
+| Skill | ID de invocación | SHA-256 de la skill instalada | Resultado del informe |
+|---|---|---|---|
+| `aisy-specify-feature` | `43b1e10639274ae59c90698618b3fb99` | `0a2d1df794dbc7020be355b19ec2c710a07ede69c182745b36e5ab2ecc7d41d2` | `completed`, `verified` |
+| `aisy-plan-feature` | `2e9bb175282844e5a0d7ee9ed5de55f1` | `57f1212c4964d65545622265fe8bbfbcbebb5f993cd9db540935cb217ed1a3d6` | `completed`, `verified` |
+| `aisy-implement-feature` | `4b5f8aab34e34fc7a5943658b2d03e75` | `850d9becde05d46a3de3dd63d3b9d28348d54afb4a3fa47458e4c957ee6bd50d` | `partial`, `verified` |
+
+Las dos primeras invocaciones produjeron cada una `start`, `selection`, `baseline`, `artifact`, `delivery` y `end`. La línea base registró la ausencia del documento de destino. Las huellas de los artefactos coincidieron con los bytes de `specs/20261226-entrega-faro/requirements.md` (`42538e2df65d2785d09dfa564cdbf24b1ae2d76dfbe5d4dabdfdf6ae4728f6f4`) y del plan inicial (`c10fc37f882d4cb782f8a7e657515e97a75105f19525a3c44455f722c8144281`). Ambos archivos coinciden byte a byte con los del commit de importación `68803c0` en el worktree de prueba.
+
+La implementación emitió `start`, `selection`, `task`, `artifact` y `end`. El inicio y el cierre corresponden al clon principal. La tarea y su artefacto comparten la identidad del worktree vinculado. Tras la adopción en `54afb60`, el agente de código creó `faro.txt` y el escritor registró T01 en `ff59370dd7d933a7db6344d857f7ac08de20debe`. El campo `commit` coincide con esa punta y la huella del plan actualizado es `ac2184e003c5f14e7ded86188613535c8ce3da07206d3c68c5db6f4830f98ba7`. Con `git diff-tree --name-only -r --no-commit-id HEAD` confirmé que solo cambiaron `faro.txt`, el plan y el progreso. La comparación binaria confirmó los 17 bytes de «Faro de invierno» con LF final y que el README de cada copia conservó sus bytes previos (CRLF en la raíz y LF en el worktree). El worktree terminó limpio con T01 completada y T02 pendiente, sin revisión ni publicación.
+
+### Contraste y límites
+
+Desde la raíz, `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File .git/aisy/observability/Set-Observability.ps1 -Action Report` salió con 0. Mostró 3/3 invocaciones con huella, 2/3 finalizadas, ninguna con desenlace desconocido y la cadena de actividades por invocación, incluida la tarea T01. La vista vigente de Faro mostró T01 completada y T02 pendiente. La aprobación de lote quedó sin denominador. La suscripción independiente de ejecución v1 estaba ausente y el informe mostró 0 de 0 ejecuciones vinculadas.
+
+El cotejo independiente con Python y Git terminó con 0. Comprobó las tres huellas de skill contra los blobs, los tres resultados contra el informe y la evidencia de archivos y commits contra los JSONL. Encontró 17 señales v2 con `signal_id` distintos. Los registros no incluyeron campos de texto de conversación, rutas de archivos, comandos ni entradas o salidas de herramientas. El cliente realizó 20 llamadas a `-Signal`. Las tres que usaron etiquetas de agente con barras carecieron de registros v2, en consonancia con la validación de identificadores. El informe mantuvo sin atribuir los 250 hooks v1 del periodo del clon, incluidos los de las pruebas anteriores. No se verificaron métricas por agente ni la captura autenticada con MXC. La comprobación de observabilidad en Claude Code sigue pendiente en [#111](https://github.com/charlstown/my-aisy-toolkit/issues/111).
