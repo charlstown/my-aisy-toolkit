@@ -28,4 +28,10 @@ Estado: x
 Resumen: Se cotejaron cuatro despachos nativos de juez y cuatro recepciones de Claude en tres repositorios. Aprobación inicial, corrección con segunda revisión completa y rechazo del informe truncado.
 Evidencia: [T04](plan.md)
 
+### T05
+
+Estado: x
+Resumen: Se publicaron y verificaron los tres resultados en #90 y su enlace desde #106, con el registro en un apartado separado. Ambos issues conservaron su estado.
+Evidencia: [T05](plan.md)
+
 ## Lotes
