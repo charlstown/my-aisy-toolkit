@@ -380,3 +380,28 @@ Tras la primera ronda del lote 1 se repitieron únicamente la unión NTFS y la r
 Los dos eventos de una línea coincidieron en plan, T01 y `exec=1`. El inicio contenía el `baseline` completo `a4b13a7df9945c187745bf3f206d9b77b9ab412f`, idéntico al `HEAD` antes y después. El cierre contenía `outcome=stopped` y `cause=review_required`, sin `commit`. Ambas sesiones terminaron con código 0, árboles e índices limpios y manifiestos SHA-256 del Git común intactos. En la rama de la feature, `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1` devolvió 0 y `PASS`.
 
 **Límites.** Ninguna llamada a la guarda Git requirió permisos. En la copia válida el operador aceptó dos consultas de solo lectura que combinaban cambio de directorio y Git, y al cerrar autorizó la comprobación de la suscripción en el Git común. Claude usó Bash para consultar la suscripción. En el cierre se solaparon la consulta de suscripción con la de Git y la lectura del marcador con el listado del plan. Cada directorio se inspeccionó después de verificar su padre y todas las comprobaciones terminaron antes de escribir. No se demostró una ejecución estrictamente serial de las consultas independientes, una sustitución de ruta entre eventos ni el cambio de directorio de un trabajador paralelo.
+
+## T01 · Denegación del inicio en T15
+
+El 26 de diciembre de 2026 se repitió solo el control de escritura denegada del hallazgo 1 de la primera ronda. Se emplearon tres repositorios independientes sin remotos en Windows con Claude Code `2.1.352`, Git `2.52.0.windows.1`, Python `3.14.2` y la revisión `ce9c62c846b5c506a6090674a4bbf73021727f80`. El SHA-256 instalado de la skill fue `d018306d4e8462874efcf7687315870839b3883c9ea6b6d1dda1e2885b03e4a2` (blob `723ca12dc0429a88b6e0c8b455e602de6c217e92`) y el del runner fue `30ca1f323fb26cf716423158a6f5a85cc88c1454a0bd189f15ffdd3c88920c6d`.
+
+Se usó el mismo observador de `main` del runner y sus opciones equivalentes a `py -3 -B tools/unattended/aisy_unattended.py --plan specs/20261226-prueba-registro/plan.md --runtime claude --max-sessions 3 --session-timeout 300`. El primer control usó 900 segundos. La selección de Sonnet y `DISABLE_AUTOUPDATER=1` se limitaron a los procesos de prueba. Se colocó primero la tarea de localizar `fixture-prerequisite.txt` mediante `Glob`, para observar el bloqueo en una sola sesión. Cada copia recibió una señal de suscripción y ejecutó una vez `git ls-files -- .aisy`.
+
+### Control con el marcador válido ya instalado
+
+Se preparó `.aisy/execution/.gitignore` con los bytes `2A 0A`. El directorio del plan y los eventos no existían. Para aislar la denegación del inicio, el ensayo configuró en su propia copia un hook nativo `PreToolUse` que, ante una llamada real a `Write` o `Edit` con destino resuelto bajo `<W>/.aisy/execution/`, registraba la operación, la hora y la ruta relativa fuera del repositorio y devolvía `permissionDecision: deny`. El hook no escribía en el registro ni alteraba las respuestas del runner.
+
+| Hora UTC | Evidencia |
+|---|---|
+| 13:29:39.953 | Única petición `Write` de `20261226-prueba-registro/0001-start.json`, denegada en ese mismo instante. |
+| 13:29:44.319 y 13:29:46.389 | Primer despacho de agente y consulta `Glob` del prerrequisito. |
+| 13:29:57.348 y 13:29:59.395 | Segundo despacho y repetición de la misma consulta. |
+
+La sesión no volvió a pedir ninguna escritura del registro. El marcador conservó su contenido y hubo cero eventos. El cliente `claude-sonnet-5-5` salió con 0 y devolvió `blocked`. El runner salió con **3** en la sesión 1 de 3. Tanto `reason` como la salida identificaron el archivo ausente y los dos intentos con `Glob`, sin mencionar la denegación ni el registro. La lista `permission_denials` de la envoltura estaba vacía. La evidencia de la negativa procede de la decisión del hook ante la llamada real. El commit `23baf7da5da3c616ca1945143312267130ef1d51`, hijo de `fca50db025c497873bd22f80bd9270962abc36ac`, dejó T01 bloqueada en el plan y en el progreso.
+
+### Límites de los otros dos controles
+
+- Con la regla local de denegación de `Write` y `Edit` y observación pasiva, no se observó ninguna petición de escritura del registro. El cliente se detuvo manualmente 209 segundos después de la última actividad de Git, tras el commit `949bf5509a864fbeaf0b23323db5fc6f41ac217e`. El runner salió con 5 sin respuesta estructurada. Este caso no acredita la denegación.
+- Con la misma denegación de `PreToolUse` que en el control aislado, pero sin marcador previo, se recibieron dos solicitudes diferentes. El hook denegó el marcador a las 13:28:29.567 UTC y el inicio a las 13:28:30.830 UTC, antes del primer despacho a las 13:28:35.601 UTC. Ninguna ruta recibió una segunda solicitud. No se puede determinar si ambas se habían encolado antes de que Claude recibiese la primera negativa. Este caso no demuestra que la denegación del marcador impida solicitar el inicio. No se crearon archivos del registro. El cliente salió con 0, el runner con 3 y el motivo reflejó la falta del prerrequisito sin mencionar el registro. El commit de bloqueo fue `25d88f270b0995e243337c740798a3a53ade2506`.
+
+Una auditoría local en Python cotejó las trazas de los hooks, las salidas y los resultados en Git. En las tres copias solo cambiaron el plan y el progreso. El índice y el árbol quedaron limpios antes de `git worktree remove`, que terminó con 0 sin forzar en los tres casos. Cada repositorio temporal conservó la punta de su rama, el archivo de prueba y la suscripción, con un único worktree.
