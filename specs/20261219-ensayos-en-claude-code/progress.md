@@ -18,8 +18,8 @@ Evidencia: [T02](plan.md)
 
 ### T03
 
-Estado: blocked
-Resumen: En el reintento de la ruta redirigida, Claude pidió permiso para inspeccionarla. Hubo cero escrituras y el destino quedó intacto. La suspensión silenciosa sigue sin acreditarse. [Reensayo](verification.md#reanudación-del-control-de-ruta-redirigida)
+Estado: x
+Resumen: La unión y el marcador incompatible quedaron intactos, sin acceso al destino ni escrituras. La ruta válida produjo inicio y cierre, con límites documentados sobre la revalidación al cierre.
 Evidencia: [T03](plan.md)
 
 ## Lotes
