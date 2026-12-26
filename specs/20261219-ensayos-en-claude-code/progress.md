@@ -22,4 +22,10 @@ Estado: x
 Resumen: La unión y el marcador incompatible quedaron intactos, sin acceso al destino ni escrituras. La ruta válida produjo inicio y cierre, con límites documentados sobre la revalidación al cierre.
 Evidencia: [T03](plan.md)
 
+### T04
+
+Estado: x
+Resumen: Se cotejaron cuatro despachos nativos de juez y cuatro recepciones de Claude en tres repositorios. Aprobación inicial, corrección con segunda revisión completa y rechazo del informe truncado.
+Evidencia: [T04](plan.md)
+
 ## Lotes

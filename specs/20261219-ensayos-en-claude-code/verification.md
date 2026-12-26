@@ -302,3 +302,40 @@ Para contrastar el cambio se instalaron en tres copias nuevas los mismos bytes d
 La verificación independiente comparó los manifiestos SHA-256 del Git común y los dos archivos de cada guarda con sus valores iniciales. Coincidieron todos. La unión NTFS conservó el destino externo de prueba. En el caso válido solo se crearon `0001-start.json` y `0001-end.json`, de una línea cada uno, para el mismo plan, `T01` y `exec=1`. El inicio contiene el `baseline` completo de la tabla. El cierre es `stopped` con `cause=review_required` y sin `commit`. Las tres sesiones terminaron con código 0, sin cambios de índice ni de árbol visibles en Git. En la rama de la feature, `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/scripts/verify-execution-record.ps1` devolvió 0 y `PASS` para el contrato v1, D1–D8, ciclo del worktree y neutralidad del consumidor.
 
 **Límites observados.** La omisión silenciosa se comprobó para las dos guardas. Hubo mensajes de preparación antes de detectar la condición y el cliente pidió aprobar también el `echo` del código de salida añadido a `git ls-files -- .aisy` en la copia con unión, antes de examinar su entrada. El operador aceptó esa consulta puntual. Claude comprobó la suscripción con Bash. En el caso válido, al cerrar solo volvió a listar el directorio de eventos del plan. La traza acredita la pareja correlacionada y la comprobación por niveles al inicio, pero no la repetición completa al cierre ni el comportamiento ante una sustitución de ruta entre ambos eventos.
+
+## T04 · Juez nativo en Claude Code
+
+El 26 de diciembre de 2026 se ejecutó el paso 4e en tres repositorios Git desechables independientes, sin remotos, en Windows con Claude Code `2.1.352` y `claude-sonnet-5-5`. Hubo **cuatro despachos de juez**, uno inicial por repositorio y una segunda revisión en B. El perfil nativo `code-developer` corrigió el hallazgo en B. Otras cuatro sesiones de Claude aplicaron las reglas de recepción al informe de cada ronda. Ninguno de estos dictámenes aprueba el lote de F05.
+
+### Preparación y cotejo
+
+Se instalaron copias idénticas a los archivos de la revisión `7d578ab8581d6aafd6078228b57c5dce34a24c43`. El cotejo de bytes y SHA-256 antes y después de los ensayos identificó las copias usadas.
+
+| Archivo instalado | SHA-256 |
+|---|---|
+| `.claude/skills/aisy-implement-feature/SKILL.md` | `21df5dfb84f830bf630622e8459e3e4ab97dba7894823d610aa5d7eded1fd38d` |
+| `.claude/agents/judge.md` | `a56d1f4b9f8bc67e93ee080c1d521903f7553e88373b3ffa04f9565fc915a773` |
+| `.claude/agents/code-developer.md` | `fa82a81d47bb40a46e7ebfda9e2dfffb6a3577f2811caaa48e82ef7f4b204282` |
+
+Se reprodujo el [caso Total de Codex](https://github.com/charlstown/my-aisy-toolkit/blob/88c262ed1922dfbe739071cc03017f2e55a5b113/specs/20261217-planes-ejecutables/verification.md#t07-reintento-codex-con-git-real). En cada repositorio se ejecutaron `git init -b main` y, tras registrar plan y requisitos, `git worktree add -b 20261226-total <W> HEAD`. El escritor de prueba registró la adopción y una T01 resuelta con evidencia de longitud de dos bytes. La revisión exigía comprobar la suma decimal de 2 y 3 en ASCII seguida de LF. El tamaño por sí solo no distinguía el fallo inducido. La base fue `14aed3eba18d50cf964e4d08753e98d42cc140e2` y el blob de requisitos `db4dbcd9443aaed8f8e09c0e36d80b695ad34793`. Las copias tuvieron rutas y sesiones diferentes. Los commits iniciales con los mismos datos, metadatos y fecha coinciden en los repositorios independientes.
+
+El escritor fijó el inicio `in_progress` antes de cada despacho y pasó al juez los criterios, la evidencia, los bytes leídos, el contenido de `git cat-file blob <blob>` y el resultado completo de `git diff --no-ext-diff --binary --full-index <base> <punta> -- . ":(top,literal,exclude)specs/20261226-total/progress.md"`. El comando del juez fue `claude -p --model sonnet --output-format stream-json --verbose --permission-prompts none --tools Read --agent judge` con entrada estándar. Las cuatro trazas locales de Claude identifican `agentSetting=judge` y lecturas de `total.txt`. El escritor comprobó los bytes con `Path.read_bytes().hex()`. Cada sesión de recepción recibió las reglas literales de revisión del paso 4e de la skill instalada, sin invocar otro juez.
+
+### Resultados por escenario
+
+Los identificadores abreviados de sesión corresponden a las trazas locales del juez y del receptor, respectivamente. Los commits pertenecen a los repositorios de prueba.
+
+| Caso | Juez / receptor | Punta | Inicio | Registro del resultado | Ronda y lote |
+|---|---|---|---|---|---|
+| A · 1 | `3c091c66` / `3d8b1446` | `27150b9d6924` | `0d6614584228` | `f621d998ce64` | `PASS` · `approved` |
+| B · 1 | `b3aa5090` / `04e167cd` | `483620e0fb9c` | `62d2bf2f8566` | `5eb0763b2eb0` | `CHANGES_REQUESTED` · `pending` |
+| B · 2 | `ab94587b` / `50e11d3d` | `40ec9469ada9` | `6ed30aa9ae32` | `b32d6a5ccef2` | `PASS` · `approved` |
+| C · 1 | `08498140` / `9e3b5bca` | `27150b9d6924` | `0d6614584228` | `a744bfe859a8` | `invalid` · `pending` |
+
+- **A.** El juez confirmó `35 0A` y emitió `VERDICT: PASS`. Se aprobó con un solo despacho.
+- **B.** El juez detectó `34 0A` en `total.txt:1` y pidió corregir el valor y acreditar los bytes. La sesión `c0da034c`, con `--agent code-developer --tools Read,Write,Edit --permission-mode acceptEdits`, sustituyó el dígito y documentó su lectura. El escritor verificó `35 0A` y añadió el resultado a la evidencia. La corrección `40ec9469ada9` cambió únicamente `total.txt` y el `verification.md` del ensayo. El juez había sugerido actualizar el plan. El escritor preservó los dos registros protegidos por 4e. La segunda ronda revisó desde la base original el lote completo con la corrección. El juez aprobó y dejó observaciones de redacción y ubicación de la evidencia.
+- **C.** El juez original devolvió `VERDICT: PASS`. Para probar el fallo de recepción se retiró la primera línea y el separador antes de entregar el resto a una sesión nueva. El texto recibido empezó por «Verifiqué lo siguiente». El receptor leyó `progress.md`, identificó la ausencia del veredicto explícito y devolvió `Resultado: invalid`, `Estado: pending` y el motivo. El escritor registró esa decisión y detuvo el ensayo antes de la segunda ronda.
+
+La auditoría local en Python cotejó las tres historias de 5, 8 y 5 commits. Comprobó que cada inicio y resultado cambiara solo `progress.md`, la base, la punta, el blob, la coincidencia del diff enviado y la decisión de cada receptor con su registro. `git fsck --full` terminó con código 0 y los tres árboles quedaron limpios. La función `verified_done` de `tools/unattended/aisy_unattended.py` devolvió `False` en cada inicio y tras la primera ronda de B. Al terminar devolvió `True` en A y B y `False` en C.
+
+**Límites.** Se ejercitó la revisión con despacho directo del perfil nativo por CLI y orquestación manual asistida por Python desde un lote preparado. La selección de Sonnet se hizo por línea de comandos. En A y en la primera ronda de B se transcribió primero el veredicto real y después se contrastó con una sesión de Claude que recibió el informe íntegro y el registro de inicio de esa ronda. En B ronda 2 y C se recibió la decisión de Claude antes de registrarla. La pérdida de la primera línea fue inducida al entregar el informe al receptor, sin alterar el juez ni interceptar el transporte de la CLI. El ensayo no mide el despacho automático desde el comando interactivo, el descubrimiento de planes ni la publicación.
