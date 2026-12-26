@@ -17,6 +17,28 @@ Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active se
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
+## Optional local observability
+
+On invocation in a trusted Windows Git worktree, use `git rev-parse --path-format=absolute --git-common-dir` to locate the installed `<git-common-dir>/aisy/observability/Observe.ps1`. Require `"enabled": true` in adjacent `config.local.json`. The writer checks runtime and worktree exclusions. Never enable capture, request access for it or write logs directly. If unavailable, denied, failing or missing an ID, silently continue without capture.
+
+Check the first six lines of the installed writer for `-Signal` or `-Invocation` support (it uses `$args`, invisible to `Get-Command`). Skip capture if the installed writer lacks both switches. In Codex with `-Signal`, send each signal in order as a separate PowerShell command in its originating worktree. Use this exact single line with compact ASCII JSON and absolute paths using `/`. No variables, wrappers or other commands.
+
+```powershell
+'<json>' | powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File '<writer>' -Runtime codex -Signal
+```
+
+Replace both placeholders. Skip capture if the writer path contains a single quote. Use the start receipt's `AISY2` JSON `invocation_id`. PostToolUse persists metadata asynchronously. If the receipt is missing, silently continue without capture. For Claude Code or an older Codex writer, require `-Invocation` and send each UTF-8 JSON object via stdin to `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<writer>" -Runtime claude -Invocation` (use `-Runtime codex` for older Codex writers). Exclude conversation, secrets, arguments and tool I/O.
+
+- On entry send `{"event":"start","skill":"aisy-specify-feature","skill_file":"<absolute path of this loaded SKILL.md>"}`. Omit `skill_file` if uncertain. Keep the `<id>` from stdout (32 hex digits) across questions and retries. Start each invocation separately, including nested calls and explicit continuations after stopping, even within one turn.
+- End once from the original worktree. Only after verifying full delivery send `{"event":"end","invocation_id":"<id>","outcome":"completed","evidence":"verified"}`. Prior output, turn end and successful model, tool or agent calls alone are insufficient.
+- Otherwise use `partial` with `verified` for a verified subset, `blocked` with `stop` for an impediment or `intervention` for required human action, `abandoned` with `cancelled` only on explicit cancellation, or `unknown` without `evidence` if unresolved. Leave interrupted starts open.
+
+If available directly from the runtime, include `session_id` and `execution_id` (Codex turn ID or Claude prompt ID) on `start` and each related activity. Add `parent_id` on a nested start only for a verified calling invocation. Never infer ownership from a shared turn, timing or name.
+
+Send `{"event":"activity","invocation_id":"<id>","activity":"<category>"}` with the indicated fields per activity. For each direct call use `tool` with `tool_call_id` or `agent` with `agent_id`. Require native IDs tied to this invocation. Skip capture calls and leave uncertain links unattributed. The orchestrator sends these signals, including `plan` for activities specific to a known feature ID.
+
+Use a distinct positive integer `decision` per question in this invocation. Reuse it for `clarification` when asking, `intervention` if work must wait, `decision` for a confirmed choice and `resume` when work actually resumes after the answer. Send no question or answer text.
+
 ## Purpose
 
 Turn one or several already-existing feature descriptions (a file, a URL, a roadmap, GitHub issues, or a raw prompt) into `requirements.md` specs. This skill never interrogates the user to resolve ambiguity: it writes down what it has and evidences everything unclear in a `DEFINITION GAP` section for the user to resolve later.
@@ -123,6 +145,8 @@ The roadmap contract lives in the `roadmap` skill (`## Roadmap model`, `## Item 
 - **Older roadmap model** (no `Issue` column, or phases without a `**Status**` line): do not restructure it, add rows, promote phases or reserve IDs. Existing rows are still linked as above. Features without a row keep `roadmap_item = null`.
 - **More than one `🟢 Active` phase:** do not add rows or reserve IDs, and report it. Existing rows are still linked and updated.
 
+With capture active, send `selection` once per newly reserved `plan` (feature ID). Include the selection's `decision` number and verified positive integer `issue` when available. Defer `roadmap` until reconciliation. Skipped duplicates contribute no delivery.
+
 ### Step 3a — Read the relevant existing behavior and coverage
 
 Before dispatching writers, inspect the selected features' affected modules, relevant root specs, and existing tests and test scripts/CI configuration. Search by the behavior being changed, not only by feature names or numbered specs folders: completed feature folders may already have been deleted. Read the relevant assertions or scenarios before claiming coverage; a test filename or an old completed plan is not evidence by itself. Keep this discovery scoped to the affected behavior rather than auditing the entire suite.
@@ -132,6 +156,8 @@ While reading the root specs (`specs/product-spec.md`, `specs/tech-spec.md` and 
 For each feature, distinguish the requested change from existing behavior and identify concrete test references when available. If code or tests cannot be inspected, record that limitation; do not assume either that coverage exists or that it must be built from scratch. This is a read-only inspection, not a test execution step.
 
 ### Step 4 — Generate `requirements.md` for each selected feature (in parallel)
+
+With capture active, link each writer's `agent` activity to its own feature. Before dispatching each Step 4 writer, send `{"event":"activity","invocation_id":"<id>","activity":"baseline","plan":"<feature ID>","artifact":"requirements","artifact_file":"<absolute requirements.md path>"}` from its target worktree. Use `retry` for a repeat after failure and `iteration` for a revision during Step 4a. Keep the original baseline.
 
 Features are independent of each other — dispatch **one subagent per feature in parallel** (single message, multiple `Agent` tool calls) rather than looping sequentially. Each subagent receives:
 
@@ -281,6 +307,8 @@ Re-read the file right before editing and resolve each feature against this curr
 - After editing, count the rows in the active phase table. If there are more than 15, warn the user and suggest replanning with `{invoke aisy-roadmap}`. This warning does not block or undo anything.
 
 ### Step 5 — Summary
+
+With capture active, after Step 4a (including when skipped), re-read each new file against the selection, mandatory sections, headers, gaps and roadmap reconciliation. For each verified creation repeat its baseline signal with `"activity":"artifact"`, then send `delivery` with the same `plan` and any confirmed final `roadmap` ID. Require a matching pair per delivery counted, at least one for `partial` and all selected new features for `completed`. For a shared roadmap edit send a single `artifact` with `"artifact":"roadmap"` and the absolute `artifact_file` after verification.
 
 After Step 4a, show the user:
 

@@ -70,6 +70,30 @@ function Assert-InstructionsStep([string] $label, [string] $installer, [string] 
   }
 }
 
+function Assert-ObservabilityOffer([string] $label, [string] $installer, [string] $guideUrl) {
+  $preflight = [regex]::Matches($installer, '(?ms)^### Step 3a [^\n]+\n(?<body>.*?)(?=^(?:### Step 4 |4\. ))')
+  $offer = [regex]::Matches($installer, '(?ms)^### Step 4b [^\n]+\n(?<body>.*?)(?=^(?:### Step 5 |5\. ))')
+  $writes = [regex]::Match($installer, '(?m)^(?:### Step 4 |4\. Derive )')
+  if ($preflight.Count -ne 1 -or $offer.Count -ne 1 -or -not $writes.Success -or
+      $preflight[0].Index -ge $writes.Index -or $offer[0].Index -le $writes.Index) {
+    throw "$label must classify the installation before writing and offer observability once afterwards"
+  }
+  foreach ($literal in @('Before the first local write', 'AGENTS.md', 'config.local.json',
+      'git rev-parse --path-format=absolute --git-common-dir', 'confirmed targets only')) {
+    if (-not $preflight[0].Groups['body'].Value.Contains($literal)) { throw "$label preflight lacks '$literal'" }
+  }
+  $body = $offer[0].Groups['body'].Value
+  foreach ($literal in @('compatible first installation', 'Updates keep the existing choice',
+      'absolute-observability-path', 'You can ask me to enable it later', 'in a separate turn',
+      'Only an explicit affirmative answer', 'already confirmed runtime', $guideUrl)) {
+    if (-not $body.Contains($literal)) { throw "$label offer lacks '$literal'" }
+  }
+  if ([regex]::Matches($body, '(?m)^> [^\n]+\?$').Count -ne 1 -or
+      $body.IndexOf('Only an explicit affirmative answer') -gt $body.IndexOf($guideUrl)) {
+    throw "$label must ask one question before handing off to the activation guide"
+  }
+}
+
 try {
   foreach ($platform in @('claude', 'codex')) {
     $skillsRoot = if ($platform -eq 'claude') { '.claude/skills' } else { '.agents/skills' }
@@ -102,7 +126,8 @@ try {
     $checks++
   }
 
-  Assert-BlockMarkers (Get-InstructionsSource)
+  $instructions = Get-InstructionsSource
+  Assert-BlockMarkers $instructions
 
   $setupText = Get-NormalizedText 'setup-ai.md'
   $claudeTemplate = Get-LauncherTemplate $setupText 'Claude'
@@ -118,7 +143,20 @@ try {
   Assert-InstructionsStep 'setup-ai.md Codex launcher template' $codexTemplate $setupStep $markerNames
   Assert-InstructionsStep 'setup-other.md' (Get-NormalizedText 'setup-other.md') '#### 4\.5 Repository instructions' $markerNames
 
+  $guideUrl = 'https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/ai-toolkit/observability/setup-observability.md'
+  Assert-ObservabilityOffer 'setup-ai.md' $bootstrap $guideUrl
+  Assert-ObservabilityOffer 'Claude launcher' $claudeTemplate $guideUrl
+  Assert-ObservabilityOffer 'Codex launcher' $codexTemplate $guideUrl
+  $instructionsBlock = Get-NormalizedText $instructions
+  $activationRequest = 'Activa la observabilidad'
+  $managedPrompt = [regex]::Match($instructionsBlock, '(?m)^<!-- [^\n]*' + $activationRequest + '[^\n]* -->$')
+  if (-not $managedPrompt.Success -or -not $managedPrompt.Value.Contains('Enable') -or
+      -not $managedPrompt.Value.Contains($guideUrl)) {
+    throw "$instructions must map the activation request to the Enable guide in a managed comment"
+  }
+
   Write-Host "OK: $checks prefixed skill installs verified across Claude/Codex, default/ui-ux, and utils; instructions source and installer steps verified."
+  Write-Host 'OK: first-install observability offer and managed activation comment verified.'
 }
 finally {
   if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }

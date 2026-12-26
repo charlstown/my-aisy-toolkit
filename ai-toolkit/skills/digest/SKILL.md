@@ -15,6 +15,23 @@ Do not change Claude Code's existing question mechanism or behavior.
 
 Detecta el idioma del mensaje inicial (o más reciente) del usuario y conduce TODA la interacción en ese idioma — cada pregunta de `AskUserQuestion`, cabecera, etiqueta y descripción de opción, y cada mensaje, síntesis o fichero generado. Estas instrucciones están escritas en español, pero eso no debe forzar la interacción a ese idioma: si el usuario escribe en inglés, pregunta y responde en inglés.
 
+## Observabilidad local opcional
+
+En Windows, desde el worktree de origen de confianza, localiza `<git-common-dir>/aisy/observability/Observe.ps1` con `git rev-parse --path-format=absolute --git-common-dir`. Exige `"enabled": true` en el `config.local.json` adyacente. El escritor comprueba runtime y exclusiones. Nunca actives la captura, pidas acceso ni escribas logs directamente. Si falta, falla o se deniega, continúa sin avisos.
+
+Lee las primeras seis líneas del escritor instalado para detectar `-Signal` o `-Invocation` (usa `$args`, invisible para `Get-Command`). Si no admite ninguno, omite la captura. En Codex con `-Signal`, emite cada señal por separado y en orden desde su worktree de origen. Usa esta línea exacta de PowerShell con JSON compacto ASCII y rutas absolutas con `/`. Omite variables y comandos adicionales.
+
+```powershell
+'<json>' | powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File '<writer>' -Runtime codex -Signal
+```
+
+Sustituye ambos marcadores. Si el escritor contiene una comilla simple en la ruta, omite la captura. Usa el `invocation_id` del recibo `AISY2` de inicio. El hook PostToolUse guarda los datos de forma asíncrona. Si falta el recibo, continúa sin captura. En Claude Code o con un escritor de Codex anterior, exige soporte de `-Invocation` y envía cada objeto JSON UTF-8 por stdin a `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<writer>" -Runtime claude -Invocation` (usa `-Runtime codex` en Codex). Excluye conversación, secretos, argumentos y entradas o salidas de herramientas.
+
+- Al invocar la skill envía `{"event":"start","skill":"aisy-digest","skill_file":"<ruta absoluta del SKILL.md cargado>"}`. Omite `skill_file` si hay dudas. Conserva el `<id>` devuelto por stdout (32 dígitos hexadecimales) entre preguntas y reintentos. Inicia por separado cada invocación y continuación explícita tras una parada, incluso en el mismo turno.
+- Señala el cumplimiento del objetivo solo tras entregar en el chat la recomendación justificada, la alternativa y las fuentes o límites de la investigación. Verifica cualquier guardado solicitado en esta invocación en la ruta acordada.
+- Cierra una vez desde el worktree de origen. Solo tras verificar la entrega completa envía `{"event":"end","invocation_id":"<id>","outcome":"completed","evidence":"goal_met"}`. Una salida antigua, el fin del turno o el éxito del modelo, herramienta o agente son insuficientes.
+- Para una parte verificada usa `partial` con `verified`, ante un impedimento `blocked` con `stop` o con `intervention` si hace falta intervención humana, y solo ante cancelación expresa `abandoned` con `cancelled`. Si falta evidencia usa `unknown` sin `evidence`. Deja abiertos los inicios interrumpidos.
+
 ## Filosofía
 
 Este skill no implementa código ni escribe specs. Es un compañero de reflexión: coge una idea todavía difusa, la afina con las preguntas justas, sale a buscar contexto real fuera de la cabeza del usuario, y vuelve con una recomendación defendible y una alternativa honesta. Si la investigación no aporta nada concluyente, se dice explícitamente — nunca se rellena con suposiciones disfrazadas de datos.

@@ -4,7 +4,7 @@
 > | **Status** | 🟢 Locked for F1.4 |
 > | **Owner** | Carlos |
 > | **Created** | 2026-08-01 |
-> | **Updated** | 2026-12-15 |
+> | **Updated** | 2026-12-26 |
 > | **Version** | v0.1 |
 
 ---
@@ -146,7 +146,9 @@ Además de estos 3 badges estáticos `flat-square`, el README incluye un cuarto 
 
 #### Observabilidad local opcional
 
-La sección **Optional local observability** aparece justo antes de **Project structure**. Explica que la función está desactivada por defecto y que, al activarla en Windows, los hooks nativos escriben JSONL en el directorio Git del repositorio. La activación cubre todo el clon, también los worktrees creados después. Para localizar los registros, la sección indica que están en `aisy/observability/logs/` bajo el directorio Git común, que la acción `Status` muestra sus rutas absolutas y que `.git` está oculto en el Explorador de Windows. Describe el alcance de las pruebas, muestra el prompt de `setup-observability.md` para activar, desactivar, eliminar o consultar el estado y enlaza `ai-toolkit/observability/README.md`, que detalla los alcances y los límites. La activación es independiente de `setup-ai`.
+La sección **Optional local observability** aparece justo antes de **Project structure**. Explica la utilidad de la captura local y sus requisitos de Windows PowerShell y Git. Indica que viene desactivada, que se ofrece en la primera instalación compatible y que las actualizaciones conservan la elección. Permite reconocer **Not now** y pedir **Enable observability** en otra sesión.
+
+La sección identifica el alcance por clon y sus worktrees, la ruta `<git-common-dir>/aisy/observability/` y cómo localizarla con `Status` en el Explorador de Windows. Explica cómo pedir un informe Markdown local de resultados y cobertura, elegir repositorios o fechas UTC y borrar los agregados conservando las fuentes. Incluye el prompt de `setup-observability.md` y enlaza `ai-toolkit/observability/README.md` para los detalles y límites de las pruebas.
 
 #### Project structure — árbol reducido
 
@@ -158,7 +160,7 @@ my-aisy-toolkit/
 │   ├── skills/
 │   ├── agents/
 │   ├── instructions/    # bloque gestionado que setup añade a AGENTS.md
-│   └── observability/   # hooks opcionales y script de activación
+│   └── observability/   # hooks opcionales, activación e informes locales
 ├── catalog.yaml
 ├── setup-ai.md
 ├── setup-other.md       # ruta experimental para otras plataformas

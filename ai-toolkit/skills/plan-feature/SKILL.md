@@ -17,6 +17,28 @@ Render each `{invoke aisy-<name>}` in a user-facing suggestion for the active se
 
 Detect the language of the user's initial (or most recent) message and conduct the ENTIRE interaction in that language — every `AskUserQuestion` prompt, header, option label and description, and every message, summary, and generated file or output. Mirror the user's language exactly and never switch to another language. These instructions are written in English, but that must NOT force the interaction into English: if the user wrote in Spanish, ask and write in Spanish; if they wrote in another language, use that one. The language of the inputs determines the language of the outputs.
 
+## Optional local observability
+
+On invocation in a trusted Windows Git worktree, use `git rev-parse --path-format=absolute --git-common-dir` to locate the installed `<git-common-dir>/aisy/observability/Observe.ps1`. Require `"enabled": true` in adjacent `config.local.json`. The writer checks runtime and worktree exclusions. Never enable capture, request access for it or write logs directly. If unavailable, denied, failing or missing an ID, silently continue without capture.
+
+Check the first six lines of the installed writer for `-Signal` or `-Invocation` support (it uses `$args`, invisible to `Get-Command`). Skip capture if the installed writer lacks both switches. In Codex with `-Signal`, send each signal in order as a separate PowerShell command in its originating worktree. Use this exact single line with compact ASCII JSON and absolute paths using `/`. No variables, wrappers or other commands.
+
+```powershell
+'<json>' | powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File '<writer>' -Runtime codex -Signal
+```
+
+Replace both placeholders. Skip capture if the writer path contains a single quote. Use the start receipt's `AISY2` JSON `invocation_id`. PostToolUse persists metadata asynchronously. If the receipt is missing, silently continue without capture. For Claude Code or an older Codex writer, require `-Invocation` and send each UTF-8 JSON object via stdin to `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "<writer>" -Runtime claude -Invocation` (use `-Runtime codex` for older Codex writers). Exclude conversation, secrets, arguments and tool I/O.
+
+- On entry send `{"event":"start","skill":"aisy-plan-feature","skill_file":"<absolute path of this loaded SKILL.md>"}`. Omit `skill_file` if uncertain. Keep the `<id>` from stdout (32 hex digits) across questions and retries. Start each invocation separately, including nested calls and explicit continuations after stopping, even within one turn.
+- End once from the original worktree. Only after verifying full delivery send `{"event":"end","invocation_id":"<id>","outcome":"completed","evidence":"verified"}`. Prior output, turn end and successful model, tool or agent calls alone are insufficient.
+- Otherwise use `partial` with `verified` for a verified subset, `blocked` with `stop` for an impediment or `intervention` for required human action, `abandoned` with `cancelled` only on explicit cancellation, or `unknown` without `evidence` if unresolved. Leave interrupted starts open.
+
+If available directly from the runtime, include `session_id` and `execution_id` (Codex turn ID or Claude prompt ID) on `start` and each related activity. Add `parent_id` on a nested start only for a verified calling invocation. Never infer ownership from a shared turn, timing or name.
+
+Send `{"event":"activity","invocation_id":"<id>","activity":"<category>"}` with the indicated fields per activity. For each direct call use `tool` with `tool_call_id` or `agent` with `agent_id`. Require native IDs tied to this invocation. Skip capture calls and leave uncertain links unattributed. The orchestrator sends these signals, including the v1 `plan` ID once resolved.
+
+Use a distinct positive integer `decision` per question in this invocation. Reuse it for `clarification` when asking, `intervention` if work must wait, `decision` for a confirmed choice and `resume` when work actually resumes after the answer. Send no question or answer text.
+
 ## Instructions
 
 Follow these steps in order. **The planner** means whoever generates the plan, as selected in Step 5.
@@ -42,6 +64,8 @@ Then derive the plan metadata from it (the requirements prevail over any earlier
 - `id`: an existing v1 plan keeps its `id`. Otherwise, if the `specs/{folder}/` name is a valid v1 ID, use it. If it is not (for example an older numbered folder such as `005-estado-fiable-...`), propose `YYYYMMDD-slug` with the date from `Created:` in the requirements and the slug rules of Steps 2–3 of `aisy-specify-feature` (transliteration, collisions, at most 40 characters), keeping the historical folder path and branch. If `Created:` is missing, ask the person for the creation date before proposing the ID.
 - Feature name: the text of the `# ` heading of `requirements.md`, with any leading feature-number prefix removed once. Keep its spaces, accents and punctuation. Derive `title` after classifying the existing plan.
 - `depends_on`: preserve an existing v1 plan's dependency list unless the user changes it. Verify each ID against existing plans before recording it. Use `[]` for a new plan with no dependencies.
+
+With capture active, send `selection` for this `plan` with the selection's `decision` number if applicable and any verified `issue` (positive integer) and `roadmap` ID from the selected requirements. Omit unknown fields. A preserved plan is never a delivery.
 
 Check whether `specs/{folder}/plan.md` already exists:
 
@@ -79,6 +103,8 @@ If you detect **1-3 critical gaps**, continue with Step 3.
 Use `AskUserQuestion` with **a single call** that groups all detected gaps (maximum 3 questions in the same call). The questions must be:
 - Concrete and closed whenever possible (predefined options + "Other")
 - Ordered from highest to lowest impact on the plan
+
+With capture active, give each gap a distinct `decision` number even in a grouped question.
 
 After receiving the user's answers, keep them in mind as additional context for the planner. Do not edit the `requirements.md`.
 
@@ -128,6 +154,8 @@ Select the first option this session supports:
 1. The `planner` subagent, if it can be invoked.
 2. Otherwise, an available general-purpose subagent that can read the repository and write files.
 3. Otherwise, generate the plan yourself in the current session.
+
+For capture, link the actual planner delegation via `agent`. Future task assignments and catalog entries are not calls. Before Step 5 dispatch or writing, send `{"event":"activity","invocation_id":"<id>","activity":"baseline","plan":"<v1 ID>","artifact":"plan","artifact_file":"<absolute plan.md path>"}` from the target worktree. Retain that baseline through all revisions, including regeneration in a historical folder.
 
 A missing `planner` never stops the run. Give the selected subagent a prompt that includes the following (when generating the plan yourself, apply the same inputs and rules):
 
@@ -274,6 +302,10 @@ If any check fails, identify the violation and correct the plan or return it to 
 Explicitly reject Cartesian case expansion without an interaction risk, repeated assertions of a unit-covered rule in integration/E2E, copied constant/configuration/document equality checks, checks that only exercise doubles, and editorial-style tests. For every proposed new test, confirm that an existing test cannot cover the behavior unchanged or with a focused extension. Apply these checks to all test tasks, including proposals inherited from older requirements.
 
 If the plan fails these checks, correct it or return concrete corrections to the planner and review the revised result. If unavailable evidence or a product decision still prevents validation, report that limitation explicitly and leave a focused discovery task or gap instead of retrying indefinitely or claiming the plan is fully validated. Do not remove required behavior to reduce the count. Do not mark tests as passed: this review validates the plan, not the implementation.
+
+With capture active, use `iteration` for each revision requested during validation, adding `task` (`Txx`) and `batch` (positive integer) when specifically identified. Reserve `retry` for repeating a failed call.
+
+For capture of `completed` or `partial`, require verified new or changed content attributable to this planner. After checking the final file, repeat its baseline signal with `"activity":"artifact"` from the same worktree. An unchanged plan proves neither outcome. Send `delivery` with `plan` and count full delivery only after all Step 5a checks pass.
 
 ### Step 6 — Confirm to the user
 

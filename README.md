@@ -138,11 +138,13 @@ Standalone skills that don't belong to any profile. Every `packs.utils` entry is
 
 ## 🔭 Optional local observability
 
-Log what your skills do (tools, durations, failures, subagents) to JSONL files inside your repo's `.git` directory, using native hooks. It is off by default, separate from the setup above, and needs no external service. Windows only for now. We tested hook capture in real Claude Code and Codex CLI sessions, including in a new worktree.
+See how skills finish and where work repeats using local observations from native hooks and verified plan activity. Capture is off by default and uses Windows PowerShell with Git. On a first compatible toolkit installation, the agent explains where the data will live and offers to enable capture. You can choose **Not now** and ask **Enable observability** in a later session. Reinstalling the toolkit keeps your observability settings.
 
-Activation covers every worktree of the clone, also those created later (the guide lists the limits). The data is in `<git-common-dir>/aisy/observability/`, with the records in `aisy/observability/logs/`, where `<git-common-dir>` is the output of `git rev-parse --path-format=absolute --git-common-dir`. The status option shows their absolute paths. `.git` is hidden in Explorer: paste a path into its address bar.
+Activation covers every worktree of the clone, also those created later (the guide lists the limits). The data is in `<git-common-dir>/aisy/observability/`, where `<git-common-dir>` is the output of `git rev-parse --path-format=absolute --git-common-dir`. The status action shows the absolute data paths. In Explorer you can paste the path into the address bar.
 
-To enable, disable, remove it or check its status, paste this into your agent:
+Ask for an **observability report** to see a local Markdown summary of retained results and coverage. You can specify other repositories or UTC dates. To remove retained aggregates, ask to **clear observability history** for the selected clone. Your original hook logs, execution records, plans and reviews are kept.
+
+To enable, disable, remove, report, clear history or check status, you can also open the guide through your agent:
 
 ```
 Fetch and follow the observability setup instructions at https://raw.githubusercontent.com/charlstown/my-aisy-toolkit/main/ai-toolkit/observability/setup-observability.md
@@ -160,7 +162,7 @@ my-aisy-toolkit/
 │   ├── skills/          # shared, literal SKILL.md sources
 │   ├── agents/          # native Claude Markdown and Codex TOML
 │   ├── instructions/    # managed block that setup adds to AGENTS.md
-│   └── observability/   # opt-in hook writer and its activation script, not installed by setup-ai
+│   └── observability/   # opt-in hook writer, installer and local reports
 ├── catalog.yaml
 ├── setup-ai.md
 ├── setup-other.md       # experimental route for other platforms
@@ -173,7 +175,7 @@ my-aisy-toolkit/
 
 **Repository instructions.** Setup also adds a managed block to the root `AGENTS.md`, between `aisy-toolkit:begin` and `aisy-toolkit:end` markers, that tells your agent what was installed and that local observability is optional. For Claude Code, `CLAUDE.md` imports it with `@AGENTS.md`. Missing files are normally created without asking. Setup asks one question, only when needed, before appending the block to an existing `AGENTS.md`, adding the import when your existing Claude instructions lack it, or changing a block that differs from the current one (overwrite it, realign it keeping your additions, or leave it). If you decline appending the block or adding the import, no instruction file is created or modified. Nothing you wrote outside the block is changed. A file that is a link or has broken markers is left alone and reported. Codex CLI only runs never read or write `CLAUDE.md`, and Codex CLI installs warn you when `AGENTS.override.md` or an `AGENTS.md` over 32 KiB may keep Codex from loading the block.
 
-**Previously installed launchers.** A global `aisy-setup-ai` launcher installed before this step existed does not manage these files. Run the prompt in [Quick Setup](#-quick-setup) again and accept the launcher to replace it.
+**Previously installed launchers.** To get the managed instructions and first-install observability offer in an older global `aisy-setup-ai` launcher, run the prompt in [Quick Setup](#-quick-setup) again and accept the launcher replacement. An existing repository installation keeps its observability settings.
 
 **Local destinations and launcher**
 
