@@ -34,4 +34,10 @@ Estado: x
 Resumen: Se publicaron y verificaron los tres resultados en #90 y su enlace desde #106, con el registro en un apartado separado. Ambos issues conservaron su estado.
 Evidencia: [T05](plan.md)
 
+### T06
+
+Estado: x
+Resumen: Actualizados Testing Strategy, ADR-019 y el contrato del registro. Producto e interfaz ya alineados. La rama carece de fila F3.7 en roadmap.md. Se documentaron los límites de los ensayos.
+Evidencia: [T06](plan.md)
+
 ## Lotes
