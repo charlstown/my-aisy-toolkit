@@ -5,9 +5,11 @@ Native hooks in Claude Code and Codex CLI write structured events to JSONL files
 | Runtime | Status |
 |---|---|
 | Claude Code | Verified on 2.1.339 with this adapter in non-interactive `claude -p` sessions (2026-12-08). Real sessions on 2.1.346, also in a new worktree, recorded events (2026-12-13). |
-| Codex CLI | Native hook capture tested on 0.174.0 in an interactive session with a simulated local provider (2026-12-08). The test used a temporary profile and the standard project and hook trust prompts. A real session in a new worktree recorded events (2026-12-13, version not recorded). The v2 transport was tested on 0.180.0 under Windows `workspace-write` with a temporary profile, a simulated local provider and a trusted asynchronous `PostToolUse` hook (2026-12-26). |
+| Codex CLI | Native hook capture tested on 0.174.0 in an interactive session with a simulated local provider (2026-12-08). The test used a temporary profile and the standard project and hook trust prompts. A real session in a new worktree recorded events (2026-12-13, version not recorded). Windows `workspace-write` on 0.180.0 recorded v2 invocations with a simulated provider on `unelevated` and `mxc`, and with an authenticated provider on `unelevated` (2026-12-26). |
 
-In the 2026-12-13 sessions (Git 2.52, `post-checkout` file route), a worktree made with `git worktree add` without `Enable` recorded events for both runtimes with the current hooks and writer. Not verified: the Git config route of Git 2.54 or later, whether Codex asks to approve the hooks again in the new worktree, and Claude Code's trust dialog there.
+The [authenticated Codex test](https://github.com/charlstown/my-aisy-toolkit/blob/70a179508d10de17257c83d628b1969114959c09/specs/20261219-observabilidad-de-las-skills/verification.md#t11--flujo-autenticado-de-codex-tras-t13) used a temporary profile with approved hooks. The operator reminded the agent to follow the signal format. Report identified the three installed skill fingerprints, two completed documents and one deliberately partial implementation. Three agent labels containing slashes were rejected. Live validation of v2 in Claude Code remains open in [#111](https://github.com/charlstown/my-aisy-toolkit/issues/111).
+
+In the 2026-12-13 sessions (Git 2.52, `post-checkout` file route), a worktree made with `git worktree add` without `Enable` recorded events for both runtimes with the hooks and writer installed at the time. The Git config route for Git 2.54 or later has CI coverage. Live agent sessions have yet to verify that route and the trust prompts in a new worktree.
 
 These versions are the reference used for testing, not a minimum. Capture requires Windows with `powershell.exe` (Windows PowerShell 5.1) and a Git repository. macOS and Linux are not supported. Outside Git there is no observability and there are no worktrees to run tasks in parallel.
 
@@ -64,6 +66,8 @@ The hook command uses `-ExecutionPolicy RemoteSigned` for its own process. It wi
 
 Ask for an **observability report** from your checkout, or run the verified `Set-Observability.ps1 -Action Report` from the [setup guide](setup-observability.md). The default report covers the current clone and its retained period. It groups observed results, rework and approvals by skill, runtime and verified skill version, and identifies missing evidence. Use `-From` and `-To` for an inclusive UTC date or timestamp range and `-Repository "C:\one|D:\two"` for multiple clones.
 
+Completion counts verified completions among invocations with known outcomes. Initial approval counts first-round passes among batches whose first round returned `PASS` or `CHANGES_REQUESTED`. Final approval counts approved batches among approved or blocked batches. Missing measurements stay separate from observed zeroes. Compare known `SKILL.md` fingerprints within the same skill, runtime and clone. Affected tasks and proven causes of rework are reported separately.
+
 Closed work is aggregated locally for `retentionDays` (seven days by default), measured from closure. Aggregates survive the removal of their worktree until that deadline. To retire the current clone's aggregates immediately, ask to **clear observability history**, or use `-Action ClearHistory` with the verified installer. Later observations can populate new aggregates, and the cutoff prevents replay of work closed before the clear.
 
 For an existing capture installation, the verified download in the setup guide can run Report without reinstalling. If you also want to update the capture scripts and enable the chosen runtimes across the clone, request Enable. It installs both verified scripts together, resumes paused capture and clears exclusions for those runtimes.
@@ -74,7 +78,7 @@ For an existing capture installation, the verified download in the setup guide c
 
 | Git | Where the hook goes |
 |---|---|
-| 2.54 or later | `hook.aisy-observability` in the clone's Git config. It runs next to your own hooks, also with `core.hooksPath`. **This route has not been verified on a real Git 2.54 or later.** |
+| 2.54 or later | `hook.aisy-observability` in the clone's Git config. It runs next to your own hooks, also with `core.hooksPath`. Verified in Windows CI with Git 2.56.1, pending in live agent sessions. |
 | Older | `.git/hooks/post-checkout`, only if that place is free. With your own `post-checkout` or `post-checkout.exe`, or with `core.hooksPath`, there is no automatic inheritance. |
 
 `Enable` warns when it cannot install the hook, without changing the exit code. Your hooks are never moved or edited. To add the hooks to a worktree yourself, run this inside it (`Status` prints it with the full path):
@@ -106,6 +110,7 @@ Limits:
 | `.git/aisy/observability/post-checkout` | Script run by the Git hook | Clone |
 | `.git/aisy/observability/config.local.json` | Settings | Clone |
 | `.git/aisy/observability/logs/*.jsonl` | Events | Clone |
+| `.git/aisy/observability/history.json` | Retained aggregates and the cutoff after `ClearHistory` | Clone |
 | `.git/config` section or `.git/hooks/post-checkout` | Git hook | Clone |
 | `.git/aisy/observability-worktree/` (main), `.git/worktrees/<id>/aisy/observability-worktree/` (linked) | `off.claude`, `off.codex` and `checked` marks | Worktree |
 | `.claude/settings.local.json` | Claude Code hooks | Working tree |
@@ -129,7 +134,7 @@ Hooks use the absolute path of the script. After moving the repository, run `git
 | `rotationBytes` | Size at which a log file is closed (default 10 MB). |
 | `retentionDays` | Days a closed file is kept (default 7, range 1-36500). |
 
-Each session writes its own `<hash>.current.jsonl`. Rotation renames it to a closed segment. A `.current` file with no writes for the whole retention period also counts as closed. Expired closed files are deleted when a session starts and after a rotation.
+Native sessions and explicit skill invocations each have their own `<hash>.current.jsonl`. Rotation renames it to a closed segment. A `.current` file with no writes for the whole retention period also counts as closed. Expired closed files are deleted when a session starts and after a rotation.
 
 ### Check the Git exclusions
 
@@ -151,11 +156,12 @@ $events = Get-ChildItem $logs -Filter *.jsonl -ErrorAction SilentlyContinue |
     Get-Content -Encoding UTF8 |
     ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} }
 
-# Executions (one per prompt in Claude Code, per turn in Codex)
+# Submitted prompts or turns (v1)
 $events | Where-Object event -eq 'UserPromptSubmit' | Group-Object runtime -NoElement
 
-# Skill usage
-$events | Where-Object skill | Group-Object runtime, skill -NoElement
+# Recorded skill starts (v2). Use Report for verified outcomes and retained history.
+$events | Where-Object { $_.schema_version -eq 2 -and $_.event -eq 'start' } |
+    Group-Object runtime, skill, skill_sha256 -NoElement
 
 # Tool calls and duration
 $events | Where-Object { $null -ne $_.duration_ms } | Group-Object tool | ForEach-Object {
@@ -221,10 +227,10 @@ Prompts, responses, tool input and output, command arguments, error messages, pa
 
 ## Limitations
 
-- **`Stop` is best-effort.** All hooks are asynchronous so they do not delay the agent, and `claude -p` cancels pending ones when it exits: `Stop` and `StopFailure` are usually missing there, and the last events can be lost. Count executions with `UserPromptSubmit`. `SessionEnd` is not registered.
+- **`Stop` is best-effort.** All hooks are asynchronous so they do not delay the agent, and `claude -p` cancels pending ones when it exits: `Stop` and `StopFailure` are usually missing there, and the last events can be lost. Count submitted prompts or turns with `UserPromptSubmit` and skill invocations with `Report`. `SessionEnd` is not registered.
 - **Events can be lost** when a session closes, when a writer waits more than 1 second for its file, or when the log folder is not writable. Failures are silent so the agent keeps working.
 - **Line order is not event order.** Do not derive fine-grained timings from `observed_at`.
 - **Overhead.** Each event starts one PowerShell process (under 1 second of background work on the test machine).
 - **Cost is not recorded** by either runtime's hooks, and nothing is estimated.
-- **Codex CLI.** The interactive test observed `Stop` after the turn finished. Authenticated providers, subagent hooks, hook reloading and abrupt shutdown remain unverified. Native hooks alone cannot attribute a turn to a skill. In a bare repository Codex is skipped.
+- **Codex CLI.** The interactive test observed `Stop` after the turn finished. The authenticated test did not verify per-agent attribution, `mxc`, hook reloading or abrupt shutdown. Native hooks alone cannot attribute a turn to a skill. In a bare repository Codex is skipped.
 - If the Codex project already declares `[hooks]` in `.codex/config.toml`, Codex loads both sources and warns about it.

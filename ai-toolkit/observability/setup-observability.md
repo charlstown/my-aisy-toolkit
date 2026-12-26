@@ -10,7 +10,7 @@ The toolkit installer can offer to run this guide on a first installation. Activ
 
 In Windows Codex sessions, update the skills and the installed writer together to capture invocations under `workspace-write`. The skills use `-Signal` to validate each event inside the sandbox. The existing trusted `PostToolUse` hook checks that dedicated command and receipt before storing metadata. No extra writable directories or permission changes are needed. Missing trust, a lost asynchronous hook or an incompatible shell can leave gaps. An invocation ID in the receipt identifies the attempt. Confirm actual capture with Report.
 
-Native hooks were tested in interactive Codex CLI 0.174.0 with a simulated local provider and a temporary profile. Authenticated providers, subagent hooks, hook reloading and abrupt shutdown remain unverified. In real sessions (Claude Code 2.1.346 and Codex CLI, version not recorded; Git 2.52, `post-checkout` file route) a worktree made with `git worktree add` without Enable recorded events for both runtimes, with the current hooks and writer. Not verified: the Git config route of Git 2.54 or later, whether Codex asks to approve the hooks again in the new worktree, and Claude Code's trust dialog there.
+On Windows, authenticated Codex CLI 0.180.0 with `workspace-write`, `unelevated` and previously approved hooks recorded two verified document deliveries and one partial implementation. The operator reminded the agent of the signal format. Agent attribution, authenticated `mxc`, hook reloading and abrupt shutdown remain unverified. The [observability README](https://github.com/charlstown/my-aisy-toolkit/blob/main/ai-toolkit/observability/README.md) distinguishes simulated tests and earlier native hook checks from the [pending live Claude Code invocation test](https://github.com/charlstown/my-aisy-toolkit/issues/111).
 
 ---
 
@@ -104,9 +104,9 @@ Relay the script's output, and add:
 
 - after **Enable**, the pending manual steps:
   - **Claude Code:** accept the workspace trust prompt in an interactive session and start a new session (whether a running session reloads hooks is unverified);
-  - **Codex CLI:** trust the project and review the hooks with `/hooks`. Codex stores trust for the hook command, so updating `Observe.ps1` does not trigger a new review. Mention the simulated provider test and its limits above;
+  - **Codex CLI:** trust the project and review the hooks with `/hooks`. Codex stores trust for the hook command, so updating `Observe.ps1` does not trigger a new review. Mention the scope of the authenticated test and its limits above.
 - that Enable, Disable and Remove apply to every worktree of the clone, and disabling only one worktree is the sole per-worktree action (the next Enable for that runtime clears it);
-- after **Enable**, that new worktrees inherit capture through a Git hook unless the output warns that they will not. With Git 2.54 or later that hook goes in the Git config, a route not yet verified on a real Git. The other limits are in the observability README;
+- after **Enable**, that new worktrees inherit capture through a Git hook unless the output warns that they will not. With Git 2.54 or later that hook goes in the Git config, a route verified in Windows CI and still pending in live agent sessions. The other limits are in the observability README;
 - where the data is: `<git-common-dir>/aisy/observability/`, with `<git-common-dir>` from `git rev-parse --path-format=absolute --git-common-dir`. `.git` is hidden in Explorer: paste the path into its address bar;
 - that the hooks use an absolute path: after moving the repository, run `git worktree repair` if it has linked worktrees, then Enable again;
 - that the hooks files are excluded in `.git/info/exclude`, which the team cannot see: to commit one of them later, delete its line first;

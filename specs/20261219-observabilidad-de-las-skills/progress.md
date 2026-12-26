@@ -76,6 +76,12 @@ Estado: x
 Resumen: El escritor y las 15 skills usan el hook consentido de Codex sin ampliar permisos. Pasaron 76 controles y el transporte con proveedor simulado en ambos motores.
 Evidencia: [T13](plan.md)
 
+### T12
+
+Estado: x
+Resumen: Alineados 13 puntos de producto, técnica e interfaz y las guías. El roadmap de la rama carece de F3.11. Se distingue el alcance de Codex y la comprobación pendiente de Claude en #111.
+Evidencia: [T12](plan.md)
+
 ## Lotes
 
 ### Lote 1
